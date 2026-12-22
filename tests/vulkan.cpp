@@ -71,6 +71,8 @@ int main(int argc, char** argv) {
             assert(xc::configure(target,cfg,argv[2]));
             auto readback = d.CreateBuffer({VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, nullptr, 0, w*h*4,
                 VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_SHARING_MODE_EXCLUSIVE, 0, nullptr});
+            auto upload = d.CreateBuffer({VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, nullptr, 0, w*h*4,
+                VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_SHARING_MODE_EXCLUSIVE, 0, nullptr});
             VkCommandPool pool{};
             VkCommandPoolCreateInfo pc{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, nullptr, VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, 0};
             assert(vkCreateCommandPool(dev, &pc, nullptr, &pool) == VK_SUCCESS);
@@ -79,7 +81,7 @@ int main(int argc, char** argv) {
             assert(vkAllocateCommandBuffers(dev, &ac, &cb) == VK_SUCCESS);
             VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
             unsigned total=0;
-            for (u32 i=0; i<8; ++i) {
+            for (u32 i=0; i<12; ++i) {
                 VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr, 0, nullptr};
                 assert(vkBeginCommandBuffer(cb,&begin)==VK_SUCCESS);
                 auto sync = [&] {
@@ -106,12 +108,24 @@ int main(int argc, char** argv) {
                 };
                 if (!lsfg && i>=2) transition(s[i%2].image,false);
                 VkClearColorValue color{{0.25f,0.5f,0.75f,1.0f}}, empty{};
-                vkCmdClearColorImage(cb,s[i%2].image,VK_IMAGE_LAYOUT_GENERAL,&color,1,&range);
+                bool motion=i>=8;
+                int center=100+12*(int(i)-8);
+                if (motion) {
+                    // 带纹理的圆向右移动。输出质心应在相邻真实帧之间。
+                    auto px=static_cast<u32*>(upload.ptr);
+                    for (int y=0;y<int(h);y++) for (int x=0;x<int(w);x++) {
+                        int dx=x-center,dy=y-int(h/2);
+                        px[y*w+x]=dx*dx+dy*dy<42*42 ?
+                            (0xff2020c0u | (((dx/6 ^ dy/6)&1)*0x22u)) : 0xff802008u;
+                    }
+                    VkBufferImageCopy reg{0,0,0,{VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},{0,0,0},{w,h,1}};
+                    vkCmdCopyBufferToImage(cb,*upload,s[i%2].image,VK_IMAGE_LAYOUT_GENERAL,1,&reg);
+                } else vkCmdClearColorImage(cb,s[i%2].image,VK_IMAGE_LAYOUT_GENERAL,&color,1,&range);
                 vkCmdClearColorImage(cb,s[2].image,VK_IMAGE_LAYOUT_GENERAL,&empty,1,&range);
                 if (!lsfg) transition(s[i%2].image,true);
                 sync();
                 const xc::Size source=i<4 ? xc::Size{w,h} : xc::Size{w*2,h*2};
-                bool produced=xc::record(cb,i%3,i%2,{1+33333333ULL*i,source});
+                bool produced=xc::record(cb,i%3,i%2,{1+33333333ULL*i,source,0,false,i==8});
                 assert(produced == (i%4 >= (lsfg ? 2 : 1)));
                 if (produced) {
                     sync();
@@ -129,13 +143,23 @@ int main(int argc, char** argv) {
                 assert(xc::stats().gen==total && xc::stats().real==i+1);
                 uint64_t ns=0;
                 if (xc::gpu_time(i%3,ns)) assert(!xc::gpu_time(i%3,ns));
-                if (produced) {
+                if (produced && motion) {
+                    const auto pixels=static_cast<const u8*>(readback.ptr);
+                    unsigned sum=0,count=0;
+                    for (unsigned j=0;j<w*h;j++) {
+                        if (pixels[4*j]>100) { sum+=j%w; ++count; }
+                    }
+                    assert(count>4500 && count<6500);
+                    double measured=double(sum)/count;
+                    fprintf(stderr,"frame=%u midpoint=%d actual=%.2f\n",i,center-6,measured);
+                    assert(measured>center-11 && measured<center-1);
+                } else if (produced) {
                     auto p = (u8*)readback.ptr + (w*h/2+w/2)*4;
                     fprintf(stderr, "frame=%u pixel=%d,%d,%d,%d\n",i,p[0],p[1],p[2],p[3]);
                     assert(p[0]>=62 && p[0]<=66 && p[1]>=125 && p[1]<=130 && p[2]>=189 && p[2]<=194);
                 }
             }
-            assert(total==(lsfg ? 4u : 6u) && xc::stats().resets==2);
+            assert(total==(lsfg ? 6u : 9u) && xc::stats().resets==3);
             xc::shutdown();
             vkDestroyCommandPool(dev, pool, nullptr);
         }
