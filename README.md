@@ -1,6 +1,6 @@
 # xc2-ns2-ps5
 
-基于 xc2-ns2-recomp 的 PS5 运行时移植。直接编译上游 XC2 增强版的 nxrt、NVN、启动器和专用模块，配合 XC3 PS5 平台代码与 Savage Wind 的通用渲染组件。PS5 11.60 已完成三轮无窗口组件自测，详见[验收目标](ACCEPTANCE.md)和[验证记录](VALIDATION.md)。完整游戏还未启动，仓库不提供游戏文件、个人模块、密钥或安装包。与任天堂、MONOLITHSOFT 和索尼无隶属关系。
+基于 xc2-ns2-recomp 的 PS5 运行时移植。直接编译上游 XC2 增强版的 nxrt、NVN、启动器和专用模块，配合 XC3 PS5 平台代码与 Savage Wind 的通用渲染组件。PS5 11.60 已完成四轮无窗口组件自测，详见[验收目标](ACCEPTANCE.md)和[验证记录](VALIDATION.md)。完整游戏还未启动，仓库不提供游戏文件、个人模块、密钥或安装包。与任天堂、MONOLITHSOFT 和索尼无隶属关系。
 
 [开发计划与版本识别](PLAN.md) · [第 1–29 批迁移对照](PORTS.md) · [来源与依赖](SOURCES.md) · [测试报告](VALIDATION.md)
 
@@ -49,10 +49,10 @@ bash engine/build.sh ../xc2-ps5-references "$work"
 完成引擎构建后，自测样本使用 FFmpeg 的 libaom-av1 与 libvorbis 编码器生成。以下命令使用新测试编号，并仅在本机构建。也可在 Windows 执行 `python engine/fixture.py build/fixture.inc`，随后在 WSL 把 `XC_FIXTURE` 指向该文件。
 
 ```bash
-bash engine/smoke.sh "$work" 004
+bash engine/smoke.sh "$work" 005
 ```
 
-自测程序只向对应的空测试目录 `/data/xc2-ns2-ps5/check-004/` 写入结果、合成缓存和测试配置。使用新的编号保留上次记录。它不运行游戏。验证范围详见 [真机记录](VALIDATION.md)。
+自测程序只向对应的空测试目录 `/data/xc2-ns2-ps5/check-005/` 写入结果、合成缓存和测试配置。使用新的编号保留上次记录。它不运行游戏。验证范围详见 [真机记录](VALIDATION.md)。
 
 ## 运行时配置与限制
 
@@ -63,15 +63,15 @@ bash engine/smoke.sh "$work" 004
 | `[ps5] framegen` | 0 关闭，1 MihawkGen，2 LSFG Performance。相应文件为工作目录的 network.fgw 或个人 lsfg_spirv.cache |
 | `[ps5] adaptive` | 默认开启，按刷新率补到最高 60 帧。关闭后请求固定倍频，游戏帧率单独控制 |
 | `[ps5] low_latency` | 默认开启，队列繁忙时更早放弃生成帧 |
-| `[xc2] fps`、`native_res`、`native_w`、`native_h` | 游戏帧率及内部渲染尺寸，重启应用。独立于输出模式 |
-| `[system] language` | 默认 zh-Hans，菜单提供自动和 11 种语言选项。切换后重启，实际游戏文本取决于资源和支持列表，语音另计 |
+| `[xc2] fps`、`native_res`、`res_class`、`native_w`、`native_h` | 游戏帧率及内部渲染尺寸，重启应用。独立于输出模式 |
+| `[system] language` | 默认 zh-Hans，菜单提供自动和 11 个语言选项。沿用上游兼容清单，美式英语转为英式英语，拉美西班牙语转为西班牙语。切换后重启，实际游戏文本取决于资源和支持列表，语音另计 |
 | `[audio] volume`、`[ps5] vibration` | 主音量 0 到 1，振动强度 0 到 100。测试按钮请求 180 毫秒双马达预览 |
 | `[ps5] split_hud` | 默认打开。设置菜单、键盘和游戏暂停时停用生成，恢复后重置历史 |
 | `[ps5] fps_hud_pos`、`show_frametime` | 位置 0 到 5，依次为关闭、左上、顶部居中、右上、左下、右下。帧时间默认显示 |
 | `[ps5] debug_log` | 性能日志默认关闭。开启后每秒记录到 `logs/xc2-performance.log`，约 512 KiB 轮换，保留前一份。引擎启动和故障日志独立 |
 | `[nvn] prewarm_boot` | 默认启用。重启后按历史记录排队预热。关闭时按当前使用的着色器调度 |
 
-未显式配置时优先 3840×2160 输出，内部 2560×1440，真实帧目标 60。支持 59.94 或 119.88 Hz 时调度目标为 59.94。首次验证建议关闭插帧，比较同场景固定和转动视角的真实帧与 P99，再分别测试两种算法。帧率栏里 Real、Gen、Rep 为成功提交的基础、生成和重复帧，Out 为三者之和。电视实际扫描帧率仍需独立测量。
+未显式配置时优先 3840×2160 输出，内部 2560×1440，真实帧目标 60。支持 59.94 或 119.88 Hz 时调度目标为 59.94。原生模式使用 `native_res=1`，`res_class=2` 对应 1440p，`res_class=1` 对应 2160p。自动选项同时清除原生模式和强制档位。手持模式不使用底座档位，实际分辨率以游戏内主视图读数为准。首次验证建议关闭插帧，比较同场景固定和转动视角的真实帧与 P99，再分别测试两种算法。帧率栏里 Real、Gen、Rep 为成功提交的基础、生成和重复帧，Out 为三者之和。电视实际扫描帧率仍需独立测量。
 
 插帧要求 SDR、相应交换链格式、双向传输、额外图像及最多三个飞行槽。优先从 HUD 绘制前捕获场景，按差异合成界面。取不到同一命令缓冲区的匹配场景时改用整帧，文字可能拖影。设备能力或文件不满足时保留基础帧。4K 16:9 下插帧工作尺寸固定为 1440p，独立于输出和游戏渲染尺寸。
 
