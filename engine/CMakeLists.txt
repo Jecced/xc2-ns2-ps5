@@ -1,0 +1,54 @@
+# 只编译已有的公开运行时源文件，不扫描任何游戏输入目录。
+set(U "${XC_ENGINE_SOURCE}/xc2")
+set(B "${XC_ENGINE_SOURCE}/ps5base")
+set(E "${U}/third_party/fefw-recomp/runtime")
+set(T "${B}/third_party")
+set(P "${B}/ps5")
+file(GLOB_RECURSE nx CONFIGURE_DEPENDS "${E}/src/*.cpp")
+list(FILTER nx EXCLUDE REGEX "/(testtools|os/posix)/|/(memory|overlay|amiibo|movie_mf|video_nvdec|audio_xaudio2|audio_devices|audio_sdl|mods_dll|album|platform|gpu_capture|win_display|nis_spatial|temporal_dlss|temporal_xess|framegen_ffx|framegen|nvn_gpu_stub|play_selftest|play_vpad|cpu_info|crash|stackwalk|symbols|haptic|pad_diag|starvation_guard|unmapped|amiibo_posix|audio_devices_sdl)\\.cpp$")
+file(STRINGS "${U}/xc2/release/CMakeLists.txt" entries REGEX "xc2/src/.+[.]cpp\"$")
+set(modules "")
+foreach(row IN LISTS entries)
+  string(REGEX MATCH "xc2/src/[^\"]+[.]cpp" src "${row}")
+  list(APPEND modules "${U}/${src}")
+endforeach()
+list(LENGTH modules n)
+if(NOT n EQUAL 32)
+  message(FATAL_ERROR "XC2 组件清单变化 ${n}")
+endif()
+file(GLOB zstd "${T}/zstd/lib/common/*.c" "${T}/zstd/lib/compress/*.c" "${T}/zstd/lib/decompress/*.c")
+# 使用上游模块表接口，私有模块由最终宿主注册。
+set_source_files_properties("${U}/xc2/src/xc2_boot.cpp" PROPERTIES COMPILE_DEFINITIONS XC2_RT_DLL=1)
+# 与引擎共用 Volk 派发表，防止按函数地址调用 Vulkan 的全局指针。
+target_compile_options(xc_framegen PRIVATE -include "${T}/volk/volk.h")
+target_compile_definitions(xc_framegen PRIVATE VK_NO_PROTOTYPES)
+target_include_directories(xc_framegen BEFORE PRIVATE "${T}/vulkan-headers/include" "${T}/volk")
+add_library(xc_engine STATIC compat.cpp ${nx} ${modules}
+  "${E}/games/xc2ns2/xc2ns2_core.cpp" "${E}/games/xc2ns2/xc2ns2_data.cpp"
+  "${P}/xc3n2_memory_ps5.cpp" "${P}/xc3n2_audio_ps5.cpp" "${P}/xc3n2_platform_ps5.cpp"
+  "${P}/xc3n2_stubs_ps5.cpp" "${P}/xc3n2_overlay_ps5.cpp"
+  "${T}/tiling/src/tegra_tiling.cpp" "${T}/volk/volk.c" ${zstd}
+  "${T}/imgui/imgui.cpp" "${T}/imgui/imgui_draw.cpp" "${T}/imgui/imgui_widgets.cpp"
+  "${T}/imgui/imgui_tables.cpp" "${T}/imgui/backends/imgui_impl_vulkan.cpp")
+target_include_directories(xc_engine PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+  "${T}/vulkan-headers/include" "${T}/volk" "${P}" "${P}/include" "${P}/win32_compat"
+  "${E}/include" "${E}/src" "${E}/src/gfx" "${E}/src/gfx/play"
+  "${E}/src/gfx/nvn/third_party" "${E}/games" "${U}/xc2/src"
+  "${U}/third_party/fefw-recomp/recomp/include" "${T}/tiling/include"
+  "${T}/textures/include" "${T}/vma" "${T}/imgui" "${T}/imgui/backends" "${T}/zstd/lib")
+target_compile_definitions(xc_engine PRIVATE __PROSPERO__ NOMINMAX WIN32_LEAN_AND_MEAN
+  VK_NO_PROTOTYPES IMGUI_IMPL_VULKAN_USE_VOLK ZSTD_DISABLE_ASM NXRT_HAVE_DAV1D=1
+  NXRT_HAVE_LIBVPX=0 NXRT_HAVE_VORBIS=0 XC2_MODULES_7=1 XC2_BUILD_STAMP="xc2-ps5-1e1c3e2")
+target_compile_options(xc_engine PRIVATE -include "${P}/xc3n2_ps5_compat.h"
+  -mfma -mcx16 -Os -Wno-unused-command-line-argument -fdeclspec -ferror-limit=6)
+target_link_libraries(xc_engine PUBLIC xc_runtime xc_framegen)
+# XC2 增强版的 AV1 软解码。使用上游固定的 dav1d C 源，单独处理 8 位模板。
+set(dav "${E}/third_party/dav1d")
+file(GLOB davsrc CONFIGURE_DEPENDS "${dav}/src/*.c")
+add_library(xc_dav1d STATIC ${davsrc})
+set(templates ${davsrc})
+list(FILTER templates INCLUDE REGEX "_tmpl[.]c$")
+set_source_files_properties(${templates} PROPERTIES COMPILE_DEFINITIONS BITDEPTH=8)
+target_include_directories(xc_dav1d PUBLIC "${dav}/include" PRIVATE "${dav}" "${dav}/src" "${dav}/config" "${dav}/include/dav1d")
+target_compile_options(xc_dav1d PRIVATE -fno-strict-aliasing)
+target_link_libraries(xc_engine PRIVATE xc_dav1d)

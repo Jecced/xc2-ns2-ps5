@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""由只读的固定版本生成独立 PS5 源码树。只改动明确匹配的文本。"""
+import argparse
+from pathlib import Path
+import shutil
+import json
+from stage import SOURCES
+from overlay import overlay
+
+
+def once(text, old, new):
+    if text.count(old) != 1:
+        raise ValueError(f"上游内容变化，无法唯一定位 {old[:64]}")
+    return text.replace(old, new)
+
+
+def section(text, start, end, new):
+    i = text.index(start)
+    j = text.index(end, i)
+    return once(text, text[i:j], new)
+
+
+def adapt(path, s):
+    name = path.name
+    if name == "fiber_hle.cpp":
+        s = s.replace("VOID CALLBACK", "void CALLBACK")
+    elif name == "pbr_preset.h":
+        s = once(s, "#include <charconv>", "#include <charconv>\n#include <sstream>")
+        # SDK libc++ 缺少浮点 from_chars。按经典区域和完整词法单元解析。
+        s = section(s, "            const auto endp = token.data()", " && std::isfinite(v)", """            std::istringstream input{std::string(token)};
+            input.imbue(std::locale::classic());
+            input >> std::noskipws >> v;
+            ok = !input.fail() && input.eof()""")
+    elif name == "amiibo.h":
+        s = s.replace(", std::stop_token stop", "").replace(", std::stop_token", "")
+    elif name == "misc.cpp" and path.parent.name == "services":
+        # DualSense 无 NFC。保留 IPC 生命周期，明确报告无设备。
+        s = section(s, "    std::jthread worker;", "    std::wstring controller_path()", "")
+        s = section(s, "        worker.request_stop();", "        std::lock_guard lock(mutex);", "")
+        s = section(s, "        const auto path = controller_path();", "\n    }\n};\n\ntemplate <size_t Size>",
+                    "        return kNfpNoDevice;")
+    elif name == "fs_romfs.cpp":
+        s = once(s, "std::ifstream in(long_path(p),", "std::ifstream in(p,")
+        for args in ["len, 0x30ull - at", "rel / kFullBlock, blocks - 1ull", "len, 5ull - in_b"]:
+            s = once(s, "std::min("+args+")", "std::min<uint64_t>("+args+")")
+    elif name == "save_backup.cpp":
+        s = once(s, 'CompareFileTime(&a.ftLastWriteTime, &newest) > 0',
+                 '(a.ftLastWriteTime.dwHighDateTime > newest.dwHighDateTime || '
+                 '(a.ftLastWriteTime.dwHighDateTime == newest.dwHighDateTime && '
+                 'a.ftLastWriteTime.dwLowDateTime > newest.dwLowDateTime))')
+    elif name == "xc2_boot.cpp":
+        s = s.replace("__declspec(dllexport)", '__attribute__((visibility("default")))')
+        entry = "int xc2_rt_main(int argc, char **argv) {"
+        s = once(s, entry, entry + """
+    if (!g_modules || g_module_count != 7) return 2;
+    for (const auto& m : module_table())
+        if (!m.file || !m.nx || !m.abi) return 2;""")
+        s = s.replace("::GetSystemMetrics(SM_CXSCREEN)", "2560").replace("::GetSystemMetrics(SM_CYSCREEN)", "1440")
+        s = section(s, "        // Paint the window background", "    } else {\n        const int hw", "")
+    elif name == "xc2_frame_rate.cpp":
+        s = once(s, '(std::max)(1LL, nxrt::config_get_int', 'std::max<int64_t>(1, nxrt::config_get_int')
+    elif name in ("xc2_live_input.cpp", "xc2_freecam.cpp"):
+        s = '#include "desktop_keys.hpp"\n' + s
+        s = s.replace('CreateDirectoryA(', 'CreateDirectoryW(')
+        s = s.replace("::GetForegroundWindow()", "nullptr")
+        if name == "xc2_live_input.cpp":
+            s = section(s, "    // mouse -> touch (HANDOVER", "    // gamepad: play mode", "")
+    elif name == "port_plat_ps5.h":
+        s = s.replace('"PPSA89208"', '"UNASSIGNED"').replace('"port-ps5"', '"xc2-ns2-ps5"')
+        s = s.replace('"port.ini"', '"xc2ns2.ini"').replace('"port"', '"xc2ns2"')
+    elif name == "xc3n2_overlay_ps5.cpp":
+        nx = path.parents[2] / "xc2/third_party/fefw-recomp/runtime/src/gfx/overlay.cpp"
+        s = overlay(s, nx.read_text(encoding="utf-8"), once)
+    elif name == "xc3n2_memory_ps5.cpp":
+        s = once(s, "uint64_t g_heap_size = 0;", "std::atomic<uint64_t> g_guest_hi{0};\nuint64_t g_heap_size = 0;")
+        s = s.replace("g_heap_size = 0;\n        g_heap_committed", "g_heap_size = 0;\n        g_guest_hi.store(0);\n        g_heap_committed")
+        s = once(s, "uint64_t heap_reserved()", "uint64_t heap_granted() { return g_guest_hi.load(); }\nuint64_t heap_reserved()")
+        for fn, action in [("heap_commit", "if (offset + size > g_guest_hi.load()) g_guest_hi.store(offset + size);"),
+                           ("heap_decommit", "if (offset + size >= g_guest_hi.load()) g_guest_hi.store(offset);")]:
+            i = s.index("    g_heap_epoch.fetch_add", s.index("bool " + fn + "("))
+            s = s[:i] + "    " + action + "\n" + s[i:]
+    elif name == "xc3n2_stubs_ps5.cpp":
+        # XC2 没有 XC3 旧版的 set_device_lost_extra，保留心跳和超时记录。
+        s = section(s, 'extern "C" void __real__ZN4nxrt3gfx', 'extern "C" const char *xc3n2_ps5_writable_root', "")
+        s = section(s, "std::string crash_build_report(const os::", "namespace mem {", "")
+        s = s.replace(", nxrt::CancelToken", "")
+    elif name == "config.h" and "dav1d" in path.parts:
+        s = s.replace("HAVE_IO_H 1", "HAVE_IO_H 0").replace("HAVE_UNISTD_H 0", "HAVE_UNISTD_H 1")
+        s = s.replace("HAVE_POSIX_MEMALIGN 0", "HAVE_POSIX_MEMALIGN 1")
+    if (name.startswith("xc3n2_") and name.endswith(".cpp")) or name == "windows.h":
+        s = s.replace("xc3n2-ps5", "xc2-ns2-ps5").replace("xc3n2.ini", "xc2ns2.ini")
+        s = s.replace('"xc3n2"', '"xc2ns2"').replace("Xenoblade Chronicles 3", "Xenoblade Chronicles 2")
+        s = s.replace("xc3n2_boot.log", "xc2ns2_boot.log")
+    return s
+
+
+def prepare(source, output):
+    pins = {k: v[1] for k, v in SOURCES.items()}
+    manifest = source / "sources.json"
+    if json.loads(manifest.read_text(encoding="utf-8")) != pins:
+        raise ValueError("源码清单不匹配")
+    if output.exists() and not (output / ".xc-generated").is_file():
+        raise ValueError("请使用新的生成目录")
+    if not output.exists():
+        shutil.copytree(source, output)
+        (output / ".xc-generated").write_text("xc2-ns2-ps5\n", encoding="utf-8")
+    for p in source.rglob("*"):
+        if not p.is_file() or p.suffix not in (".h", ".cpp"): continue
+        if p.is_relative_to(source / "ps5base/third_party"): continue
+        if not any(k in p.parts for k in ("src", "ps5", "dav1d")): continue
+        original = p.read_text(encoding="utf-8", errors="surrogateescape")
+        updated = adapt(p, original)
+        dst = output / p.relative_to(source)
+        if dst.read_text(encoding="utf-8", errors="surrogateescape") != updated:
+            dst.write_text(updated, encoding="utf-8", newline="\n")
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("source", type=Path)
+    p.add_argument("output", type=Path)
+    args = p.parse_args()
+    prepare(args.source, args.output)
