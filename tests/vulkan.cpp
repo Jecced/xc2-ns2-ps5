@@ -5,6 +5,9 @@
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <unistd.h>
 
 int main(int argc, char** argv) {
     assert(argc==1 || argc==3);
@@ -59,6 +62,19 @@ int main(int argc, char** argv) {
         unsupported.lsfg_enabled=false;
         assert(!xc::configure(unsupported,cfg,missing));
         assert(!xc::configure(target,cfg,missing));
+        auto bad=std::filesystem::temp_directory_path()/("xc-bad-cache-"+std::to_string(getpid()));
+        assert(std::filesystem::create_directory(bad));
+        auto malformed=bad/"bad.cache";
+        std::ofstream(malformed,std::ios::binary).seekp(327967).put(0);
+        assert(!xc::configure(target,cfg,malformed.c_str()));
+        assert(std::filesystem::remove(malformed));
+        assert(std::filesystem::remove(bad));
+        auto tiny=cfg;
+        tiny.workspace={3840,64};
+        assert(!xc::configure(target,tiny,missing));
+        auto overlap=target;
+        overlap.output=overlap.next;
+        assert(!xc::configure(overlap,cfg,missing));
         cfg.method=xc::Method::mihawk;
         assert(!xc::configure(target,cfg,missing));
         assert(!xc::record(nullptr,0,0,{1,{w,h}}));

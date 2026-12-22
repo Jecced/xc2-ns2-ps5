@@ -67,6 +67,10 @@ bool xc_lsfg_ready(u32 w, u32 h, VkImage a, VkImageView av, VkImage b, VkImageVi
     if (ctx && ctx->extent.width == w && ctx->extent.height == h && ctx->target == out &&
         ctx->device.input[0] == first && ctx->device.input[1] == second) return true;
     xc_lsfg_release();
+    // 七级光流纹理的末级仍需至少一个像素，极端长宽比也需检查。
+    const float scale = std::clamp(1280.0f / w, 0.25f, 1.0f);
+    constexpr u32 minimum = 1u << (LSFG_MIP_LEVELS - 1);
+    if (w * scale < minimum || h * scale < minimum) return false;
     if (!xc_lsfg_supported) {
         xc_fg_log("[fg] LSFG off: Vulkan features unavailable\n");
         return false;
