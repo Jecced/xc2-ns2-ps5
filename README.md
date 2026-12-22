@@ -1,6 +1,6 @@
 # xc2-ns2-ps5
 
-面向 PS5 的独立 C++20 运行时组件。当前交付为静态库、测试和接口说明。没有游戏程序、安装包、资源、密钥或设备操作脚本。此仓库不包含游戏逻辑，不会启动《异度之刃 2》。与任天堂、MONOLITHSOFT 和索尼无隶属关系。
+基于 xc2-ns2-recomp 的 PS5 运行时移植。直接编译上游 XC2 增强版的 nxrt、NVN、启动器和专用模块，配合 XC3 PS5 平台代码与 Savage Wind 的通用渲染组件。PS5 11.60 已完成独立核心和媒体自测。完整游戏还未启动，仓库不提供游戏文件、个人模块、密钥或安装包。与任天堂、MONOLITHSOFT 和索尼无隶属关系。
 
 [开发计划与版本识别](PLAN.md) · [第 1–29 批迁移对照](PORTS.md) · [来源与依赖](SOURCES.md) · [测试报告](VALIDATION.md)
 
@@ -8,8 +8,11 @@
 
 | 目标 | 作用 |
 | --- | --- |
+| `libxc_engine.a` | 32 个 XC2 发布源文件、核心资料、nxrt、NVN、Vulkan、PS5 平台与手柄菜单 |
+| `libxc_launcher.a` | 上游七模块入口，校验目录与模块 ABI，要求外部提供七个描述符及对应 ABI |
+| `libxc_dav1d.a`、`libxc_vorbis.a` | AV1 与 Ogg/Vorbis 软解码 |
 | `xc_pacing` | 真实帧优先的自适应调度、固定双倍请求、队列背压和统计 |
-| `libxc_framegen.a` | 从两张无 UI 画面生成中间图。支持 MihawkGen 与 LSFG Performance，默认关闭 |
+| `libxc_framegen.a` | 从两张输入画面生成中间图。支持 MihawkGen 与 LSFG Performance，默认关闭 |
 | `libxc_runtime.a` | 双频触觉 PCM、帧时间窗口、按输入和 ABI 区分的缓存及安全文件替换 |
 
 ## 构建验证
@@ -32,11 +35,43 @@ PS5 构建另需外部 `PS5_PAYLOAD_SDK` 目录下的 prospero-clang++、LLVM �
 bash tools/verify.sh ps5
 ```
 
+## 编译引擎
+
+在 Linux 或 WSL 使用 Python 3.10+，沿用上面的三个依赖变量。把 [来源清单](SOURCES.md) 中的 xc2-ns2-recomp 和 xc3n2-ps5-recomp 放入同级 xc2-ps5-references。确保克隆包含固定提交。选一个全新的 Linux 工作目录。初次执行会下载固定版本 Ogg 与 Vorbis，可按 [media.sh](engine/media.sh) 预置干净克隆。
+
+```bash
+work="$HOME/build/xc2-local"
+bash engine/build.sh ../xc2-ps5-references "$work"
+```
+
+默认检查可重定位链接、渲染调用和外部游戏符号。若本机已有 PS5 图形导入库，把 `AGC_IMPORTS` 设为含 libSceAgc.so 和 libSceAgcDriver.so 的绝对路径。可选项 `CLANG_BUILTINS` 和 `RADV_ARCHIVE` 分别指定 Clang 18 内建库和 RADV 静态库。构建脚本会额外执行严格共享链接，结果在 `$work/bin/xc2-runtime.so`。这是供链接核验的共享对象，没有应用程序入口。禁止将其重命名为 eboot.bin。外部应用需要使用启动器、运行时、平台依赖以及对应的个人模块完成最终链接。
+
+原生自测只需 FFmpeg 的 libaom-av1 与 libvorbis 编码器。以下命令使用新测试编号，并仅在本机构建。也可在 Windows 执行 `python engine/fixture.py build/fixture.inc`，随后在 WSL 把 `XC_FIXTURE` 指向该文件。
+
+```bash
+bash engine/smoke.sh "$work" 003
+```
+
+自测程序只向对应的空测试目录 `/data/xc2-ns2-ps5/check-003/` 写入结果、合成缓存和测试配置。使用新的编号保留上次记录。它不运行游戏。验证范围详见 [真机记录](VALIDATION.md)。
+
+## 运行时配置与限制
+
+平台从可写目录中的 `xc2ns2.ini` 加载选项。程序组合键为映射后的 L + R + Plus 或 Minus + Plus。菜单持久化已经独立测试，手柄操作、出图和实际显示链仍待验证。
+
+| 配置 | 取值 |
+| --- | --- |
+| `[ps5] framegen` | 0 关闭，1 MihawkGen，2 LSFG Performance。相应文件为工作目录的 network.fgw 或个人 lsfg_spirv.cache |
+| `[ps5] adaptive` | 默认开启，按 60 Hz 预算调度。关闭后请求固定倍频，游戏帧率单独控制 |
+| `[ps5] low_latency` | 默认开启，队列繁忙时更早放弃生成帧 |
+| `[xc2] fps`、`native_res`、`native_w`、`native_h` | 游戏帧率及内部渲染尺寸，重启应用。独立于输出模式 |
+
+插帧当前使用带 HUD 的 SDR 最终画面。要求交换链支持双向传输、额外图像及对应格式，最多三个飞行槽。缺图、特性不齐或外部文件缺失时优先基础帧。当前默认不分离 HUD，文字和菜单可能有拖影。Out 统计驱动接受的提交次数，包含重复帧，不能据此推断屏幕实际刷新次数。
+
 ## 渲染器接口契约
 
 详见 [generator.hpp](include/xc/generator.hpp) 和 [pacing.hpp](include/xc/pacing.hpp)。当前实现面向一个设备、一个串行送显线程。下列资源由调用方所有。
 
-1. 传入固定的两张输入图和一张输出图，格式为 RGBA8 UNORM，尺寸等于 `Settings.workspace`。每帧把不含 HUD 的场景缩放到交替输入，UI 单独合成。MihawkGen 的输入为 `SHADER_READ_ONLY_OPTIMAL`，LSFG 输入及两者的输出为 `GENERAL`。调用方负责布局转换、跨队列同步及读写屏障。
+1. 传入固定的两张输入图和一张输出图，格式为 RGBA8 UNORM，尺寸等于 `Settings.workspace`。每帧把场景缩放到交替输入。MihawkGen 的输入为 `SHADER_READ_ONLY_OPTIMAL`，LSFG 输入及两者的输出为 `GENERAL`。调用方负责布局转换、跨队列同步及读写屏障。
 2. `configure` 接收设备、设置、模型或缓存路径。MihawkGen 读取 `network.fgw`，LSFG 只读已验证格式的 v3 Performance 缓存。配置失败时继续显示真实帧。在没有未结算帧时切换。图像句柄与工作尺寸不变时可复用相同后端，实际场景尺寸在 `Sample.source` 单独上报。
 3. 每次 `record` 传入单调纳秒时间、0–2 的空闲槽号和 0/1 交替的输入索引。剪辑跳变标记 `cut`，重复帧标记 `repeated`。相机切换、长停顿或来源尺寸改变会重置相邻帧历史。固定双倍模式的基础限速由宿主执行，自适应模式不强制降到 30。
 4. `record` 返回 true 表示录制了生成图。false 仍可能录制历史更新，命令缓冲区应正常提交。调用方先显示插值图再显示真实帧，按实际接受结果调用一次 `finish`。输入帧因 GPU 提交失败而无效时报告失败。使用 `gpu_time` 前先确认对应槽位栅栏已完成。设备释放前调用 `shutdown`。

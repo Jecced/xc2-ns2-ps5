@@ -1,6 +1,6 @@
 # 来源与边界
 
-2026-12-23 核验。下面四份均为独立的单层浅克隆，位于同级 xc2-ps5-references，工作区干净。只读比较架构，不链接或复制这四份仓库的实现。
+2026-12-23 核验。四份独立浅克隆位于同级 xc2-ps5-references。第二阶段起直接编译 XC2 增强版运行时和 XC3 PS5 平台源码。按固定提交导出到构建目录，不改动原克隆。普通版 XC2 与 FEFW PS5 只做对照。
 
 | 项目 | 固定版本 | 对照点 |
 | --- | --- | --- |
@@ -10,6 +10,10 @@
 | [FEFW PS5](https://github.com/Cloudiny/fefw-ps5-recomp/tree/b4ce2e5b9f3c572e38461162615d3009fad47d26) | b4ce2e5 | ps5/fefw_stubs_ps5.cpp 同样关闭帧生成 |
 
 ## 组件来源
+
+引擎源清单由 [stage.py](engine/stage.py) 固定。XC2 的 nxrt、dav1d 及专用模块来自 XC2 增强版。XC3 提供 PS5 平台、Volk、ImGui、zstd 等依赖，保留其上游许可文件。桌面平台差异由 [adapt.py](engine/adapt.py) 和 [图形适配](engine/render.py) 生成。上游 XC3 的帧生成占位接口由新增的 Vulkan 送显逻辑补充。
+
+音频依赖为 [Ogg 1.3.5](https://github.com/xiph/ogg/tree/e1774cd77f471443541596e09078e78fdc342e4f) 与 [Vorbis 1.3.7](https://github.com/xiph/vorbis/tree/0657aee69dec8508a0011f47f3b69d7538e9d262)，各自的 COPYING 随外部克隆保留。严格共享链接另使用本机的 LLVM 18 内建库、PS5 平台库、RADV 和系统导入声明。共享链接产物用于本地诊断。公开分发前仍需审查各依赖的分发许可、对应源码和声明。
 
 本仓库新增组件按 GPL-3.0-or-later 提供，保留各文件原声明。参见 [GPL 全文](LICENSE) 和 [Savage Wind MIT 声明](licenses/SavageWind-MIT.txt)。
 
