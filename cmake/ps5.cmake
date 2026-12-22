@@ -1,0 +1,12 @@
+# 使用外部工具链。只编译静态库，不在构建机运行目标代码。
+set(CMAKE_SYSTEM_NAME Generic)
+set(CMAKE_SYSTEM_PROCESSOR x86_64)
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+set(sdk "$ENV{PS5_PAYLOAD_SDK}")
+if(NOT EXISTS "${sdk}/bin/prospero-clang++")
+  message(FATAL_ERROR "请设置 PS5_PAYLOAD_SDK")
+endif()
+set(CMAKE_CXX_COMPILER "${sdk}/bin/prospero-clang++")
+set(CMAKE_AR "${sdk}/bin/llvm-ar")
+set(CMAKE_RANLIB "${sdk}/bin/llvm-ranlib")
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
