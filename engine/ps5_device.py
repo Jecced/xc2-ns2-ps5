@@ -12,18 +12,39 @@ def defaults(s, once):
 
 
 def hardware(s, once, section):
-    s = '#include "target.hpp"\n#include <mutex>\n' + s
+    s = '#include "pad_audio.hpp"\n#include <mutex>\n' + s
     s = section(s, "        if (b.visibleRegion.width > a.visibleRegion.width", "            best = i;",
                 """        if (xc::ps5::display_rank(b.visibleRegion.width,b.visibleRegion.height,b.refreshRate) >
             xc::ps5::display_rank(a.visibleRegion.width,a.visibleRegion.height,a.refreshRate)) {
 """)
-    s = section(s, "bool gamepad_rumble(uint32_t id,", "int pump_events(bool, int)", """
-namespace {
+    s = once(s, "int32_t g_pad_handle = -1;", """int32_t g_pad_handle = -1;
+int32_t pad_user=-1;
 std::mutex motor_mu;
+xc::ps5::PadAudio audio_motor;
 xc::ps5::Rumble motor;
 xc::ps5::Motors sent;
+bool pad_connected=false;
+void reset_pad() {
+    audio_motor.close();
+    sent={};
+    motor={};
+}""")
+    s = once(s, "g_pad_handle = scePadOpen(uid,", "pad_user=uid; g_pad_handle = scePadOpen(uid,")
+    s = once(s, "        Ps5VibrationParam stop", """        std::lock_guard lock(motor_mu);
+        pad_connected=false;
+        reset_pad();
+        Ps5VibrationParam stop""")
+    s = once(s, "    *out = GamepadRaw{};", """    {
+        std::lock_guard lock(motor_mu);
+        if (hw_ok!=pad_connected) { reset_pad(); pad_connected=hw_ok; }
+    }
+    *out = GamepadRaw{};""")
+    s = section(s, "bool gamepad_rumble(uint32_t id,", "int pump_events(bool, int)", """
+namespace {
 bool apply_motors(uint64_t stamp) {
+    if (!pad_connected) return false;
     auto next=motor.value(stamp,xc::ps5::strength.load(),xc::ps5::pulse.exchange(false));
+    if (audio_motor.send(pad_user,g_pad_handle,next)) { sent={}; return true; }
     if (next==sent) return true;
     Ps5VibrationParam vp{next.low,next.high};
     if (scePadSetVibration(g_pad_handle,&vp)!=0) return false;

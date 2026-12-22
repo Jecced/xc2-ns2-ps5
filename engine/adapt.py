@@ -130,6 +130,12 @@ def adapt(path, s):
     elif name == "nvn_hdr_ui.cpp":
         s = '#include "scene.hpp"\n' + s
         s = once(s, "hudless_want_every_frame(wanted ||", "hudless_want_every_frame(xc::ps5::want_scene.load() || wanted ||")
+    elif name == "play.cpp" and path.parent.name == "play":
+        s = '#include "target.hpp"\n' + s
+        anchor = "    st.vib[hand][0].store(v.amp_low);"
+        s = once(s, anchor, """    if (v.amp_low>=st.vib[1-hand][0].load()) xc::ps5::low_hz=v.freq_low;
+    if (v.amp_high>=st.vib[1-hand][1].load()) xc::ps5::high_hz=v.freq_high;
+""" + anchor)
     elif name == "xc2_frame_rate.cpp":
         s = '#include "scene.hpp"\n#include "xc2_game_state.h"\n' + s
         s = once(s, "        nxrt::play::frame_boundary_tick();", """        if (xc2::game::main_base()) {

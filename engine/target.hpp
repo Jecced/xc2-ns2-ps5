@@ -17,6 +17,7 @@ inline double target_rate(double hz) {
     if (hz>=118 && hz<=122) hz*=.5;
     return hz>=24 && hz<60 ? hz : 60.;
 }
+inline std::atomic<float> low_hz{160},high_hz{320};
 inline std::atomic<int> strength{100};
 inline std::atomic<bool> pulse{};
 struct Motors {
