@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "options.hpp"
+#include "filter.hpp"
+#include <chrono>
+#include <mutex>
+
+namespace xc::ps5 {
+inline uint64_t now() {
+    using namespace std::chrono;
+    return duration_cast<nanoseconds>(steady_clock::now().time_since_epoch()).count();
+}
+
+class Present {
+    Filter filter;
+    Settings active{};
+    bool ready{},pending{};
+    uint64_t start{},last{},span{};
+    unsigned real{},generated{},repeated{};
+    VkSemaphore acquire[3]{};
+
+    static bool capable(VkPhysicalDevice gpu,VkFormat format) {
+        if (format!=VK_FORMAT_B8G8R8A8_UNORM && format!=VK_FORMAT_R8G8B8A8_UNORM) return false;
+        constexpr auto bits=VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT |
+                            VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+        VkFormatProperties p{};
+        vkGetPhysicalDeviceFormatProperties(gpu,format,&p);
+        if ((p.optimalTilingFeatures & bits)!=bits) return false;
+        vkGetPhysicalDeviceFormatProperties(gpu,VK_FORMAT_R8G8B8A8_UNORM,&p);
+        constexpr auto all=bits|VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT|VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+        return (p.optimalTilingFeatures & all)==all;
+    }
+public:
+    VkSemaphore wait{},signal{};
+    uint32_t index{};
+    bool sent{},base{};
+    void reset(VkDevice dev) {
+        filter.close();
+        for(auto& a:acquire) {
+            if (a) vkDestroySemaphore(dev,a,nullptr);
+            a=VK_NULL_HANDLE;
+        }
+        active={};
+        pending=ready=false;
+        status="Off";
+    }
+    template<class Renderer> void begin(Renderer& r,VkCommandBuffer cb,VkImage image) {
+        sent=base=false;
+        wait=signal=VK_NULL_HANDLE;
+        start=now();
+        if (r.headless || r.dev->device_lost()) return;
+        Size size{r.extent.width,r.extent.height};
+        // 按固定显示尺寸分配。游戏内部缩放、换装与菜单不会重建资源。
+        Size work=size.w>2560 && size.w*9==size.h*16 ? Size{2560,1440} : size;
+        Settings next{Method(method),adaptive ? Mode::adaptive : Mode::double_rate,work,60,low_latency};
+        if (method==0) next={};
+        if (active!=next) {
+            std::lock_guard lock(r.dev->queue_mutex());
+            if (ready) vkDeviceWaitIdle(r.vk());
+            reset(r.vk());
+            active=next;
+            if (!method) return;
+            if (!r.fg_supported || r.slots.size()>3 || r.targets.size()<=r.fg_min ||
+                !capable(r.dev->physical(),r.format)) {
+                status="Needs SDR and a spare transfer image";
+                return;
+            }
+            if (method==2 && !lsfg_enabled) { status="LSFG device features unavailable"; return; }
+            const char* file=method==1 ? "network.fgw" : "lsfg_spirv.cache";
+            if (!filter.open(r.dev->physical(),r.vk(),next,lsfg_enabled,file)) {
+                status="Check model file and GPU memory";
+                return;
+            }
+            VkSemaphoreCreateInfo ci{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+            for(auto& a:acquire) if (vkCreateSemaphore(r.vk(),&ci,nullptr,&a)!=VK_SUCCESS) {
+                reset(r.vk());
+                active=next;
+                status="Semaphore allocation failed";
+                return;
+            }
+            status="Ready";
+            ready=true;
+        }
+        if (!ready) return;
+        unsigned queued=0;
+        for(auto& slot:r.slots)
+            if (&slot!=&r.slots[r.cur_slot] && vkGetFenceStatus(r.vk(),slot.fence)==VK_NOT_READY) ++queued;
+        pending=true;
+        if (!filter.capture(cb,r.cur_slot,image,size,{start,size,queued,false,false,repeat})) return;
+        auto a=acquire[r.cur_slot];
+        VkResult v=vkAcquireNextImageKHR(r.vk(),r.swapchain,0,a,VK_NULL_HANDLE,&index);
+        if (v==VK_NOT_READY || v==VK_TIMEOUT) { status="No spare image"; return; }
+        if (v!=VK_SUCCESS) r.dirty=true;
+        if (!accepted(v)) { r.dev->note_device_lost(v,"framegen acquire"); return; }
+        wait=a;
+        signal=r.targets[index].render_done;
+        filter.output(cb,r.targets[index].image,size);
+        status="Ready";
+    }
+    template<class Renderer> void present(Renderer& r) {
+        if (!signal) return;
+        VkPresentInfoKHR p{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,nullptr,1,&signal,1,&r.swapchain,&index,nullptr};
+        VkResult result=vkQueuePresentKHR(r.dev->queue(),&p);
+        sent=accepted(result);
+        if (sent) ++r.st.presents;
+        if (result!=VK_SUCCESS) r.dirty=true;
+        if (!sent) r.dev->note_device_lost(result,"framegen present");
+    }
+    void end() {
+        if (pending) {
+            finish(base,sent,sent ? now()-start : 0);
+            pending=false;
+        }
+        if (!span) span=start;
+        if (base) ++(repeat ? repeated : real);
+        if (sent) ++generated;
+        if (base && !repeat && last && start>last) timing.push(start-last);
+        last=base && !repeat ? start : 0;
+        repeat=false;
+        if (start-span>=1000000000ull) {
+            double scale=1e9/double(start-span);
+            real_fps=real*scale;
+            gen_fps=generated*scale;
+            out_fps=(real+generated+repeated)*scale;
+            span=start;
+            real=generated=repeated=0;
+        }
+    }
+};
+}

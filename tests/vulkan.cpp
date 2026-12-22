@@ -2,6 +2,8 @@
 // 基于 r29 的 Vulkan 合成图测试。在无窗口的计算队列回读像素。
 #include <xc/generator.hpp>
 #include "lsfg/bridge.h"
+#include "../engine/filter.hpp"
+#include "../engine/options.hpp"
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -183,6 +185,42 @@ int main(int argc, char** argv) {
             }
             assert(total==(lsfg ? 7u : 10u) && xc::stats().resets==4);
             xc::shutdown();
+            // 与 PS5 送显共用捕获、缩放和输出代码。第一个生成结果模拟无空闲交换链图像。
+            assert(xc::ps5::accepted(VK_SUBOPTIMAL_KHR) && !xc::ps5::accepted(VK_ERROR_OUT_OF_DATE_KHR));
+            xc::ps5::Filter filter;
+            cfg.mode=xc::Mode::double_rate;
+            cfg.workspace={384,224};
+            assert(filter.open(gpu,dev,cfg,true,argv[2]));
+            unsigned dropped=0, shown=0;
+            for (unsigned i=0;i<6;i++) {
+                VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+                assert(vkBeginCommandBuffer(cb,&begin)==VK_SUCCESS);
+                VkClearColorValue color{{0.25f,0.5f,0.75f,1.f}};
+                vkCmdClearColorImage(cb,s[2].image,VK_IMAGE_LAYOUT_GENERAL,&color,1,&range);
+                bool made=filter.capture(cb,i%3,s[2].image,{w,h},{1+i*33333333ull,{w,h}},VK_IMAGE_LAYOUT_GENERAL);
+                bool present=made && dropped>0;
+                if (made && !present) dropped++;
+                if (present) {
+                    filter.output(cb,s[0].image,{w,h},VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+                    VkBufferImageCopy reg{0,0,0,{VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},{0,0,0},{w,h,1}};
+                    vkCmdCopyImageToBuffer(cb,s[0].image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,*readback,1,&reg);
+                    VkMemoryBarrier mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER,nullptr,VK_ACCESS_TRANSFER_WRITE_BIT,VK_ACCESS_HOST_READ_BIT};
+                    vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,0,1,&mb,0,nullptr,0,nullptr);
+                }
+                assert(vkEndCommandBuffer(cb)==VK_SUCCESS);
+                VkSubmitInfo sub{VK_STRUCTURE_TYPE_SUBMIT_INFO,nullptr,0,nullptr,nullptr,1,&cb,0,nullptr};
+                assert(vkQueueSubmit(queue,1,&sub,VK_NULL_HANDLE)==VK_SUCCESS);
+                idle();
+                assert(xc::finish(true,present));
+                if (present) {
+                    const auto* p=static_cast<const u8*>(readback.ptr)+(w*h/2+w/2)*4;
+                    assert(p[0]>=62 && p[0]<=66 && p[1]>=125 && p[1]<=130 && p[2]>=189 && p[2]<=194);
+                    ++shown;
+                }
+            }
+            assert(dropped==1 && shown>0 && xc::stats().gen==shown && xc::stats().real==6);
+            fprintf(stderr,"PS5 filter real=6 gen=%u skipped=%u\n",shown,dropped);
+            filter.close();
             vkDestroyCommandPool(dev, pool, nullptr);
         }
     }

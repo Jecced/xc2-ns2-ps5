@@ -6,6 +6,7 @@ import shutil
 import json
 from stage import SOURCES
 from overlay import overlay
+import render
 
 
 def once(text, old, new):
@@ -22,7 +23,11 @@ def section(text, start, end, new):
 
 def adapt(path, s):
     name = path.name
-    if name == "fiber_hle.cpp":
+    if name == "vk_device.cpp":
+        s = render.device(s, once)
+    elif name == "vk_renderer.cpp":
+        s = render.renderer(s, once)
+    elif name == "fiber_hle.cpp":
         s = s.replace("VOID CALLBACK", "void CALLBACK")
     elif name == "pbr_preset.h":
         s = once(s, "#include <charconv>", "#include <charconv>\n#include <sstream>")
@@ -71,6 +76,7 @@ def adapt(path, s):
     elif name == "xc3n2_overlay_ps5.cpp":
         nx = path.parents[2] / "xc2/third_party/fefw-recomp/runtime/src/gfx/overlay.cpp"
         s = overlay(s, nx.read_text(encoding="utf-8"), once)
+        s = render.menu(s, once, section)
     elif name == "xc3n2_memory_ps5.cpp":
         s = once(s, "uint64_t g_heap_size = 0;", "std::atomic<uint64_t> g_guest_hi{0};\nuint64_t g_heap_size = 0;")
         s = s.replace("g_heap_size = 0;\n        g_heap_committed", "g_heap_size = 0;\n        g_guest_hi.store(0);\n        g_heap_committed")
@@ -80,6 +86,9 @@ def adapt(path, s):
             i = s.index("    g_heap_epoch.fetch_add", s.index("bool " + fn + "("))
             s = s[:i] + "    " + action + "\n" + s[i:]
     elif name == "xc3n2_stubs_ps5.cpp":
+        s = '#include "options.hpp"\n' + s
+        s = once(s, "void framegen_present_begin(VkCommandBuffer, VkExtent2D, VkExtent2D, const int *, bool, bool) {}",
+                 "void framegen_present_begin(VkCommandBuffer, VkExtent2D, VkExtent2D, const int *, bool, bool again) { xc::ps5::repeat=again; }")
         # XC2 没有 XC3 旧版的 set_device_lost_extra，保留心跳和超时记录。
         s = section(s, 'extern "C" void __real__ZN4nxrt3gfx', 'extern "C" const char *xc3n2_ps5_writable_root', "")
         s = section(s, "std::string crash_build_report(const os::", "namespace mem {", "")
