@@ -53,3 +53,9 @@ target_include_directories(xc_dav1d PUBLIC "${dav}/include" PRIVATE "${dav}" "${
 target_compile_options(xc_dav1d PRIVATE -fno-strict-aliasing)
 target_link_libraries(xc_engine PRIVATE xc_dav1d)
 include(media.cmake)
+# 单独编译发布版的入口，留给用户自己的七份模块在最终链接时解析。
+add_library(xc_launcher STATIC "${U}/xc2/src/xc2_stub.cpp")
+target_include_directories(xc_launcher PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+  "${U}/third_party/fefw-recomp/recomp/include")
+target_compile_definitions(xc_launcher PRIVATE XC2_MODULES_7=1 XC2_BUILD_STAMP="xc2-ps5-1e1c3e2")
+target_link_libraries(xc_launcher PUBLIC xc_engine)

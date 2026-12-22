@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "paths.hpp"
+#include <cstdlib>
+
+extern "C" const char* xc3n2_ps5_writable_root();
+int xc2_registered_main(int argc,char** argv);
+
+// 由上游 xc2_stub.cpp 的模块表提供链接和构建版本校验。
+int main(int,char**) {
+    auto root=xc3n2_ps5_writable_root();
+    if (!root || !*root) return 4;
+    auto paths=xc::host::locate(xc::host::directory("/app0/game") ? "/app0" : root);
+    if (paths.exefs.empty()) {
+        std::fprintf(stderr,"XC2: missing Program 1 ExeFS or RomFS\n");
+        return 4;
+    }
+    for (const auto& module:kModules) {
+        if (*module.abi!=NXRECOMP_ABI_VERSION || module.nx->nfns<=0 || !module.nx->fns) {
+            std::fprintf(stderr,"XC2: incompatible module %s\n",module.file);
+            return 5;
+        }
+    }
+    if (setenv("NXRT_FS_ROMFS",paths.romfs.c_str(),1)!=0) return 6;
+    auto log=std::string(root)+"/logs/xc2_boot.log";
+    char title[]="xc2ns2", exefs[]="--exefs", log_flag[]="--log";
+    char* args[]={title,exefs,paths.exefs.data(),log_flag,log.data(),nullptr};
+    return xc2_registered_main(5,args);
+}

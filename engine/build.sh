@@ -39,7 +39,15 @@ mapfile -t units < <(find engine/CMakeFiles/xc_engine.dir -name vk_renderer.cpp.
 for name in 'xc::record(' 'xc::finish(' vkAcquireNextImageKHR vkQueuePresentKHR; do
     grep -Fq " U $name" renderer.txt || { echo "渲染器缺少 $name" >&2; exit 1; }
 done
-sha256sum "${archives[@]}" joined.o > SHA256SUMS.txt
+"$bin/ld.lld" -r joined.o --whole-archive engine/libxc_launcher.a --no-whole-archive -o host-check.o
+"$bin/llvm-nm" -u host-check.o > host-externals.txt
+for module in rtld main subsdk0 subsdk1 subsdk2 subsdk3 sdk; do
+    printf 'nxmod_%s\nnxmod_%s_abi\n' "$module" "$module"
+done | LC_ALL=C sort > expected.txt
+awk '$NF ~ /^nxmod_/ {print $NF}' host-externals.txt | LC_ALL=C sort > actual.txt
+diff -u expected.txt actual.txt
+if grep -E ' U (xc2_rt_|xc3n2_ps5_|_Z.*(nxrt|xc2))' host-externals.txt; then exit 1; fi
+sha256sum "${archives[@]}" engine/libxc_launcher.a joined.o > SHA256SUMS.txt
 if [[ -n ${AGC_IMPORTS:-} ]]; then
     agc=$(realpath "$AGC_IMPORTS")
     builtins=${CLANG_BUILTINS:-/usr/lib/llvm-18/lib/clang/18/lib/linux/libclang_rt.builtins-x86_64.a}

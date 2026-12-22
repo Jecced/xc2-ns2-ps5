@@ -53,7 +53,11 @@ def adapt(path, s):
                  '(a.ftLastWriteTime.dwHighDateTime > newest.dwHighDateTime || '
                  '(a.ftLastWriteTime.dwHighDateTime == newest.dwHighDateTime && '
                  'a.ftLastWriteTime.dwLowDateTime > newest.dwLowDateTime))')
+    elif name == "xc2_stub.cpp":
+        s = once(s, "int main(int argc, char **argv)", "int xc2_registered_main(int argc, char **argv)")
+        s += '\n#include "launch.hpp"\n'
     elif name == "xc2_boot.cpp":
+        s = once(s, r'exefs + "\\" + g.file', 'exefs + "/" + g.file')
         s = s.replace("__declspec(dllexport)", '__attribute__((visibility("default")))')
         entry = "int xc2_rt_main(int argc, char **argv) {"
         s = once(s, entry, entry + """
