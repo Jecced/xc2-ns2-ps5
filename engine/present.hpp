@@ -6,6 +6,7 @@
 #include "nxrt/gauge.h"
 #include <chrono>
 #include <mutex>
+#include <future>
 
 namespace xc::ps5 {
 inline uint64_t now() {
@@ -15,6 +16,12 @@ inline uint64_t now() {
 
 class Present {
     Filter filter;
+    std::future<bool> loading;
+    uint64_t retry_at{};
+    void failed() {
+        status="请检查模型文件和显存";
+        retry_at=now()+5000000000ull;
+    }
     History history;
     Settings active{};
     bool ready{},pending{};
@@ -43,6 +50,9 @@ public:
         want_scene=false;
         monitor.clear_history();
         history.pause();
+        if (loading.valid()) loading.wait();
+        loading={};
+        retry_at=0;
         filter.close();
         for(auto& a:acquire) {
             if (a) vkDestroySemaphore(dev,a,nullptr);
@@ -71,11 +81,16 @@ public:
         Size work=size.w>2560 && size.w*9==size.h*16 ? Size{2560,1440} : size;
         Settings next{Method(method),adaptive ? Mode::adaptive : Mode::double_rate,work,target_rate(monitor.hz),low_latency};
         if (method==0) next={};
+        if (loading.valid()) {
+            if (loading.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
+            ready=loading.get();
+            if (!ready) failed();
+        }
         if (ready && active!=next && retime(next)) {
             active=next;
             history.pause();
         }
-        if (active!=next) {
+        if (active!=next || (retry_at && start>=retry_at)) {
             std::lock_guard lock(r.dev->queue_mutex());
             if (ready) vkDeviceWaitIdle(r.vk());
             reset(r.vk());
@@ -89,19 +104,22 @@ public:
             }
             if (method==2 && !lsfg_enabled) { status="设备不支持 LSFG"; return; }
             const char* file=method==1 ? "network.fgw" : "lsfg_spirv.cache";
-            if (!filter.open(r.dev->physical(),r.vk(),next,lsfg_enabled,file)) {
-                status="请检查模型文件和显存";
-                return;
-            }
             VkSemaphoreCreateInfo ci{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
             for(auto& a:acquire) if (vkCreateSemaphore(r.vk(),&ci,nullptr,&a)!=VK_SUCCESS) {
                 reset(r.vk());
                 active=next;
                 status="信号量分配失败";
+                retry_at=now()+5000000000ull;
                 return;
             }
-            status="就绪";
-            ready=true;
+            status="正在加载";
+            try {
+                loading=std::async(std::launch::async,
+                    [this,gpu=r.dev->physical(),device=r.vk(),next,lsfg=bool(lsfg_enabled),file,size] {
+                        return filter.open(gpu,device,next,lsfg,file,size);
+                    });
+            } catch (...) { failed(); }
+            return;
         }
         if (!ready) return;
         uint64_t gpu_ns{};

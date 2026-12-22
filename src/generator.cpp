@@ -13,7 +13,9 @@ xc::Target target{};
 char path[512]{};
 int last = -1;
 bool in_frame{}, made{};
-void idle() { vkDeviceWaitIdle(xc_fg_vk.dev); }
+// 初始化失败时没有任何提交，后台线程不可等待渲染队列。
+bool recorded{};
+void idle() { if (recorded) vkDeviceWaitIdle(xc_fg_vk.dev); }
 }
 
 extern "C" bool xc_resource(const char*, const char*, char* out, size_t cap) {
@@ -32,6 +34,7 @@ namespace xc {
 void shutdown() {
     xc_mihawk_release();
     xc_lsfg_release();
+    recorded=false;
     target = {};
     active = {};
     xc_fg_vk = {};
@@ -90,6 +93,7 @@ bool record(VkCommandBuffer cb, unsigned slot, unsigned current, Sample sample, 
     made=false;
     last=d.capture ? static_cast<int>(current) : -1;
     if (!d.capture) return false;
+    recorded=true;
     // 预热只写历史。额外图像不可用时跳过昂贵的生成，不打断历史更新。
     if (d.generate && reserve && (active.method!=Method::lsfg || xc_lsfg_warm(current,d.reset))
         && !reserve(arg)) d.generate=false;

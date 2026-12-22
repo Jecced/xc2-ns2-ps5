@@ -9,7 +9,9 @@ namespace xc::ps5 {
 // 持有整个交换链周期的工作图像。销毁前调用方先让提交队列空闲。
 class Filter {
     std::unique_ptr<swls::Device> arena;
-    Image surfaces[4]{};
+    Image surfaces[6]{};
+    Size display{};
+    bool merged{};
     Composite composite;
     bool first = true;
     unsigned current = 0;
@@ -33,10 +35,11 @@ class Filter {
                        to,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&blit,VK_FILTER_LINEAR);
     }
 public:
-    bool open(VkPhysicalDevice gpu,VkDevice dev,Settings cfg,bool lsfg,const char* path) {
+    bool open(VkPhysicalDevice gpu,VkDevice dev,Settings cfg,bool lsfg,const char* path,Size output={}) {
         if (arena || cfg.method==Method::off || !cfg.workspace.valid() ||
             (cfg.method==Method::lsfg && !lsfg)) return false;
         work=cfg.workspace;
+        display=output.valid()?output:work;
         sampled=cfg.method==Method::lsfg ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,nullptr,0,VK_IMAGE_TYPE_2D,
             VK_FORMAT_R8G8B8A8_UNORM,{work.w,work.h,1},1,1,VK_SAMPLE_COUNT_1_BIT,VK_IMAGE_TILING_OPTIMAL,
@@ -44,11 +47,13 @@ public:
             VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT,VK_SHARING_MODE_EXCLUSIVE};
         try {
             arena=std::make_unique<swls::Device>(gpu,dev,swls::Surface{},swls::Surface{});
-            for(auto& f:surfaces) {
+            for(unsigned i=0;i<(display==work?4u:6u);++i) {
+                auto& f=surfaces[i];
+                if (i==3) ci.extent={display.w,display.h,1};
                 auto img=arena->CreateImage(ci);
                 f={*img,*swls::CreateWrappedImageView(*arena,img,ci.format)};
             }
-            composite.create(*arena,surfaces);
+            composite.create(*arena,surfaces,display!=work);
             if (configure({gpu,dev,surfaces[0],surfaces[1],surfaces[2],lsfg},cfg,path)) return true;
         } catch (...) {}
         close();
@@ -69,35 +74,45 @@ public:
             first=false;
         }
         unsigned index=current;
-        auto transfer=[&](VkImage from,VkImageLayout src,VkImage to,VkImageLayout old,VkImageLayout end) {
+        auto transfer=[&](VkImage from,VkImageLayout src,VkImage to,VkImageLayout old,VkImageLayout end,Size a,Size b) {
             transition(cb,from,src,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
             transition(cb,to,old,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-            copy(cb,from,extent,to,work);
+            copy(cb,from,a,to,b);
             transition(cb,to,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,end);
             transition(cb,from,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,src);
         };
         if (!sample.repeated) {
             VkImage in=surfaces[index].image;
-            transfer(scene?scene:color,scene?VK_IMAGE_LAYOUT_GENERAL:layout,in,sampled,sampled);
+            transfer(scene?scene:color,scene?VK_IMAGE_LAYOUT_GENERAL:layout,in,sampled,sampled,extent,work);
             current^=1;
         }
         // 上一帧算完但没有空闲交换链图像时也要保护输出写入。
         transition(cb,surfaces[2].image,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_GENERAL);
         bool made=record(cb,slot,index,sample,reserve,arg);
+        merged=made && scene && display!=work;
         if (made && scene) {
-            transfer(color,layout,surfaces[3].image,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_GENERAL);
-            transition(cb,surfaces[index].image,sampled,VK_IMAGE_LAYOUT_GENERAL);
-            transition(cb,surfaces[2].image,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_GENERAL);
-            composite.apply(cb,index,work);
-            transition(cb,surfaces[index].image,VK_IMAGE_LAYOUT_GENERAL,sampled);
+            constexpr auto general=VK_IMAGE_LAYOUT_GENERAL;
+            constexpr auto empty=VK_IMAGE_LAYOUT_UNDEFINED;
+            transfer(color,layout,surfaces[3].image,empty,general,extent,display);
+            if (merged) {
+                // 两张原尺寸输入保留细字边缘。只放大生成的场景，最后按输出像素合成。
+                transfer(scene,general,surfaces[4].image,empty,general,extent,display);
+                transfer(surfaces[2].image,general,surfaces[5].image,empty,general,work,display);
+                composite.apply(cb,index,display);
+            } else {
+                transition(cb,surfaces[index].image,sampled,general);
+                transition(cb,surfaces[2].image,general,general);
+                composite.apply(cb,index,work);
+                transition(cb,surfaces[index].image,general,sampled);
+            }
         }
         return made;
     }
     void output(VkCommandBuffer cb,VkImage dst,Size extent,VkImageLayout end=VK_IMAGE_LAYOUT_PRESENT_SRC_KHR) {
-        VkImage out=surfaces[2].image;
+        VkImage out=surfaces[merged?5:2].image;
         transition(cb,out,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
         transition(cb,dst,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-        copy(cb,out,work,dst,extent);
+        copy(cb,out,merged?display:work,dst,extent);
         transition(cb,out,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_GENERAL);
         transition(cb,dst,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,end);
     }

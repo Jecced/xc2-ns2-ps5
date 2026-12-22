@@ -10,7 +10,7 @@ class Composite {
     VkPipeline shader{};
     static void check(VkResult r) { if (r!=VK_SUCCESS) throw r; }
 public:
-    void create(swls::Device& d,const Image (&im)[4]) {
+    void create(swls::Device& d,const Image (&im)[6],bool scaled) {
         VkDescriptorSetLayoutBinding bindings[3]{};
         for (unsigned i=0;i<3;i++)
             bindings[i]={i,VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,1,VK_SHADER_STAGE_COMPUTE_BIT,nullptr};
@@ -38,7 +38,7 @@ public:
         VkDescriptorSetAllocateInfo alloc{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,nullptr,d.pool,2,layouts};
         check(vkAllocateDescriptorSets(d.dev,&alloc,sets));
         for(unsigned j=0;j<2;j++) {
-            unsigned indices[]{j,3,2};
+            unsigned indices[]{scaled?4u:j,3,scaled?5u:2u};
             VkDescriptorImageInfo info[3]{};
             VkWriteDescriptorSet writes[3]{};
             for(unsigned i=0;i<3;i++) {
