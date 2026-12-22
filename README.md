@@ -1,6 +1,6 @@
 # xc2-ns2-ps5
 
-基于 xc2-ns2-recomp 的 PS5 运行时移植。直接编译上游 XC2 增强版的 nxrt、NVN、启动器和专用模块，配合 XC3 PS5 平台代码与 Savage Wind 的通用渲染组件。PS5 11.60 已完成独立核心和媒体自测。完整游戏还未启动，仓库不提供游戏文件、个人模块、密钥或安装包。与任天堂、MONOLITHSOFT 和索尼无隶属关系。
+基于 xc2-ns2-recomp 的 PS5 运行时移植。直接编译上游 XC2 增强版的 nxrt、NVN、启动器和专用模块，配合 XC3 PS5 平台代码与 Savage Wind 的通用渲染组件。PS5 11.60 已完成三轮无窗口组件自测，详见[验收目标](ACCEPTANCE.md)和[验证记录](VALIDATION.md)。完整游戏还未启动，仓库不提供游戏文件、个人模块、密钥或安装包。与任天堂、MONOLITHSOFT 和索尼无隶属关系。
 
 [开发计划与版本识别](PLAN.md) · [第 1–29 批迁移对照](PORTS.md) · [来源与依赖](SOURCES.md) · [测试报告](VALIDATION.md)
 
@@ -23,7 +23,7 @@
 bash tools/verify.sh core
 ```
 
-完整验证另需与[来源清单](SOURCES.md)一致的外部依赖。环境变量放在本地终端。`MIHAWK_ROOT` 指向固定提交的原始检出根目录（含 `framegen/include`、`framegen/src` 和 `framegen/models`）。`VK_INCLUDE` 指向含 `vulkan/vulkan.h` 的目录。本机回读测试需 Vulkan 加载器和具备计算队列、FP16、扩展存储图像格式、无格式写与空描述符支持的驱动。可用 Mesa lavapipe。只在有自己的合规缓存时设置 `LSFG_CACHE` 为其绝对路径。
+构建 Vulkan 版本还需 glslc 和 Python 3。完整验证另需与[来源清单](SOURCES.md)一致的外部依赖。环境变量放在本地终端。`MIHAWK_ROOT` 指向固定提交的原始检出根目录（含 `framegen/include`、`framegen/src` 和 `framegen/models`）。`VK_INCLUDE` 指向含 `vulkan/vulkan.h` 的目录。本机回读测试需 Vulkan 加载器和具备计算队列、FP16、扩展存储图像格式、无格式写与空描述符支持的驱动。可用 Mesa lavapipe。只在有自己的合规缓存时设置 `LSFG_CACHE` 为其绝对路径。
 
 ```bash
 bash tools/verify.sh host
@@ -46,13 +46,13 @@ bash engine/build.sh ../xc2-ps5-references "$work"
 
 默认检查可重定位链接、渲染调用和外部游戏符号。若本机已有 PS5 图形导入库，把 `AGC_IMPORTS` 设为含 libSceAgc.so 和 libSceAgcDriver.so 的绝对路径。可选项 `CLANG_BUILTINS` 和 `RADV_ARCHIVE` 分别指定 Clang 18 内建库和 RADV 静态库。构建脚本会额外执行严格共享链接，结果在 `$work/bin/xc2-runtime.so`。这是供链接核验的共享对象，没有应用程序入口。禁止将其重命名为 eboot.bin。外部应用需要使用启动器、运行时、平台依赖以及对应的个人模块完成最终链接。
 
-原生自测只需 FFmpeg 的 libaom-av1 与 libvorbis 编码器。以下命令使用新测试编号，并仅在本机构建。也可在 Windows 执行 `python engine/fixture.py build/fixture.inc`，随后在 WSL 把 `XC_FIXTURE` 指向该文件。
+完成引擎构建后，自测样本使用 FFmpeg 的 libaom-av1 与 libvorbis 编码器生成。以下命令使用新测试编号，并仅在本机构建。也可在 Windows 执行 `python engine/fixture.py build/fixture.inc`，随后在 WSL 把 `XC_FIXTURE` 指向该文件。
 
 ```bash
-bash engine/smoke.sh "$work" 003
+bash engine/smoke.sh "$work" 004
 ```
 
-自测程序只向对应的空测试目录 `/data/xc2-ns2-ps5/check-003/` 写入结果、合成缓存和测试配置。使用新的编号保留上次记录。它不运行游戏。验证范围详见 [真机记录](VALIDATION.md)。
+自测程序只向对应的空测试目录 `/data/xc2-ns2-ps5/check-004/` 写入结果、合成缓存和测试配置。使用新的编号保留上次记录。它不运行游戏。验证范围详见 [真机记录](VALIDATION.md)。
 
 ## 运行时配置与限制
 
@@ -61,11 +61,21 @@ bash engine/smoke.sh "$work" 003
 | 配置 | 取值 |
 | --- | --- |
 | `[ps5] framegen` | 0 关闭，1 MihawkGen，2 LSFG Performance。相应文件为工作目录的 network.fgw 或个人 lsfg_spirv.cache |
-| `[ps5] adaptive` | 默认开启，按 60 Hz 预算调度。关闭后请求固定倍频，游戏帧率单独控制 |
+| `[ps5] adaptive` | 默认开启，按刷新率补到最高 60 帧。关闭后请求固定倍频，游戏帧率单独控制 |
 | `[ps5] low_latency` | 默认开启，队列繁忙时更早放弃生成帧 |
 | `[xc2] fps`、`native_res`、`native_w`、`native_h` | 游戏帧率及内部渲染尺寸，重启应用。独立于输出模式 |
+| `[system] language` | 默认 zh-Hans，菜单提供自动和 11 种语言选项。切换后重启，实际游戏文本取决于资源和支持列表，语音另计 |
+| `[audio] volume`、`[ps5] vibration` | 主音量 0 到 1，振动强度 0 到 100。测试按钮请求 180 毫秒双马达预览 |
+| `[ps5] split_hud` | 默认打开。设置菜单、键盘和游戏暂停时停用生成，恢复后重置历史 |
+| `[ps5] fps_hud_pos`、`show_frametime` | 位置 0 到 5，依次为关闭、左上、顶部居中、右上、左下、右下。帧时间默认显示 |
+| `[ps5] debug_log` | 性能日志默认关闭。开启后每秒记录到 `logs/xc2-performance.log`，约 512 KiB 轮换，保留前一份。引擎启动和故障日志独立 |
+| `[nvn] prewarm_boot` | 默认启用。重启后按历史记录排队预热。关闭时按当前使用的着色器调度 |
 
-插帧当前使用带 HUD 的 SDR 最终画面。要求交换链支持双向传输、额外图像及对应格式，最多三个飞行槽。缺图、特性不齐或外部文件缺失时优先基础帧。当前默认不分离 HUD，文字和菜单可能有拖影。Out 统计驱动接受的提交次数，包含重复帧，不能据此推断屏幕实际刷新次数。
+未显式配置时优先 3840×2160 输出，内部 2560×1440，真实帧目标 60。支持 59.94 或 119.88 Hz 时调度目标为 59.94。首次验证建议关闭插帧，比较同场景固定和转动视角的真实帧与 P99，再分别测试两种算法。帧率栏里 Real、Gen、Rep 为成功提交的基础、生成和重复帧，Out 为三者之和。电视实际扫描帧率仍需独立测量。
+
+插帧要求 SDR、相应交换链格式、双向传输、额外图像及最多三个飞行槽。优先从 HUD 绘制前捕获场景，按差异合成界面。取不到同一命令缓冲区的匹配场景时改用整帧，文字可能拖影。设备能力或文件不满足时保留基础帧。4K 16:9 下插帧工作尺寸固定为 1440p，独立于输出和游戏渲染尺寸。
+
+管线缓存及预热记录使用 `.xc2-v1` 后缀，保留旧文件。校验设备、驱动、UUID、长度和 CRC，超过 512 MiB 或不兼容时从空缓存启动。菜单显示载入结果。驱动接受缓存仍可能需要编译新管线。启动时长以真机冷、热启动对照为准。
 
 ## 渲染器接口契约
 
