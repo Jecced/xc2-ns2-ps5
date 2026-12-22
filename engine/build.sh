@@ -14,6 +14,7 @@ sum=$(cd "$mh/framegen" && find include src -type f -print0 | LC_ALL=C sort -z |
     { echo "MihawkGen 版本不匹配" >&2; exit 1; }
 python3 -B engine/stage.py "$refs" "$w/source"
 bash engine/media.sh "$w/media"
+python3 -B engine/embed.py engine/menu.ttf "$w/bin/engine/menu_font.inc" xc_font
 python3 -B engine/adapt.py "$w/source" "$w/port"
 cmake -S . -B "$w/bin" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/ps5.cmake" \
     -DVK_INCLUDE="$vk" -DMIHAWK_ROOT="$mh" -DXC_MEDIA_ROOT="$w/media" \

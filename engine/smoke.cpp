@@ -13,6 +13,21 @@
 #include <cstring>
 #include <cmath>
 #include "fixture.inc"
+#include "imgui.h"
+#include "menu_font.inc"
+
+static bool font_test() {
+    ImGui::CreateContext();
+    auto& io=ImGui::GetIO();
+    io.IniFilename=io.LogFilename=nullptr;
+    ImFontConfig cfg{};
+    cfg.FontDataOwnedByAtlas=false;
+    auto* f=io.Fonts->AddFontFromMemoryTTF(xc_font,sizeof xc_font,18.f,&cfg);
+    bool valid=f && io.Fonts->Build();
+    for (auto c:std::u16string(u"异度之刃帧生成小黄鸭自适应低延迟主音量")) valid &= f && f->IsGlyphInFont(c);
+    ImGui::DestroyContext();
+    return valid;
+}
 
 static bool video() {
     Dav1dSettings s{};
@@ -88,7 +103,9 @@ int main() {
     int fd=open(XC_REPORT,O_WRONLY|O_CREAT|O_EXCL,0644);
     if (fd<0) return 1;
     auto log=[&](const char* msg) { write(fd,msg,std::strlen(msg)); };
-    log("xc2-ps5 smoke v2\n");
+    log("xc2-ps5 smoke v3\n");
+    bool glyphs=font_test();
+    log(glyphs ? "imgui_chinese=ok\n" : "imgui_chinese=fail\n");
     nxrt_register_game_xc2ns2_core();
     const auto& g=nxrt::game::info();
     bool ok=g.program_id==0x0100e95004038000ull && g.platform==nxrt::game::Platform::Switch2 &&
@@ -145,7 +162,7 @@ int main() {
     char line[64];
     std::snprintf(line,sizeof line,"vorbis_samples=%d\n",n);
     log(line);
-    ok &= menu && saved && vibr && av1 && n==4800;
+    ok &= glyphs && menu && saved && vibr && av1 && n==4800;
     log(ok ? "PASS\n" : "FAIL\n");
     close(fd);
     return ok ? 0 : 2;

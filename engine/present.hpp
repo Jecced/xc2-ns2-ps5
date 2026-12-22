@@ -42,7 +42,7 @@ public:
         }
         active={};
         pending=ready=false;
-        status="Off";
+        status="关闭";
     }
     template<class Renderer> void begin(Renderer& r,VkCommandBuffer cb,VkImage image) {
         sent=base=false;
@@ -62,23 +62,23 @@ public:
             if (!method) return;
             if (!r.fg_supported || r.slots.size()>3 || r.targets.size()<=r.fg_min ||
                 !capable(r.dev->physical(),r.format)) {
-                status="Needs SDR and a spare transfer image";
+                status="需要 SDR 和空闲交换链图像";
                 return;
             }
-            if (method==2 && !lsfg_enabled) { status="LSFG device features unavailable"; return; }
+            if (method==2 && !lsfg_enabled) { status="设备不支持 LSFG"; return; }
             const char* file=method==1 ? "network.fgw" : "lsfg_spirv.cache";
             if (!filter.open(r.dev->physical(),r.vk(),next,lsfg_enabled,file)) {
-                status="Check model file and GPU memory";
+                status="请检查模型文件和显存";
                 return;
             }
             VkSemaphoreCreateInfo ci{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
             for(auto& a:acquire) if (vkCreateSemaphore(r.vk(),&ci,nullptr,&a)!=VK_SUCCESS) {
                 reset(r.vk());
                 active=next;
-                status="Semaphore allocation failed";
+                status="信号量分配失败";
                 return;
             }
-            status="Ready";
+            status="就绪";
             ready=true;
         }
         if (!ready) return;
@@ -89,13 +89,13 @@ public:
         if (!filter.capture(cb,r.cur_slot,image,size,{start,size,queued,false,false,repeat})) return;
         auto a=acquire[r.cur_slot];
         VkResult v=vkAcquireNextImageKHR(r.vk(),r.swapchain,0,a,VK_NULL_HANDLE,&index);
-        if (v==VK_NOT_READY || v==VK_TIMEOUT) { status="No spare image"; return; }
+        if (v==VK_NOT_READY || v==VK_TIMEOUT) { status="暂无空闲图像"; return; }
         if (v!=VK_SUCCESS) r.dirty=true;
         if (!accepted(v)) { r.dev->note_device_lost(v,"framegen acquire"); return; }
         wait=a;
         signal=r.targets[index].render_done;
         filter.output(cb,r.targets[index].image,size);
-        status="Ready";
+        status="就绪";
     }
     template<class Renderer> void present(Renderer& r) {
         if (!signal) return;

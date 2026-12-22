@@ -51,41 +51,28 @@ def renderer(s, once):
 
 def menu(s, once, section):
     s = '#include "options.hpp"\n' + s
-    s = section(s, "            static constexpr const char *kRenderDims",
-                "            static constexpr const char *kUpscaleLabels", """            if (ImGui::Combo("3D resolution (restart)", &res_idx, kResNames, 3)) {
-                if (!config_write_keys("xc2",{{"native_res",res_idx==2 ? "0" : "1"},
-                    {"native_w",res_idx==1 ? "3840" : "2560"},{"native_h",res_idx==1 ? "2160" : "1440"}}))
-                    status_msg="Cannot save 3D settings";
-            }
-            if (ImGui::Combo("Game FPS (restart)", &fps_idx, kFpsLabels, 3))
-                config_write("xc2","fps", fps_idx==2 ? "0" : fps_idx ? "60" : "30");
-            namespace fg=xc::ps5;
-            const char* methods[]={"Off","MihawkGen","LSFG Performance"};
-            if (ImGui::Combo("Frame generation",&fg::method,methods,3))
-                config_write("ps5","framegen",std::to_string(fg::method));
-            if (ImGui::Checkbox("Adaptive 60 Hz",&fg::adaptive))
-                config_write("ps5","adaptive",fg::adaptive ? "true" : "false");
-            if (ImGui::Checkbox("Low latency",&fg::low_latency))
-                config_write("ps5","low_latency",fg::low_latency ? "true" : "false");
-            ImGui::Text("FG: %s  |  Real p99 %.1f ms",fg::status,fg::timing.summarize().p99_us/1000.0);
-
-""")
+    s = '#include "nxrt/audio_sink.h"\n#include "menu_font.inc"\n' + s
+    s = section(s, "    void draw_ps5_menu(", "\n};", '#include "menu.inc"\n')
+    s = once(s, "io.Fonts->AddFontDefaultVector();", """ImFontConfig font_config{};
+    font_config.FontDataOwnedByAtlas=false;
+    io.Fonts->AddFontFromMemoryTTF(xc_font,sizeof xc_font,18.f,&font_config);""")
+    s = once(s, "    if (!show_menu &&", "    if (!show_menu) s.flush_sliders();\n    if (!show_menu &&")
+    s = section(s, "    static constexpr int kMap[4]", "\n}", "    (void)c;")
     s = section(s, '        const std::string ren = config_get_str("xc3n2"', '        const std::string um =',
                 """        s.res_idx=config_get_int("xc2","native_res",0)==0 ? 2 : config_get_int("xc2","native_w",2560)>=3840;
         auto fps=config_get_int("xc2","fps",0);
         s.fps_idx=fps==60 ? 1 : fps==30 ? 0 : 2;
+        s.audio_vol=static_cast<int>(nxrt::audio::master_volume()*100.f+0.5f);
+        s.show_frametime=config_get_bool("ps5","show_frametime",true);
         xc::ps5::method=std::clamp<int64_t>(config_get_int("ps5","framegen",0),0,2);
         xc::ps5::adaptive=config_get_bool("ps5","adaptive",true);
         xc::ps5::low_latency=config_get_bool("ps5","low_latency",true);
 """)
     s = once(s, 'ImGui::TextColored(gold, "%4.1f FPS", fps_ema);',
              'ImGui::TextColored(gold,"Real %.1f  Gen %.1f  Out %.1f",xc::ps5::real_fps,xc::ps5::gen_fps,xc::ps5::out_fps);')
-    s = s.replace("kUpscaleLabels, 3", "kUpscaleLabels, 2")
-    s = section(s, "constexpr const char *kResNames", "constexpr double kFpsTargets", """
-constexpr const char *kResNames[3] = {"1440p", "2160p", "Auto"};
+    s = section(s, "constexpr const char *kResNames", "/* Apply Fire Emblem", """
 constexpr const char *kResShort[3] = {"1440p", "2160p", "Auto"};
 """)
-    s = s.replace('kFpsLabels[2] = {"30 FPS", "60 FPS"}', 'kFpsLabels[3] = {"30 FPS", "60 FPS", "Default"}')
     s = s.replace("kResShort[std::clamp(res_idx, 0, 1)]", "kResShort[std::clamp(res_idx, 0, 2)]")
-    s = s.replace('else if (um == "nis") s.upscale_idx = 2;', '').replace('FSR / NIS Sharpness','FSR Sharpness')
+    s = s.replace('else if (um == "nis") s.upscale_idx = 2;', '')
     return s

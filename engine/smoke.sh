@@ -21,7 +21,7 @@ else
 fi
 cd "$w/bin"
 "$sdk/bin/prospero-clang++" -std=c++20 -O2 -Wl,--no-dependent-libraries \
-    -I"$n/games" -I"$n/include" -I"$n/third_party/dav1d/include" -I"$root/include" \
+    -I"$w/port/ps5base/third_party/imgui" -I"$n/games" -I"$n/include" -I"$n/third_party/dav1d/include" -I"$root/include" \
     -I"$fixture" -I"$w/media/ogg/include" -I"$w/media/vorbis/include" -Iengine \
     "-DXC_REPORT=\"/data/xc2-ns2-ps5/check-$run/result.txt\"" \
     "$root/engine/smoke.cpp" engine/libxc_engine.a engine/libxc_dav1d.a engine/libxc_vorbis.a \
