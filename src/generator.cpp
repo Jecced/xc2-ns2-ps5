@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <xc/generator.hpp>
+#include "lsfg/runtime.h"
+#include <cstdio>
+#include <cstdarg>
+#include <cstring>
+
+FgVk xc_fg_vk{};
+namespace {
+xc::Pacer pacer;
+xc::Settings active{};
+xc::Target target{};
+char path[512]{};
+int last = -1;
+bool in_frame{}, made{};
+void idle() { vkDeviceWaitIdle(xc_fg_vk.dev); }
+}
+
+extern "C" bool xc_resource(const char*, const char*, char* out, size_t cap) {
+    if (!path[0] || strlen(path)>=cap) return false;
+    strcpy(out,path);
+    return true;
+}
+extern "C" void xc_fg_log(const char* fmt, ...) {
+    va_list ap;
+    va_start(ap,fmt);
+    vfprintf(stderr,fmt,ap);
+    va_end(ap);
+}
+
+namespace xc {
+void shutdown() {
+    xc_mihawk_release();
+    xc_lsfg_release();
+    target = {};
+    active = {};
+    xc_fg_vk = {};
+    xc_lsfg_supported = false;
+    path[0] = 0;
+    last = -1;
+    in_frame = made = false;
+    pacer = {};
+}
+
+bool configure(const Target& t, Settings s, const char* file) {
+    if (in_frame) return false;
+    if (s.method == Method::off) { shutdown(); return true; }
+    if (!file || !*file || strlen(file)>=sizeof path || !t.device || !t.gpu ||
+        !s.workspace.valid() || s.workspace.w>8192 || s.workspace.h>8192 ||
+        !t.previous.image || !t.previous.view || !t.next.image || !t.next.view ||
+        !t.output.image || !t.output.view || t.previous.image==t.next.image ||
+        t.output.image==t.previous.image || t.output.image==t.next.image ||
+        t.previous.view==t.next.view || t.output.view==t.previous.view || t.output.view==t.next.view) {
+        shutdown();
+        return false;
+    }
+    if (target == t && active.method == s.method && active.workspace == s.workspace &&
+        strcmp(path,file)==0) {
+        active=s;
+        return pacer.configure(s);
+    }
+    shutdown();
+    target=t;
+    strcpy(path,file);
+    xc_fg_vk={t.gpu,t.device,idle};
+    xc_lsfg_supported=t.lsfg_enabled;
+    auto [w,h]=s.workspace;
+    bool ok = s.method == Method::mihawk ? xc_mihawk_backend.ready(w,h,3) :
+        s.method == Method::lsfg && xc_lsfg_ready(w,h,t.previous.image,t.previous.view,
+            t.next.image,t.next.view,t.output.image,t.output.view);
+    if (!ok) { shutdown(); return false; }
+    active=s;
+    return pacer.configure(s);
+}
+
+bool record(VkCommandBuffer cb, unsigned slot, unsigned current, Sample sample) {
+    if (in_frame) return false;
+    if (last == static_cast<int>(current)) sample.cut=true;
+    if (!cb || slot>=3 || current>1) sample.source={};
+    Decision d;
+    if (!pacer.begin(sample,d)) return false;
+    in_frame=true;
+    made=false;
+    last=d.capture ? static_cast<int>(current) : -1;
+    if (!d.capture) return false;
+    if (active.method==Method::lsfg) {
+        made=xc_lsfg_record(cb,slot,current,d.reset,d.generate);
+    } else if (active.method==Method::mihawk && d.generate) {
+        auto a=target.previous.view, b=target.next.view;
+        xc_mihawk_backend.record(cb,slot,current?a:b,current?b:a,target.output.view);
+        made=true;
+    }
+    return made;
+}
+
+bool finish(bool accepted,bool generated,uint64_t wait) {
+    if (!in_frame || (generated && !made)) return false;
+    if (!pacer.finish(accepted,generated,wait)) return false;
+    in_frame=false;
+    if (!accepted) last=-1;
+    return true;
+}
+
+bool gpu_time(unsigned slot,uint64_t& ns) {
+    if (slot>=3) return false;
+    if (active.method==Method::lsfg) return xc_lsfg_gpu_ns(slot,&ns);
+    return active.method==Method::mihawk && xc_mihawk_backend.gpu_ns(slot,&ns);
+}
+
+Counts stats() { return pacer.stats(); }
+} // namespace xc
