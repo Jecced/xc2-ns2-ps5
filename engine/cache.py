@@ -67,6 +67,8 @@ xc::ps5::PipelineKey xc_key;''')
 def prewarm(s, once):
     s = once(s, '        load_file();', '''        g_path += ".xc2-v1";
         load_file();''')
+    s = once(s, 'std::clamp<int64_t>(hw / 6, 1, 4)',
+             'std::clamp<int64_t>(hw / 4, 1, !boot || g_recs.size()<256 ? 1 : g_recs.size()<4096 ? 2 : 4)')
     s = once(s, '        for (int64_t i = 0; i < want; ++i)',
              '        for (int64_t i = 0; i < std::clamp<int64_t>(want,1,4); ++i)')
     # 中断写入会留下半条记录，先截掉不完整的末尾，后续追加才能保持对齐。

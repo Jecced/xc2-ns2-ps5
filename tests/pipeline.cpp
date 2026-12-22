@@ -27,7 +27,9 @@ int main() {
     assert(other.restore(file,storage).empty() && !storage);
     assert(other.persist(file,bytes)==xc::WriteResult::failed);
     std::ofstream(path.string()+".writing")<<"old";
-    assert(key.persist(file,bytes)==xc::WriteResult::failed);
+    bytes.back()=7;
+    assert(key.persist(file,bytes)!=xc::WriteResult::failed);
+    assert(fs::file_size(path.string()+".writing")==3 && key.restore(file,storage).back()==7);
     assert(key.restore(file,storage).size()==bytes.size());
     std::fstream(path,std::ios::binary|std::ios::in|std::ios::out).seekp(-1,std::ios::end).put(1);
     assert(key.restore(file,storage).empty());

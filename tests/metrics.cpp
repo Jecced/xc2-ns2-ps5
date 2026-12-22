@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "../engine/metrics.hpp"
+#include "../engine/reporter.hpp"
 #include <cassert>
 #include <filesystem>
 #include <fstream>
@@ -40,5 +40,14 @@ int main() {
     std::getline(in,row);
     assert(row.find("render=2560x1440")!=std::string::npos && row.find("out=3840x2160")!=std::string::npos);
     in.close();
+    Reporter writer;
+    for (int i=0;i<2000;++i) writer.push(m,1,"async",file.c_str());
+    writer.push(m,2,"last",file.c_str());
+    writer.close();
+    assert(!log_failed);
+    std::ifstream saved(file);
+    std::string last;
+    while (std::getline(saved,row)) last=row;
+    assert(last.find("cache=last")!=std::string::npos);
     fs::remove_all(root);
 }

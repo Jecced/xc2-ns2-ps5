@@ -87,6 +87,8 @@ void draw_ps5_menu(const FrameInfo& f) {
             ImGui::SameLine();
             if (ImGui::Button("确认退出")) {
                 flush_sliders();
+                nxrt::nvn::be::gpu::pipeline_cache_save();
+                fg::reporter.close();
                 nxrt::log_flush();
                 sceSystemServiceLoadExec("exit",nullptr);
                 _exit(0);

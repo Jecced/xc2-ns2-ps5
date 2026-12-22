@@ -2,6 +2,7 @@
 #include <xc/runtime.hpp>
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <unistd.h>
@@ -47,11 +48,17 @@ bool write_all(int fd,const void* ptr,size_t n) {
 
 WriteResult store(const char* path,const Header* header,std::span<const uint8_t> data) {
     if (!path || !*path || data.empty()) return WriteResult::failed;
-    const std::string file(path), tmp=file+".writing";
+    const std::string file(path);
+    std::string tmp=file+".writing";
     auto slash=file.rfind('/');
     const std::string dir=slash==std::string::npos ? "." : file.substr(0,slash ? slash : 1);
-    // 同目录独占创建。遇到并发写入或遗留临时文件时保留现场，原文件保持不变。
-    int fd=::open(tmp.c_str(),O_WRONLY|O_CREAT|O_EXCL,0600);
+    // 缓存上层已串行化保存，使用独立临时名，遗留半成品不再阻断之后的完整快照。
+    // 普通替换仍沿用独占约定，不覆盖其他写入方。
+    int fd;
+    if (header) {
+        tmp+=".XXXXXX";
+        fd=::mkstemp(tmp.data());
+    } else fd=::open(tmp.c_str(),O_WRONLY|O_CREAT|O_EXCL,0600);
     if (fd<0) return WriteResult::failed;
     bool ok=(!header || write_all(fd,header,sizeof *header)) &&
         write_all(fd,data.data(),data.size()) && ::fsync(fd)==0;

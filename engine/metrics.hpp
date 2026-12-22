@@ -61,9 +61,8 @@ struct Monitor {
         bases=extras=repeats=skips=0;
         return true;
     }
-    bool report(const char* path,int method,const char* cache,long limit=512*1024) const {
+    bool report(const char* path,int method,const char* cache,long limit=512*1024,uint64_t dims=render_extent.load()) const {
         if (!logging || !path || limit<256) return false;
-        auto dims=render_extent.load();
         auto summary=times.summarize();
         // 仅写每秒汇总。每份最多约 512 KiB，保留前一份。
         FILE* file=std::fopen(path,"ab");

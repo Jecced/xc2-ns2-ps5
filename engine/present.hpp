@@ -204,7 +204,7 @@ public:
             monitor.phases({phase(kHpRenderReplay),phase(kHpRenderGpuWait),phase(kHpRenderSubmit),
                 phase(kHpRenderUpload),phase(kHpRenderPipeline),phase(kHpRenderLockWait),
                 phase(kHpRenderLimiter),phase(kHpRenderAcquire),phase(kHpGameBackpressure),phase(kHpGameSyncWait)});
-            log_failed=!monitor.report("logs/xc2-performance.log",method,cache_status.load());
+            reporter.push(monitor,method,cache_status.load());
         } else if (!monitor.logging) monitor.primed=false;
         repeat=false;
         scene=VK_NULL_HANDLE;
