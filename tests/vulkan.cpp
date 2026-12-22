@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// 基于 r29 的 Vulkan 合成图测试。在无窗口的计算队列回读像素。
+#include <xc/generator.hpp>
+#include "lsfg/bridge.h"
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+
+int main(int argc, char** argv) {
+    assert(argc==1 || argc==3);
+    const bool lsfg=argc==3 && !strcmp(argv[1],"lsfg");
+    VkApplicationInfo app{};
+    app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
+    app.apiVersion = VK_API_VERSION_1_2;
+    VkInstanceCreateInfo ic{};
+    ic.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+    ic.pApplicationInfo = &app;
+    VkInstance instance{};
+    assert(vkCreateInstance(&ic, nullptr, &instance) == VK_SUCCESS);
+    uint32_t count = 1;
+    VkPhysicalDevice gpu{};
+    assert(vkEnumeratePhysicalDevices(instance, &count, &gpu) >= 0 && count);
+    float priority = 1;
+    VkDeviceQueueCreateInfo qci{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, nullptr, 0, 0, 1, &priority};
+    VkPhysicalDeviceRobustness2FeaturesEXT robust{};
+    robust.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT;
+    robust.nullDescriptor = VK_TRUE;
+    VkPhysicalDeviceVulkan12Features v12{};
+    v12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
+    v12.shaderFloat16 = VK_TRUE;
+    v12.pNext = &robust;
+    VkPhysicalDeviceFeatures enabled{};
+    enabled.shaderStorageImageWriteWithoutFormat = enabled.shaderStorageImageExtendedFormats = VK_TRUE;
+    const char* ext = VK_EXT_ROBUSTNESS_2_EXTENSION_NAME;
+    VkDeviceCreateInfo ci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, &v12, 0, 1, &qci, 0, nullptr, 1, &ext, &enabled};
+    VkDevice dev{};
+    assert(vkCreateDevice(gpu, &ci, nullptr, &dev) == VK_SUCCESS);
+    VkQueue queue{};
+    vkGetDeviceQueue(dev, 0, 0, &queue);
+    auto idle = [&] { assert(vkDeviceWaitIdle(dev)==VK_SUCCESS); };
+    {
+        using namespace swls;
+        Device d(gpu, dev, {}, {});
+        constexpr u32 w=320, h=192;
+        VkImageCreateInfo image{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, nullptr, 0, VK_IMAGE_TYPE_2D,
+            VK_FORMAT_R8G8B8A8_UNORM, {w,h,1}, 1, 1, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_TILING_OPTIMAL,
+            VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+            VK_IMAGE_USAGE_STORAGE_BIT, VK_SHARING_MODE_EXCLUSIVE, 0, nullptr, VK_IMAGE_LAYOUT_UNDEFINED};
+        Surface s[3];
+        for (auto& f : s) {
+            auto im = d.CreateImage(image);
+            f = {*im, *CreateWrappedImageView(d,im,image.format)};
+        }
+        xc::Target target{gpu,dev,{s[0].image,s[0].view},{s[1].image,s[1].view},
+                          {s[2].image,s[2].view},true};
+        xc::Settings cfg{xc::Method::lsfg,xc::Mode::double_rate,{w,h}};
+        auto missing = "xc-test-does-not-exist.cache";
+        auto unsupported=target;
+        unsupported.lsfg_enabled=false;
+        assert(!xc::configure(unsupported,cfg,missing));
+        assert(!xc::configure(target,cfg,missing));
+        cfg.method=xc::Method::mihawk;
+        assert(!xc::configure(target,cfg,missing));
+        assert(!xc::record(nullptr,0,0,{1,{w,h}}));
+        assert(xc::finish(true,false));
+        assert(xc::stats().real==1 && xc::stats().gen==0);
+        xc::shutdown();
+        if (argc==3) {
+            cfg.method=lsfg ? xc::Method::lsfg : xc::Method::mihawk;
+            assert(xc::configure(target,cfg,argv[2]));
+            assert(xc::configure(target,cfg,argv[2]));
+            auto readback = d.CreateBuffer({VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, nullptr, 0, w*h*4,
+                VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_SHARING_MODE_EXCLUSIVE, 0, nullptr});
+            VkCommandPool pool{};
+            VkCommandPoolCreateInfo pc{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, nullptr, VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, 0};
+            assert(vkCreateCommandPool(dev, &pc, nullptr, &pool) == VK_SUCCESS);
+            VkCommandBufferAllocateInfo ac{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, nullptr, pool, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1};
+            VkCommandBuffer cb{};
+            assert(vkAllocateCommandBuffers(dev, &ac, &cb) == VK_SUCCESS);
+            VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+            unsigned total=0;
+            for (u32 i=0; i<8; ++i) {
+                VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr, 0, nullptr};
+                assert(vkBeginCommandBuffer(cb,&begin)==VK_SUCCESS);
+                auto sync = [&] {
+                    VkMemoryBarrier mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_MEMORY_WRITE_BIT,
+                                       VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT};
+                    vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                                         0, 1, &mb, 0, nullptr, 0, nullptr);
+                };
+                if (!i) for (auto& f : s) {
+                    VkImageMemoryBarrier bar{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, nullptr, 0, VK_ACCESS_MEMORY_WRITE_BIT,
+                        VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, f.image, range};
+                    vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,0,0,nullptr,0,nullptr,1,&bar);
+                }
+                auto transition = [&](VkImage im, bool to_read) {
+                    VkImageLayout layout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                    VkImageMemoryBarrier bar{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,nullptr,
+                        VK_ACCESS_MEMORY_READ_BIT|VK_ACCESS_MEMORY_WRITE_BIT,
+                        VK_ACCESS_MEMORY_READ_BIT|VK_ACCESS_MEMORY_WRITE_BIT,
+                        to_read ? VK_IMAGE_LAYOUT_GENERAL : layout,
+                        to_read ? layout : VK_IMAGE_LAYOUT_GENERAL,
+                        VK_QUEUE_FAMILY_IGNORED,VK_QUEUE_FAMILY_IGNORED,im,range};
+                    vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                                         0,0,nullptr,0,nullptr,1,&bar);
+                };
+                if (!lsfg && i>=2) transition(s[i%2].image,false);
+                VkClearColorValue color{{0.25f,0.5f,0.75f,1.0f}}, empty{};
+                vkCmdClearColorImage(cb,s[i%2].image,VK_IMAGE_LAYOUT_GENERAL,&color,1,&range);
+                vkCmdClearColorImage(cb,s[2].image,VK_IMAGE_LAYOUT_GENERAL,&empty,1,&range);
+                if (!lsfg) transition(s[i%2].image,true);
+                sync();
+                const xc::Size source=i<4 ? xc::Size{w,h} : xc::Size{w*2,h*2};
+                bool produced=xc::record(cb,i%3,i%2,{1+33333333ULL*i,source});
+                assert(produced == (i%4 >= (lsfg ? 2 : 1)));
+                if (produced) {
+                    sync();
+                    VkBufferImageCopy copy{0,0,0,{VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},{0,0,0},{w,h,1}};
+                    vkCmdCopyImageToBuffer(cb,s[2].image,VK_IMAGE_LAYOUT_GENERAL,*readback,1,&copy);
+                    VkMemoryBarrier mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER,nullptr,VK_ACCESS_TRANSFER_WRITE_BIT,VK_ACCESS_HOST_READ_BIT};
+                    vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,0,1,&mb,0,nullptr,0,nullptr);
+                }
+                assert(vkEndCommandBuffer(cb)==VK_SUCCESS);
+                VkSubmitInfo sub{VK_STRUCTURE_TYPE_SUBMIT_INFO,nullptr,0,nullptr,nullptr,1,&cb,0,nullptr};
+                assert(vkQueueSubmit(queue,1,&sub,VK_NULL_HANDLE)==VK_SUCCESS);
+                idle();
+                assert(xc::finish(true,produced));
+                total+=produced;
+                assert(xc::stats().gen==total && xc::stats().real==i+1);
+                uint64_t ns=0;
+                if (xc::gpu_time(i%3,ns)) assert(!xc::gpu_time(i%3,ns));
+                if (produced) {
+                    auto p = (u8*)readback.ptr + (w*h/2+w/2)*4;
+                    fprintf(stderr, "frame=%u pixel=%d,%d,%d,%d\n",i,p[0],p[1],p[2],p[3]);
+                    assert(p[0]>=62 && p[0]<=66 && p[1]>=125 && p[1]<=130 && p[2]>=189 && p[2]<=194);
+                }
+            }
+            assert(total==(lsfg ? 4u : 6u) && xc::stats().resets==2);
+            xc::shutdown();
+            vkDestroyCommandPool(dev, pool, nullptr);
+        }
+    }
+    vkDestroyDevice(dev,nullptr);
+    vkDestroyInstance(instance,nullptr);
+}
