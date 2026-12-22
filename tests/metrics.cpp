@@ -20,6 +20,11 @@ int main() {
     for (unsigned i=0;i<=50;++i)
         assert(m.sample(i*20000000ull+1,true,i%5==1,i%10==2,i==4)==(i==50));
     assert(m.real==45 && m.gen==10 && m.rep==5 && m.out==60 && m.deferred==1);
+    m.phases({100,12});
+    m.phases({190,57});
+    assert(m.ms[0]==2 && m.ms[1]==1);
+    auto t=m.times.summarize();
+    assert(t.p95_us==40000 && t.low_fps==25 && t.over_budget==45);
     auto root=fs::temp_directory_path()/("xc-monitor-"+std::to_string(getpid()));
     assert(fs::create_directory(root));
     auto file=root/"perf.log";

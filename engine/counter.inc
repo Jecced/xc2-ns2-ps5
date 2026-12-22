@@ -6,7 +6,7 @@ if (dims) ImGui::Text("渲染 %u x %u   输出 %u x %u   %.2f Hz",unsigned(dims>
 else ImGui::Text("输入 %u x %u   输出 %u x %u   %.2f Hz",m.source_w,m.source_h,f.extent.width,f.extent.height,m.hz);
 if (show_frametime) {
     auto t=m.times.summarize();
-    if (t.samples) ImGui::TextColored(muted,"实帧 %.1f ms   P99 %.1f ms",t.median_us/1000.,t.p99_us/1000.);
+    if (t.samples) ImGui::TextColored(muted,"实帧 %.1f ms   P95 %.1f   P99 %.1f   1%% Low %.1f",t.median_us/1000.,t.p95_us/1000.,t.p99_us/1000.,t.low_fps);
     else ImGui::TextUnformatted("实帧 --   P99 --");
     if (m.gpu_stamp) ImGui::TextColored(muted,"送显 GPU %.2f ms   插帧 GPU %.2f ms",m.present_ms,m.fg_ms);
     else ImGui::TextColored(muted,"送显 GPU %.2f ms   插帧 GPU --",m.present_ms);

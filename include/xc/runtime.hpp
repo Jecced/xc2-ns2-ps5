@@ -14,7 +14,7 @@ public:
     bool render(Band low, Band high, int percent, std::span<int16_t> pcm);
 };
 
-struct Summary { uint32_t samples{}, median_us{}, p99_us{}, worst_us{}, over_budget{}; };
+struct Summary { uint32_t samples{}, median_us{}, p99_us{}, worst_us{}, over_budget{}, p95_us{}; double low_fps{}; };
 class FrameTimes {
     std::array<uint32_t,240> window{};
     unsigned index{}, used{};

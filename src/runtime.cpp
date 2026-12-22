@@ -42,7 +42,11 @@ Summary FrameTimes::summarize(uint32_t budget_us) const {
     auto sorted=window;
     std::sort(sorted.begin(),sorted.begin()+used);
     auto end=sorted.begin()+used;
+    unsigned slow=(used+99)/100;
+    uint64_t sum=0;
+    for (unsigned i=0;i<slow;i++) sum+=sorted[used-1-i];
     return {used,sorted[(used-1)/2],sorted[(99*used-1)/100],sorted[used-1],
-            static_cast<uint32_t>(end-std::upper_bound(sorted.begin(),end,budget_us))};
+            static_cast<uint32_t>(end-std::upper_bound(sorted.begin(),end,budget_us)),
+            sorted[(95*used-1)/100],sum ? slow*1e6/sum : 0};
 }
 } // namespace xc

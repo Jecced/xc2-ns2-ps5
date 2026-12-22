@@ -3,6 +3,7 @@
 #include "options.hpp"
 #include "filter.hpp"
 #include "nxrt/platform.h"
+#include "nxrt/gauge.h"
 #include <chrono>
 #include <mutex>
 
@@ -134,13 +135,13 @@ public:
             } else pair_slot[i]=false;
         }
         monitor.queued=queued;
-        auto before=stats().deferred;
+        auto before=stats();
         pending=true;
         auto reserve=[&] {
             auto a=acquire[r.cur_slot];
             VkResult v=vkAcquireNextImageKHR(r.vk(),r.swapchain,0,a,VK_NULL_HANDLE,&index);
             skipped=true;
-            if (v==VK_NOT_READY || v==VK_TIMEOUT) { status="暂无空闲图像"; return false; }
+            if (v==VK_NOT_READY || v==VK_TIMEOUT) { ++monitor.no_image; status="暂无空闲图像"; return false; }
             if (v!=VK_SUCCESS) r.dirty=true;
             if (!accepted(v)) { r.dev->note_device_lost(v,"framegen acquire"); return false; }
             skipped=false;
@@ -151,7 +152,8 @@ public:
         if (!filter.capture(cb,r.cur_slot,image,size,{start,source,queued,paired,cut,repeat},
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,clean,
                 [](void* p){return (*static_cast<decltype(reserve)*>(p))();},&reserve)) {
-            skipped |= stats().deferred>before;
+            if (stats().deferred>before.deferred) { skipped=true; ++monitor.busy; }
+            if (stats().resets>before.resets) ++monitor.cuts;
             return;
         }
         filter.output(cb,r.targets[index].image,size);
@@ -178,8 +180,14 @@ public:
             pending=false;
         }
         monitor.reason=status;
-        if (monitor.sample(start,base,sent,repeat,skipped || (signal && !sent)) && monitor.logging)
+        if (monitor.sample(start,base,sent,repeat,skipped || (signal && !sent)) && monitor.logging) {
+            using namespace nxrt;
+            auto phase=hitch_phase_total_ms;
+            monitor.phases({phase(kHpRenderReplay),phase(kHpRenderGpuWait),phase(kHpRenderSubmit),
+                phase(kHpRenderUpload),phase(kHpRenderPipeline),phase(kHpRenderLockWait),
+                phase(kHpRenderLimiter),phase(kHpRenderAcquire),phase(kHpGameBackpressure),phase(kHpGameSyncWait)});
             log_failed=!monitor.report("logs/xc2-performance.log",method,cache_status.load());
+        } else if (!monitor.logging) monitor.primed=false;
         repeat=false;
         scene=VK_NULL_HANDLE;
         scene_cmd=VK_NULL_HANDLE;
