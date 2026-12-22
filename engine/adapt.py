@@ -116,6 +116,10 @@ def adapt(path, s):
         s = '#include "metrics.hpp"\n' + s
         anchor = "                    if (d[0] != last_rw"
         s = once(s, anchor, "                    if (main_rt) xc::ps5::note_render(d[0],d[1]);\n" + anchor)
+    elif name == "api_dlss_replay.cpp":
+        s = '#include "scene.hpp"\n' + s
+        anchor = "    // the SDK upscalers' inputs (also frame generation's)"
+        s = once(s, anchor, "    if (p.reset != 0 || (reset && h.valid)) xc::ps5::reset_requested=true;\n" + anchor)
     elif name == "nvn_framegen.cpp":
         s = '#include "scene.hpp"\n' + s
         s = section(s, "    static const bool v = extras::framegen_requested()", "\n}",
@@ -130,8 +134,8 @@ def adapt(path, s):
         s = '#include "scene.hpp"\n#include "xc2_game_state.h"\n' + s
         s = once(s, "        nxrt::play::frame_boundary_tick();", """        if (xc2::game::main_base()) {
             auto state=xc2::game::field_state().block;
-            xc::ps5::game_paused=state==xc2::game::FieldBlock::GameStatePaused ||
-                state==xc2::game::FieldBlock::NoGameState;
+            xc::ps5::note_scene(state==xc2::game::FieldBlock::GameStatePaused ||
+                state==xc2::game::FieldBlock::NoGameState,state==xc2::game::FieldBlock::Event);
         }
         nxrt::play::frame_boundary_tick();""")
         s = once(s, '(std::max)(1LL, nxrt::config_get_int', 'std::max<int64_t>(1, nxrt::config_get_int')

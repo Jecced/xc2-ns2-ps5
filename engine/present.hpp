@@ -117,7 +117,11 @@ public:
         auto clean=split_hud && scene_cmd==cb && scene_extent.width==size.w &&
                    scene_extent.height==size.h ? scene : VK_NULL_HANDLE;
         status=clean?"界面分离":split_hud?"整帧回退":"整帧";
-        bool cut=repeat || history.update(clean!=VK_NULL_HANDLE);
+        auto dims=render_extent.load();
+        Size source{uint32_t(dims>>32),uint32_t(dims)};
+        if (!source.valid()) source=size;
+        uint64_t window=(uint64_t(monitor.source_w)<<32)|monitor.source_h;
+        bool cut=repeat || history.update(clean!=VK_NULL_HANDLE,window,dims);
         if (repeat) history.pause();
         unsigned queued=0;
         bool paired=false;
@@ -132,7 +136,7 @@ public:
         monitor.queued=queued;
         auto before=stats().deferred;
         pending=true;
-        if (!filter.capture(cb,r.cur_slot,image,size,{start,size,queued,paired,cut,repeat},VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,clean)) {
+        if (!filter.capture(cb,r.cur_slot,image,size,{start,source,queued,paired,cut,repeat},VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,clean)) {
             skipped=stats().deferred>before;
             return;
         }

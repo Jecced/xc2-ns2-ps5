@@ -12,6 +12,15 @@ int main() {
     history.pause();
     assert(history.update(true) && history.update(false) && !history.update(false));
     constexpr Size full{2560,1440}, small{2048,1152};
+    unsigned resets=0;
+    for (unsigned i=0;i<120;i++) {
+        if (history.update(true,2160,(i/10)%2?1152:1440)) ++resets;
+    }
+    assert(resets==12);
+    ps5::note_scene(false,true);
+    assert(history.update(true,2160,1152) && !history.update(true,2160,1152));
+    ps5::note_scene(false,false);
+    assert(history.update(true,2160,1152) && history.update(true,1440,1152));
     Settings s{Method::mihawk, Mode::adaptive, full};
     assert(fg_output_period(119.88) == fg_output_period(59.94));
     assert(fg_output_period(60) == 16666667);
