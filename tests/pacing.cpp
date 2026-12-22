@@ -22,7 +22,7 @@ int main() {
             Decision d{};
             assert(p.begin({1+1000000000ULL*i/fps, full},d));
             assert(d.capture && d.reset == (i==0));
-            assert(p.finish(true,d.generate));
+            assert(p.finish(true,d.generate,d.generate ? 4000000 : 0));
         }
         auto t=p.stats();
         assert(t.real==fps*10+1 && t.out()==601);
@@ -43,7 +43,13 @@ int main() {
     step(full,2); assert(!d.generate); p.finish(true,false);
     step(full); assert(d.generate); p.finish(true,false);
     step(full); assert(d.generate); p.finish(true,true,16666666);
-    step(full); assert(!d.generate); p.finish(true,false);
+    // 固定 30 帧时等待与原始周期重叠，应继续补帧。
+    step(full); assert(d.generate); p.finish(true,true);
+    FgAdaptive clock{};
+    fg_adaptive_step(&clock,1,16666667);
+    fg_adaptive_step(&clock,16666668,16666667);
+    clock.pair_wait=12000000;
+    assert(fg_adaptive_step(&clock,45333335,16666667)==FG_HISTORY && clock.debt==0);
     step(small); assert(d.reset && !d.generate); p.finish(true,false);
     step(full); assert(d.reset && !d.generate); p.finish(true,false);
     step(full,0,true); assert(d.reset); p.finish(true,false);

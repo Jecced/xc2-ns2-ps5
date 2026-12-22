@@ -8,13 +8,13 @@
 typedef enum { FG_FIXED, FG_BYPASS, FG_HISTORY, FG_INSERT } FgPlan;
 typedef struct {
     uint64_t last;
-    int64_t period, debt;
+    int64_t period, debt, baseline;
     uint64_t pair_wait;
 } FgAdaptive;
 
 static inline void fg_adaptive_reset(FgAdaptive *a) {
     a->last = a->pair_wait = 0;
-    a->period = a->debt = 0;
+    a->period = a->debt = a->baseline = 0;
 }
 
 // 59.94 Hz 时按实际周期，119.88 Hz 时取两个刷新周期，不把 60 帧上限改成 120。
@@ -45,18 +45,24 @@ static inline FgPlan fg_adaptive_step(FgAdaptive *a, uint64_t now, int64_t perio
     a->last = now;
     if (!prev || a->period != period) {
         a->period = period;
+        a->baseline = 0;
         a->debt = 0;
         return FG_HISTORY;
     }
     if (now <= prev || now - prev > (uint64_t)(period * 5 / 2)) {
         // 加载或时间戳异常时不跨越停顿插帧。下一帧立即恢复采样。
-        a->debt = 0;
+        a->baseline = a->debt = 0;
         return FG_BYPASS;
     }
     int64_t dt = (int64_t)(now - prev);
     int64_t delta = dt - period;
-    // 上一对画面争用交换链造成的等待不能再触发补帧，否则可能退化到固定倍频。
-    if (delta > 0) delta -= wait < (uint64_t)delta ? (int64_t)wait : delta;
+    // 生成图的提交可能完全落在限帧器的空隙内。只有比正常帧额外延长的部分才抵扣。
+    if (wait >= 1000000 && a->baseline > 0) {
+        int64_t extra = dt - (a->baseline > period ? a->baseline : period);
+        if (extra > 0) delta -= wait < (uint64_t)extra ? (int64_t)wait : extra;
+    } else {
+        a->baseline = dt;
+    }
     a->debt += delta;
     // 误差按最近的刷新点取整，保留正负余数。已跑快的帧不能无限抵扣未来缺口。
     int64_t half = (period + 1) / 2;

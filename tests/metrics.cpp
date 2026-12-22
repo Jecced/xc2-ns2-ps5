@@ -7,6 +7,15 @@
 int main() {
     namespace fs=std::filesystem;
     using namespace xc::ps5;
+    Monitor repeated;
+    for (unsigned i=0;i<=120;++i)
+        repeated.sample(i*1000000000ull/60+1,true,false,i%2,false);
+    auto timing=repeated.times.summarize();
+    assert(timing.samples==60 && timing.p99_us==33333 && repeated.real==30 && repeated.rep==30);
+    repeated.gpu_sample(1,true,2000000);
+    assert(repeated.fg_ms==2);
+    repeated.gpu_sample(500000001,false,0);
+    assert(!repeated.gpu_stamp && !repeated.fg_ms);
     Monitor m;
     for (unsigned i=0;i<=50;++i)
         assert(m.sample(i*20000000ull+1,true,i%5==1,i%10==2,i==4)==(i==50));

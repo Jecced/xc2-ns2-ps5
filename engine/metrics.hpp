@@ -21,14 +21,21 @@ struct Monitor {
     uint32_t width{},height{},source_w{},source_h{};
     bool paused{},logging{};
     const char* reason="关闭";
-    void clear_history() { last=0; times={}; }
+    uint64_t gpu_stamp{};
+    void clear_history() { last=0; times={}; gpu_stamp=0; fg_ms=0; }
+    void gpu_sample(uint64_t now,bool valid,uint64_t elapsed) {
+        if (valid) { fg_ms=elapsed/1e6; gpu_stamp=now; }
+        else if (!gpu_stamp || now<gpu_stamp || now-gpu_stamp>=500000000) { fg_ms=0; gpu_stamp=0; }
+    }
     bool sample(uint64_t ns,bool accepted,bool inserted,bool repeated,bool skipped) {
         if (!span) { span=ns; last=accepted && !repeated ? ns : 0; return false; }
         if (accepted) ++(repeated ? repeats : bases);
         if (inserted) ++extras;
         if (skipped) ++skips;
-        if (accepted && !repeated && last && ns>last) times.push(ns-last);
-        last=accepted && !repeated ? ns : 0;
+        if (accepted && !repeated) {
+            if (last && ns>last) times.push(ns-last);
+            last=ns;
+        }
         if (ns<span || ns-span<1000000000ull) return false;
         const double factor=1e9/double(ns-span);
         real=bases*factor;

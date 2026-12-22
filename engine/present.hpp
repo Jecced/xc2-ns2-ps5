@@ -40,6 +40,7 @@ public:
     bool sent{},base{};
     void reset(VkDevice dev) {
         want_scene=false;
+        monitor.clear_history();
         history.pause();
         filter.close();
         for(auto& a:acquire) {
@@ -103,8 +104,10 @@ public:
         }
         if (!ready) return;
         uint64_t gpu_ns{};
-        if (gpu_time(r.cur_slot,gpu_ns)) monitor.fg_ms=gpu_ns/1e6;
+        bool measured=gpu_time(r.cur_slot,gpu_ns);
+        monitor.gpu_sample(start,measured,gpu_ns);
         bool pause=ui_paused || game_paused.load();
+        if (pause!=monitor.paused) { monitor.paused=pause; monitor.clear_history(); }
         want_scene=split_hud && !pause;
         if (pause) {
             history.pause();
@@ -150,13 +153,13 @@ public:
         pair_start=now();
         VkResult result=vkQueuePresentKHR(r.dev->queue(),&p);
         sent=accepted(result);
+        if (sent) pair_wait=now()-pair_start;
         if (sent) ++r.st.presents;
         if (result!=VK_SUCCESS) r.dirty=true;
         if (!sent) r.dev->note_device_lost(result,"framegen present");
     }
     void pair_done() {
         if (sent) {
-            pair_wait=now()-pair_start;
             pair_slot[slot_index]=true;
         }
     }
