@@ -19,6 +19,9 @@ endif()
 file(GLOB zstd "${T}/zstd/lib/common/*.c" "${T}/zstd/lib/compress/*.c" "${T}/zstd/lib/decompress/*.c")
 # 使用上游模块表接口，私有模块由最终宿主注册。
 set_source_files_properties("${U}/xc2/src/xc2_boot.cpp" PROPERTIES COMPILE_DEFINITIONS XC2_RT_DLL=1)
+# audren 的断言带有 __FILE__，避免本机构建根目录进入目标文件。
+set_source_files_properties("${E}/src/services/audio.cpp" PROPERTIES
+  COMPILE_OPTIONS "-ffile-prefix-map=${XC_ENGINE_SOURCE}=external")
 # 与引擎共用 Volk 派发表，防止按函数地址调用 Vulkan 的全局指针。
 target_compile_options(xc_framegen PRIVATE -include "${T}/volk/volk.h")
 target_compile_definitions(xc_framegen PRIVATE VK_NO_PROTOTYPES)

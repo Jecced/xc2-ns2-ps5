@@ -27,6 +27,9 @@ def adapt(path, s):
         s = render.device(s, once)
     elif name == "vk_renderer.cpp":
         s = render.renderer(s, once)
+    elif name == "play_ui_about.cpp":
+        s = once(s, 'ImGui::Text("Built %s %s", __DATE__, __TIME__);',
+                 'ImGui::Text("Runtime %s", XC2_BUILD_STAMP);')
     elif name == "fiber_hle.cpp":
         s = s.replace("VOID CALLBACK", "void CALLBACK")
     elif name == "pbr_preset.h":
