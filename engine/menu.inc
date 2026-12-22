@@ -52,6 +52,10 @@ void draw_ps5_menu(const FrameInfo& f) {
         const char* positions[]={"关闭","左上","顶部居中","右上","左下","右下"};
         if (ImGui::Combo("帧率显示位置",&hud_pos,positions,6)) save("ps5","fps_hud_pos",std::to_string(hud_pos));
         option("显示帧时间","show_frametime",show_frametime);
+        ImGui::SeparatorText("启动和诊断");
+        if (ImGui::Checkbox("启动时预热着色器",&boot_warm))
+            save("nvn","prewarm_boot",boot_warm?"true":"false",true);
+        ImGui::Text("管线缓存  %s",fg::cache_status.load());
         option("调试日志","debug_log",fg::monitor.logging);
         if (fg::monitor.logging && fg::log_failed) ImGui::TextUnformatted("日志写入失败");
         ImGui::SeparatorText("声音与语言");
@@ -90,6 +94,7 @@ void draw_ps5_menu(const FrameInfo& f) {
     ImGui::End();
 }
 static constexpr const char* language_keys[12]={"auto","es-419","es","en-US","en-GB","fr","de","it","ja","ko","zh-Hans","zh-Hant"};
+bool boot_warm=true;
 bool sharp_dirty=false,volume_dirty=false,vibration_dirty=false;
 void flush_sliders() {
     if (!sharp_dirty && !volume_dirty && !vibration_dirty) return;

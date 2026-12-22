@@ -17,7 +17,7 @@ struct Header {
     uint64_t length;
     uint32_t crc, reserved;
 };
-static_assert(sizeof(Header)==48);
+static_assert(sizeof(Header)==cache_header_size);
 uint32_t checksum(std::span<const uint8_t> data) {
     static constexpr auto table=[] {
         std::array<uint32_t,256> t{};

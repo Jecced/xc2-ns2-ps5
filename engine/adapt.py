@@ -8,6 +8,7 @@ from stage import SOURCES
 from overlay import overlay
 import render
 import ps5_device
+import cache
 
 
 def once(text, old, new):
@@ -35,6 +36,10 @@ def adapt(path, s):
             from="PS5 default";
         }
         bool named = !want.empty()""")
+    elif name == "nvn_pipeline.cpp":
+        s = cache.pipeline(s, once, section)
+    elif name == "nvn_prewarm.cpp":
+        s = cache.prewarm(s, once)
     elif name == "vk_device.cpp":
         s = render.device(s, once)
     elif name == "vk_renderer.cpp":

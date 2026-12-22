@@ -4,6 +4,8 @@
 #include "lsfg/bridge.h"
 #include "../engine/filter.hpp"
 #include "../engine/options.hpp"
+#include "../engine/pipeline.hpp"
+#include <vector>
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -40,6 +42,33 @@ int main(int argc, char** argv) {
     VkDeviceCreateInfo ci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, &v12, 0, 1, &qci, 0, nullptr, 1, &ext, &enabled};
     VkDevice dev{};
     assert(vkCreateDevice(gpu, &ci, nullptr, &dev) == VK_SUCCESS);
+    // 从当前 Vulkan 驱动获取原生缓存并重新创建，验证 PS5 封装与嵌套头格式。
+    VkPhysicalDeviceProperties props{};
+    vkGetPhysicalDeviceProperties(gpu,&props);
+    xc::ps5::PipelineKey key;
+    key.header.vendor=props.vendorID;
+    key.header.device=props.deviceID;
+    key.driver=props.driverVersion;
+    std::memcpy(key.header.uuid.data(),props.pipelineCacheUUID,VK_UUID_SIZE);
+    VkPipelineCacheCreateInfo cache_ci{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+    VkPipelineCache pipe{};
+    assert(vkCreatePipelineCache(dev,&cache_ci,nullptr,&pipe)==VK_SUCCESS);
+    size_t nbytes=0;
+    assert(vkGetPipelineCacheData(dev,pipe,&nbytes,nullptr)==VK_SUCCESS && nbytes>=32);
+    std::vector<uint8_t> raw(nbytes);
+    assert(vkGetPipelineCacheData(dev,pipe,&nbytes,raw.data())==VK_SUCCESS);
+    vkDestroyPipelineCache(dev,pipe,nullptr);
+    auto cache_path=std::filesystem::temp_directory_path()/("xc-vk-"+std::to_string(getpid()));
+    assert(!std::filesystem::exists(cache_path));
+    assert(key.persist(cache_path.c_str(),raw)!=xc::WriteResult::failed);
+    std::unique_ptr<uint8_t[]> storage;
+    auto warm=key.restore(cache_path.c_str(),storage);
+    assert(warm.size()==nbytes);
+    cache_ci.initialDataSize=warm.size();
+    cache_ci.pInitialData=warm.data();
+    assert(vkCreatePipelineCache(dev,&cache_ci,nullptr,&pipe)==VK_SUCCESS);
+    vkDestroyPipelineCache(dev,pipe,nullptr);
+    assert(std::filesystem::remove(cache_path));
     VkQueue queue{};
     vkGetDeviceQueue(dev, 0, 0, &queue);
     auto idle = [&] { assert(vkDeviceWaitIdle(dev)==VK_SUCCESS); };

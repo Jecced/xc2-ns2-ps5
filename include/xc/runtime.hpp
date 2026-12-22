@@ -24,6 +24,7 @@ public:
 };
 
 // 由上层提供稳定的 ABI、输入和编译选项身份。不能复用仅由程序版本号标识的缓存。
+inline constexpr size_t cache_header_size=48;
 struct CacheId { uint64_t abi, inputs, options; };
 enum class WriteResult { failed, replaced, durable };
 WriteResult replace_file(const char* path, std::span<const uint8_t> bytes);

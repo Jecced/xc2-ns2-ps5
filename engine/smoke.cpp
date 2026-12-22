@@ -5,6 +5,7 @@
 #include "paths.hpp"
 #include "metrics.hpp"
 #include "defaults.hpp"
+#include "pipeline.hpp"
 #include <xc/pacing.hpp>
 #include <xc/runtime.hpp>
 #include <dav1d/dav1d.h>
@@ -153,6 +154,17 @@ int main() {
           readback==sample && !xc::load_cache(cache.c_str(),{4,42,1},readback);
     log(!saved ? "cache=fail\n" : write_result==xc::WriteResult::durable ?
         "cache=ok_synced\n" : "cache=ok_replaced\n");
+    auto name=dir+"/pipeline-test.bin";
+    xc::ps5::PipelineKey mock{};
+    mock.header.uuid[0]=42;
+    std::span<const uint8_t> header(reinterpret_cast<const uint8_t*>(&mock.header),sizeof mock.header);
+    std::unique_ptr<uint8_t[]> buffer;
+    bool disk=mock.persist(name.c_str(),header)!=xc::WriteResult::failed &&
+              mock.restore(name.c_str(),buffer).size()==32;
+    ++mock.header.uuid[0];
+    disk &= mock.restore(name.c_str(),buffer).empty() && !buffer;
+    log(disk ? "mock_pipeline_roundtrip=ok\n" : "mock_pipeline_roundtrip=fail\n");
+    ok &= disk;
     for (unsigned fps : {30u,47u,55u,60u}) {
         xc::Pacer p;
         xc::Settings cfg{xc::Method::mihawk,xc::Mode::adaptive,{2560,1440}};
