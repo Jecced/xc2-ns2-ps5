@@ -23,6 +23,7 @@ class Present {
         retry_at=now()+5000000000ull;
     }
     History history;
+    Camera camera;
     Settings active{};
     bool ready{},pending{};
     uint64_t start{};
@@ -46,12 +47,16 @@ public:
     VkSemaphore wait{},signal{};
     uint32_t index{};
     bool sent{},base{};
+    void observe(const float* vp) {
+        if (camera.jump(vp)) reset_requested=true;
+    }
     void reset(VkDevice dev) {
         want_scene=false;
         monitor.clear_history();
         history.pause();
         if (loading.valid()) loading.wait();
         loading={};
+        camera={};
         retry_at=0;
         filter.close();
         for(auto& a:acquire) {

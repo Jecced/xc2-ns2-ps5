@@ -7,6 +7,17 @@
 using namespace xc;
 
 int main() {
+    ps5::Camera camera;
+    float vp[16]{};
+    vp[11]=1;
+    assert(!camera.jump(vp));
+    vp[3]=0.1f; vp[11]=0.995f;
+    assert(!camera.jump(vp));
+    vp[3]=1; vp[11]=0;
+    assert(camera.jump(vp) && !camera.jump(vp));
+    assert(!camera.jump(nullptr));
+    vp[3]=-1;
+    assert(!camera.jump(vp));
     ps5::History history;
     assert(history.update(true) && !history.update(true));
     history.pause();
@@ -74,4 +85,27 @@ int main() {
     step(full,3); assert(!d.generate); p.finish(false,false);
     step(full); assert(d.reset); p.finish(true,false);
     assert(!p.finish(true,false));
+
+    // 连续约五小时的时间戳，混合掉帧、队列拥堵、接收失败、重复帧和切场。
+    Pacer long_run;
+    s.mode=Mode::adaptive;
+    s.low_latency=true;
+    assert(long_run.configure(s));
+    uint64_t real=0,gen=0,rep=0;
+    for (unsigned i=1;i<=1000000;++i) {
+        now+=16666667+i%9*700000;
+        bool repeat=i%113==0,cut=i%301==0;
+        bool accepted=i%401!=0;
+        assert(long_run.begin({now,(i/400)%2?small:full,i%11==0?2u:0u,false,cut,repeat},d));
+        if (d.reset || cut || repeat || i%11==0) assert(!d.generate);
+        bool shown=d.generate && accepted && i%5!=0;
+        assert(long_run.finish(accepted,shown,shown?3000000:0));
+        if (accepted) ++(repeat?rep:real);
+        gen+=shown;
+    }
+    auto totals=long_run.stats();
+    assert(gen && gen<real && totals.real==real && totals.gen==gen && totals.rep==rep);
+    assert(totals.out()==real+gen+rep);
+    printf("million real=%llu gen=%llu rep=%llu\n",(unsigned long long)real,
+           (unsigned long long)gen,(unsigned long long)rep);
 }

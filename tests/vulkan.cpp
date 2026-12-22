@@ -272,6 +272,13 @@ int main(int argc, char** argv) {
             assert(dropped==1 && shown>0 && xc::stats().gen==shown && xc::stats().real==6);
             fprintf(stderr,"PS5 filter real=6 gen=%u skipped=%u\n",shown,dropped);
             filter.close();
+            // 同一个设备连续重开，交替覆盖完整尺寸与缩放路径，重复关闭必须安全。
+            for (int j=0;j<3;j++) {
+                assert(filter.open(gpu,dev,cfg,true,argv[2],j%2?cfg.workspace:xc::Size{w,h}));
+                assert(!filter.open(gpu,dev,cfg,true,argv[2]));
+                filter.close();
+                filter.close();
+            }
             vkDestroyCommandPool(dev, pool, nullptr);
         }
     }

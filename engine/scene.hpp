@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 namespace xc::ps5 {
 inline std::atomic<bool> game_paused{false}, want_scene{false};
@@ -10,6 +11,19 @@ inline void note_scene(bool paused,bool event) {
     bool changed=game_paused.exchange(paused)!=paused;
     if (in_event.exchange(event)!=event || changed) reset_requested=true;
 }
+struct Camera {
+    float x{},y{},z{};
+    bool valid{};
+    bool jump(const float* vp) {
+        if (!vp) { valid=false; return false; }
+        // 列主序透视矩阵的第四行给出观察方向，忽略位移、视场和抖动。
+        float a=vp[3],b=vp[7],c=vp[11],len=std::sqrt(a*a+b*b+c*c);
+        if (!(len>0.95f && len<1.05f)) { valid=false; return false; }
+        bool cut=valid && (a*x+b*y+c*z)<0.70710678f*len;
+        x=a/len; y=b/len; z=c/len; valid=true;
+        return cut;
+    }
+};
 struct History {
     uint64_t window{},render{};
     bool valid=false, clean=false;

@@ -28,6 +28,8 @@ def renderer(s, once):
         if (fg_supported) usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;""")
     assert s.count("extras::framegen_swapchain_reset();") == 2
     s = s.replace("extras::framegen_swapchain_reset();", "fg.reset(vk());")
+    s = once(s, "    s.info.has_scene_vp = false;",
+             "    s.fg.observe(s.info.has_scene_vp ? s.info.scene_vp : nullptr);\n    s.info.has_scene_vp = false;")
     s = once(s, "    const bool capturing =", """    auto& fg=s.fg;
     fg.begin(s,slot.cmd,t.image);
     const bool capturing =""")
