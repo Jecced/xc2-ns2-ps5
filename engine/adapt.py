@@ -10,6 +10,7 @@ import render
 import ps5_device
 import cache
 import saves
+import guard
 
 
 def once(text, old, new):
@@ -49,7 +50,7 @@ def adapt(path, s):
     elif name == "vk_device.cpp":
         s = render.device(s, once)
     elif name == "vk_renderer.cpp":
-        s = render.renderer(s, once)
+        s = guard.guard(render.renderer(s, once), once)
     elif name == "pbr_lighting.cpp":
         # 读取 sem_id 会用到第 45 个浮点，原缓冲区实际分配了 256 字节。
         s = once(s, "float out[32] = {};", "float out[64] = {};")
@@ -168,7 +169,11 @@ def adapt(path, s):
         s = '#include "options.hpp"\n' + s
         s = once(s, "void framegen_present_begin(VkCommandBuffer, VkExtent2D, VkExtent2D, const int *, bool, bool) {}",
                  "void framegen_present_begin(VkCommandBuffer, VkExtent2D, VkExtent2D src, const int *, bool, bool again) { xc::ps5::repeat=again; xc::ps5::monitor.source_w=src.width; xc::ps5::monitor.source_h=src.height; }")
-        # XC2 没有 XC3 旧版的 set_device_lost_extra，保留心跳和超时记录。
+        # 不依赖 XC3 的设备回调，保留独立心跳，卡死时只读原子状态。
+        s = '#include "flight.hpp"\n' + s
+        s = once(s, 'static std::atomic<std::string (*)()> g_ps5_gpu_ckpt_fn{nullptr};',
+                 'static std::string xc2_report() { return xc::ps5::flight.report(); }\n'
+                 'static std::atomic<std::string (*)()> g_ps5_gpu_ckpt_fn{xc2_report};')
         s = section(s, 'extern "C" void __real__ZN4nxrt3gfx', 'extern "C" const char *xc3n2_ps5_writable_root', "")
         s = section(s, "std::string crash_build_report(const os::", "namespace mem {", "")
         s = s.replace(", nxrt::CancelToken", "")
