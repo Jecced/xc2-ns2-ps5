@@ -20,7 +20,7 @@ static inline void fg_adaptive_reset(FgAdaptive *a) {
 // 59.94 Hz 时按实际周期，119.88 Hz 时取两个刷新周期，不把 60 帧上限改成 120。
 static inline int64_t fg_output_period(double hz) {
     if (hz >= 119.0 && hz <= 121.0) hz *= 0.5;
-    if (!(hz >= 59.0 && hz <= 60.0)) hz = 60.0;
+    if (!(hz >= 24.0 && hz <= 60.0)) hz = 60.0;
     return (int64_t)(1000000000.0 / hz + 0.5);
 }
 

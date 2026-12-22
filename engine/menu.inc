@@ -60,7 +60,14 @@ void draw_ps5_menu(const FrameInfo& f) {
             volume_dirty=true;
         }
         if (volume_dirty && !ImGui::IsItemActive()) flush_sliders();
-        const char* langs[]={"跟随系统","西班牙语（拉美）","西班牙语（西班牙）","英语（美国）","英语（英国）",
+        int vibration=fg::strength.load();
+        if (ImGui::SliderInt("手柄振动",&vibration,0,100,"%d%%")) {
+            fg::strength=vibration;
+            vibration_dirty=true;
+        }
+        if (vibration_dirty && !ImGui::IsItemActive()) flush_sliders();
+        if (ImGui::Button("测试振动")) fg::pulse=true;
+        const char* langs[]={"自动","西班牙语（拉美）","西班牙语（西班牙）","英语（美国）","英语（英国）",
                              "法语","德语","意大利语","日语","韩语","简体中文","繁体中文"};
         if (ImGui::Combo("游戏语言",&lang_idx,langs,12)) save("system","language",language_keys[lang_idx],true);
         ImGui::Separator();
@@ -83,12 +90,13 @@ void draw_ps5_menu(const FrameInfo& f) {
     ImGui::End();
 }
 static constexpr const char* language_keys[12]={"auto","es-419","es","en-US","en-GB","fr","de","it","ja","ko","zh-Hans","zh-Hant"};
-bool sharp_dirty=false,volume_dirty=false;
+bool sharp_dirty=false,volume_dirty=false,vibration_dirty=false;
 void flush_sliders() {
-    if (!sharp_dirty && !volume_dirty) return;
+    if (!sharp_dirty && !volume_dirty && !vibration_dirty) return;
     bool ok=true;
     if (sharp_dirty) ok &= config_write("upscale","sharpness",std::to_string(sharp_pct/100.));
     if (volume_dirty) ok &= config_write("audio","volume",std::to_string(audio_vol/100.));
+    if (vibration_dirty) ok &= config_write("ps5","vibration",std::to_string(xc::ps5::strength.load()));
     status_msg=ok?"已保存":"保存失败";
-    sharp_dirty=volume_dirty=false;
+    sharp_dirty=volume_dirty=vibration_dirty=false;
 }

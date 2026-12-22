@@ -7,6 +7,7 @@ import json
 from stage import SOURCES
 from overlay import overlay
 import render
+import ps5_device
 
 
 def once(text, old, new):
@@ -23,7 +24,18 @@ def section(text, start, end, new):
 
 def adapt(path, s):
     name = path.name
-    if name == "vk_device.cpp":
+    if name == "runtime.cpp" and path.parent.name=="core":
+        s = '#include "defaults.hpp"\n' + ps5_device.defaults(s,once)
+    elif name == "xc3n2_platform_ps5.cpp":
+        s = ps5_device.hardware(s,once,section)
+    elif name == "common.cpp" and path.parent.name=="services":
+        s = once(s, '        bool named = !want.empty()', """
+        if ((want.empty() || lower(want)=="auto") && !config_has("system","language")) {
+            want="zh-Hans";
+            from="PS5 default";
+        }
+        bool named = !want.empty()""")
+    elif name == "vk_device.cpp":
         s = render.device(s, once)
     elif name == "vk_renderer.cpp":
         s = render.renderer(s, once)

@@ -44,7 +44,7 @@ def renderer(s, once):
                 fg.present(s);
                 pr = vkQueuePresentKHR(s.dev->queue(), &pi);
             }
-            fg.base=xc::ps5::accepted(pr);""")
+            fg.base=xc::ps5::accepted(pr);\n            fg.pair_done();""")
     end = "    if (!s.headless && s.latency) s.latency->present_end();"
     return once(s, end, "    if (!s.headless) fg.end();\n" + end)
 
@@ -74,6 +74,7 @@ def menu(s, once, section):
     s = section(s, "constexpr const char *kResNames", "/* Apply Fire Emblem", """
 constexpr const char *kResShort[3] = {"1440p", "2160p", "Auto"};
 """)
+    s = once(s, 'config_get_str("system", "language", "auto")', 'config_get_str("system", "language", "zh-Hans")')
     s = s.replace("kResShort[std::clamp(res_idx, 0, 1)]", "kResShort[std::clamp(res_idx, 0, 2)]")
     s = s.replace('else if (um == "nis") s.upscale_idx = 2;', '')
     return s

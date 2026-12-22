@@ -2,6 +2,7 @@
 #pragma once
 #include "metrics.hpp"
 #include "scene.hpp"
+#include "target.hpp"
 #include <vulkan/vulkan.h>
 
 namespace xc::ps5 {

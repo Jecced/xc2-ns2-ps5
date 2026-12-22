@@ -192,6 +192,12 @@ int main(int argc, char** argv) {
             cfg.workspace={384,224};
             assert(filter.open(gpu,dev,cfg,true,argv[2]));
             auto plain=d.CreateImage(image);
+            auto alternate=cfg;
+            alternate.hz=59.94;
+            alternate.low_latency=!cfg.low_latency;
+            assert(xc::retime(alternate) && xc::retime(cfg));
+            alternate.workspace={768,448};
+            assert(!xc::retime(alternate));
             unsigned dropped=0, shown=0;
             for (unsigned i=0;i<6;i++) {
                 VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};

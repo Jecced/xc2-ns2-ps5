@@ -20,6 +20,7 @@ struct Target {
 // 单设备、单送显线程。两张输入图按 current=0/1 交替更新，始终保留固定的图像和视图。
 // 调用者保证相应槽的栅栏已完成、输入可读、输出可写和提交顺序，关闭时设备仍有效。
 bool configure(const Target&, Settings, const char* external_file);
+bool retime(Settings);
 bool record(VkCommandBuffer, unsigned slot, unsigned current, Sample);
 bool finish(bool accepted, bool generated, uint64_t paired_wait_ns = 0);
 bool gpu_time(unsigned slot, uint64_t& ns);

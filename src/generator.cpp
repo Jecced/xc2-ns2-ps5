@@ -73,6 +73,13 @@ bool configure(const Target& t, Settings s, const char* file) {
     return pacer.configure(s);
 }
 
+bool retime(Settings next) {
+    if (in_frame || next.method==Method::off || next.method!=active.method ||
+        next.workspace!=active.workspace || !pacer.configure(next)) return false;
+    active=next;
+    return true;
+}
+
 bool record(VkCommandBuffer cb, unsigned slot, unsigned current, Sample sample) {
     if (in_frame) return false;
     if (last == static_cast<int>(current)) sample.cut=true;

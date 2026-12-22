@@ -18,7 +18,9 @@ class Present {
     Settings active{};
     bool ready{},pending{};
     uint64_t start{};
-    bool skipped{};
+    bool skipped{},pair_slot[3]{};
+    uint64_t pair_start{},pair_wait{};
+    unsigned slot_index{};
     VkSemaphore acquire[3]{};
 
     static bool capable(VkPhysicalDevice gpu,VkFormat format) {
@@ -45,6 +47,7 @@ public:
             a=VK_NULL_HANDLE;
         }
         active={};
+        for(auto& slot:pair_slot) slot=false;
         pending=ready=false;
         status="关闭";
     }
@@ -53,6 +56,8 @@ public:
         wait=signal=VK_NULL_HANDLE;
         start=now();
         skipped=false;
+        pair_start=pair_wait=0;
+        slot_index=r.cur_slot;
         monitor.queued=0;
         monitor.hz=nxrt::platform::display_refresh_hz();
         monitor.present_ms=r.st.gpu_ms_avg;
@@ -62,8 +67,12 @@ public:
         Size size{r.extent.width,r.extent.height};
         // 按固定显示尺寸分配。游戏内部缩放、换装与菜单不会重建资源。
         Size work=size.w>2560 && size.w*9==size.h*16 ? Size{2560,1440} : size;
-        Settings next{Method(method),adaptive ? Mode::adaptive : Mode::double_rate,work,60,low_latency};
+        Settings next{Method(method),adaptive ? Mode::adaptive : Mode::double_rate,work,target_rate(monitor.hz),low_latency};
         if (method==0) next={};
+        if (ready && active!=next && retime(next)) {
+            active=next;
+            history.pause();
+        }
         if (active!=next) {
             std::lock_guard lock(r.dev->queue_mutex());
             if (ready) vkDeviceWaitIdle(r.vk());
@@ -108,12 +117,19 @@ public:
         bool cut=repeat || history.update(clean!=VK_NULL_HANDLE);
         if (repeat) history.pause();
         unsigned queued=0;
-        for(auto& slot:r.slots)
-            if (&slot!=&r.slots[r.cur_slot] && vkGetFenceStatus(r.vk(),slot.fence)==VK_NOT_READY) ++queued;
+        bool paired=false;
+        pair_slot[slot_index]=false;
+        for(unsigned i=0;i<r.slots.size();i++) {
+            if (i==slot_index) continue;
+            if (vkGetFenceStatus(r.vk(),r.slots[i].fence)==VK_NOT_READY) {
+                ++queued;
+                paired |= pair_slot[i];
+            } else pair_slot[i]=false;
+        }
         monitor.queued=queued;
         auto before=stats().deferred;
         pending=true;
-        if (!filter.capture(cb,r.cur_slot,image,size,{start,size,queued,false,cut,repeat},VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,clean)) {
+        if (!filter.capture(cb,r.cur_slot,image,size,{start,size,queued,paired,cut,repeat},VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,clean)) {
             skipped=stats().deferred>before;
             return;
         }
@@ -131,15 +147,22 @@ public:
     template<class Renderer> void present(Renderer& r) {
         if (!signal) return;
         VkPresentInfoKHR p{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,nullptr,1,&signal,1,&r.swapchain,&index,nullptr};
+        pair_start=now();
         VkResult result=vkQueuePresentKHR(r.dev->queue(),&p);
         sent=accepted(result);
         if (sent) ++r.st.presents;
         if (result!=VK_SUCCESS) r.dirty=true;
         if (!sent) r.dev->note_device_lost(result,"framegen present");
     }
+    void pair_done() {
+        if (sent) {
+            pair_wait=now()-pair_start;
+            pair_slot[slot_index]=true;
+        }
+    }
     void end() {
         if (pending) {
-            finish(base,sent,sent ? now()-start : 0);
+            finish(base,sent,pair_wait);
             pending=false;
         }
         monitor.reason=status;

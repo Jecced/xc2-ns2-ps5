@@ -4,6 +4,7 @@
 #include "nxrt/config.h"
 #include "paths.hpp"
 #include "metrics.hpp"
+#include "defaults.hpp"
 #include <xc/pacing.hpp>
 #include <xc/runtime.hpp>
 #include <dav1d/dav1d.h>
@@ -122,11 +123,28 @@ int main() {
     }
     log("missing_input_rejected=ok\n");
     nxrt::config_load_file(ini.c_str());
-    bool menu=nxrt::config_write("ps5","framegen","1") &&
+    xc::ps5::apply_defaults();
+    bool defaults=nxrt::config_get_int("xc2","fps")==60 && nxrt::config_get_int("xc2","native_h")==1440 &&
+        nxrt::config_get_int("gfx","window_width")==3840 && nxrt::config_get_int("gfx","window_height")==2160;
+    log(defaults ? "render_defaults=ok\n" : "render_defaults=fail\n");
+    ok &= defaults;
+    bool menu=nxrt::config_write("audio","volume","0.5") &&
+              nxrt::config_write("system","language","zh-Hans") &&
+              nxrt::config_write("xc2","fps","30") &&
+              nxrt::config_write("ps5","vibration","50") &&
+              nxrt::config_write("ps5","framegen","1") &&
               nxrt::config_write("ps5","adaptive","true");
     nxrt::config_clear();
     menu &= nxrt::config_load_file(ini.c_str()) && nxrt::config_get_int("ps5","framegen")==1 &&
             nxrt::config_get_bool("ps5","adaptive",false);
+    xc::ps5::apply_defaults();
+    menu &= nxrt::config_get_str("system","language")=="zh-Hans" && nxrt::config_get_int("xc2","fps")==30 &&
+        nxrt::config_get_double("audio","volume")==0.5 && xc::ps5::strength.load()==50;
+    xc::ps5::Rumble motor;
+    motor.request(0,65535,0,250);
+    bool scale=motor.value(1,xc::ps5::strength).low==128 && motor.value(250000000,100)==xc::ps5::Motors{};
+    ok &= scale;
+    log(scale ? "motor_scale_timeout=ok\n" : "motor_scale_timeout=fail\n");
     log(menu ? "menu_config_reload=ok\n" : "menu_config_reload=fail\n");
     constexpr xc::CacheId id{3,42,1};
     std::array<uint8_t,4> sample{1,3,5,7},readback{};
