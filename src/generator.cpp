@@ -80,7 +80,7 @@ bool retime(Settings next) {
     return true;
 }
 
-bool record(VkCommandBuffer cb, unsigned slot, unsigned current, Sample sample) {
+bool record(VkCommandBuffer cb, unsigned slot, unsigned current, Sample sample, Reserve reserve, void* arg) {
     if (in_frame) return false;
     if (last == static_cast<int>(current)) sample.cut=true;
     if (!cb || slot>=3 || current>1) sample.source={};
@@ -90,6 +90,9 @@ bool record(VkCommandBuffer cb, unsigned slot, unsigned current, Sample sample) 
     made=false;
     last=d.capture ? static_cast<int>(current) : -1;
     if (!d.capture) return false;
+    // 预热只写历史。额外图像不可用时跳过昂贵的生成，不打断历史更新。
+    if (d.generate && reserve && (active.method!=Method::lsfg || xc_lsfg_warm(current,d.reset))
+        && !reserve(arg)) d.generate=false;
     if (active.method==Method::lsfg) {
         made=xc_lsfg_record(cb,slot,current,d.reset,d.generate);
     } else if (active.method==Method::mihawk && d.generate) {

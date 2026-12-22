@@ -61,7 +61,8 @@ public:
         first=true;
     }
     bool capture(VkCommandBuffer cb,unsigned slot,VkImage color,Size extent,Sample sample,
-                 VkImageLayout layout=VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,VkImage scene=VK_NULL_HANDLE) {
+                 VkImageLayout layout=VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,VkImage scene=VK_NULL_HANDLE,
+                 Reserve reserve=nullptr,void* arg=nullptr) {
         if (first) {
             for (int i=0;i<3;i++)
                 transition(cb,surfaces[i].image,VK_IMAGE_LAYOUT_UNDEFINED,i==2 ? VK_IMAGE_LAYOUT_GENERAL : sampled);
@@ -82,7 +83,7 @@ public:
         }
         // 上一帧算完但没有空闲交换链图像时也要保护输出写入。
         transition(cb,surfaces[2].image,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_GENERAL);
-        bool made=record(cb,slot,index,sample);
+        bool made=record(cb,slot,index,sample,reserve,arg);
         if (made && scene) {
             transfer(color,layout,surfaces[3].image,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_GENERAL);
             transition(cb,surfaces[index].image,sampled,VK_IMAGE_LAYOUT_GENERAL);

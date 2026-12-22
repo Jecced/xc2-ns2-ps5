@@ -21,7 +21,8 @@ struct Target {
 // 调用者保证相应槽的栅栏已完成、输入可读、输出可写和提交顺序，关闭时设备仍有效。
 bool configure(const Target&, Settings, const char* external_file);
 bool retime(Settings);
-bool record(VkCommandBuffer, unsigned slot, unsigned current, Sample);
+using Reserve = bool (*)(void*);
+bool record(VkCommandBuffer, unsigned slot, unsigned current, Sample, Reserve = nullptr, void* = nullptr);
 bool finish(bool accepted, bool generated, uint64_t paired_wait_ns = 0);
 bool gpu_time(unsigned slot, uint64_t& ns);
 Counts stats();

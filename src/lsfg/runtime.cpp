@@ -90,6 +90,10 @@ bool xc_lsfg_ready(u32 w, u32 h, VkImage a, VkImageView av, VkImage b, VkImageVi
     return false;
 }
 
+bool xc_lsfg_warm(unsigned current,bool reset) {
+    return ctx && !reset && ctx->warm==2 && (ctx->frame & 1u)==current;
+}
+
 bool xc_lsfg_record(VkCommandBuffer cb, u32 slot, unsigned current, bool reset, bool requested) {
     if (!ctx || slot >= 3) return false;
     auto& c = *ctx;

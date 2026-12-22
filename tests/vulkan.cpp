@@ -227,7 +227,7 @@ int main(int argc, char** argv) {
             assert(xc::retime(alternate) && xc::retime(cfg));
             alternate.workspace={768,448};
             assert(!xc::retime(alternate));
-            unsigned dropped=0, shown=0;
+            unsigned reserved=0, shown=0;
             for (unsigned i=0;i<6;i++) {
                 VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
                 assert(vkBeginCommandBuffer(cb,&begin)==VK_SUCCESS);
@@ -243,9 +243,8 @@ int main(int argc, char** argv) {
                 VkBufferImageCopy mark{0,0,0,{VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},{0,0,0},{32,32,1}};
                 vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,0,nullptr);
                 vkCmdCopyBufferToImage(cb,*upload,s[2].image,VK_IMAGE_LAYOUT_GENERAL,1,&mark);
-                bool made=filter.capture(cb,i%3,s[2].image,{w,h},{1+i*33333333ull,{w,h}},VK_IMAGE_LAYOUT_GENERAL,*plain);
-                bool present=made && dropped>0;
-                if (made && !present) dropped++;
+                bool present=filter.capture(cb,i%3,s[2].image,{w,h},{1+i*33333333ull,{w,h}},
+                    VK_IMAGE_LAYOUT_GENERAL,*plain,[](void* p){return (*static_cast<unsigned*>(p))++!=0;},&reserved);
                 if (present) {
                     filter.output(cb,s[0].image,{w,h},VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
                     VkBufferImageCopy reg{0,0,0,{VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},{0,0,0},{w,h,1}};
@@ -266,6 +265,7 @@ int main(int argc, char** argv) {
                     ++shown;
                 }
             }
+            unsigned dropped=reserved-shown;
             assert(dropped==1 && shown>0 && xc::stats().gen==shown && xc::stats().real==6);
             fprintf(stderr,"PS5 filter real=6 gen=%u skipped=%u\n",shown,dropped);
             filter.close();

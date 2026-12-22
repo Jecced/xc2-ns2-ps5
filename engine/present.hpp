@@ -136,19 +136,24 @@ public:
         monitor.queued=queued;
         auto before=stats().deferred;
         pending=true;
-        if (!filter.capture(cb,r.cur_slot,image,size,{start,source,queued,paired,cut,repeat},VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,clean)) {
-            skipped=stats().deferred>before;
+        auto reserve=[&] {
+            auto a=acquire[r.cur_slot];
+            VkResult v=vkAcquireNextImageKHR(r.vk(),r.swapchain,0,a,VK_NULL_HANDLE,&index);
+            skipped=true;
+            if (v==VK_NOT_READY || v==VK_TIMEOUT) { status="暂无空闲图像"; return false; }
+            if (v!=VK_SUCCESS) r.dirty=true;
+            if (!accepted(v)) { r.dev->note_device_lost(v,"framegen acquire"); return false; }
+            skipped=false;
+            wait=a;
+            signal=r.targets[index].render_done;
+            return true;
+        };
+        if (!filter.capture(cb,r.cur_slot,image,size,{start,source,queued,paired,cut,repeat},
+                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,clean,
+                [](void* p){return (*static_cast<decltype(reserve)*>(p))();},&reserve)) {
+            skipped |= stats().deferred>before;
             return;
         }
-        auto a=acquire[r.cur_slot];
-        VkResult v=vkAcquireNextImageKHR(r.vk(),r.swapchain,0,a,VK_NULL_HANDLE,&index);
-        skipped=true;
-        if (v==VK_NOT_READY || v==VK_TIMEOUT) { status="暂无空闲图像"; return; }
-        if (v!=VK_SUCCESS) r.dirty=true;
-        if (!accepted(v)) { r.dev->note_device_lost(v,"framegen acquire"); return; }
-        skipped=false;
-        wait=a;
-        signal=r.targets[index].render_done;
         filter.output(cb,r.targets[index].image,size);
     }
     template<class Renderer> void present(Renderer& r) {
