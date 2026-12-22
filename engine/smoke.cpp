@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 仅运行可独立测试的公开代码。只在构建时指定的新测试目录创建一次性结果文件。
 #include "xc2ns2/xc2ns2_game.h"
+#include "nxrt/config.h"
+#include "paths.hpp"
 #include <xc/pacing.hpp>
 #include <xc/runtime.hpp>
 #include <dav1d/dav1d.h>
@@ -86,12 +88,35 @@ int main() {
     int fd=open(XC_REPORT,O_WRONLY|O_CREAT|O_EXCL,0644);
     if (fd<0) return 1;
     auto log=[&](const char* msg) { write(fd,msg,std::strlen(msg)); };
-    log("xc2-ps5 smoke v1\n");
+    log("xc2-ps5 smoke v2\n");
     nxrt_register_game_xc2ns2_core();
     const auto& g=nxrt::game::info();
     bool ok=g.program_id==0x0100e95004038000ull && g.platform==nxrt::game::Platform::Switch2 &&
             g.movie_video_decoder && g.title_defaults;
     log(ok ? "xc2_core=ok\n" : "xc2_core=fail\n");
+    const auto dir=std::string(XC_REPORT).substr(0,std::string(XC_REPORT).rfind('/'));
+    auto ini=dir+"/menu-test.ini",cache=dir+"/sample.cache";
+    if (!xc::host::locate(dir).exefs.empty() || access(ini.c_str(),F_OK)==0 ||
+        access((ini+".tmp").c_str(),F_OK)==0 || access(cache.c_str(),F_OK)==0) {
+        log("not a clean test directory\n");
+        close(fd);
+        return 3;
+    }
+    log("missing_input_rejected=ok\n");
+    nxrt::config_load_file(ini.c_str());
+    bool menu=nxrt::config_write("ps5","framegen","1") &&
+              nxrt::config_write("ps5","adaptive","true");
+    nxrt::config_clear();
+    menu &= nxrt::config_load_file(ini.c_str()) && nxrt::config_get_int("ps5","framegen")==1 &&
+            nxrt::config_get_bool("ps5","adaptive",false);
+    log(menu ? "menu_config_reload=ok\n" : "menu_config_reload=fail\n");
+    constexpr xc::CacheId id{3,42,1};
+    std::array<uint8_t,4> sample{1,3,5,7},readback{};
+    auto write_result=xc::save_cache(cache.c_str(),id,sample);
+    bool saved=write_result!=xc::WriteResult::failed && xc::load_cache(cache.c_str(),id,readback) &&
+          readback==sample && !xc::load_cache(cache.c_str(),{4,42,1},readback);
+    log(!saved ? "cache=fail\n" : write_result==xc::WriteResult::durable ?
+        "cache=ok_synced\n" : "cache=ok_replaced\n");
     for (unsigned fps : {30u,47u,55u,60u}) {
         xc::Pacer p;
         xc::Settings cfg{xc::Method::mihawk,xc::Mode::adaptive,{2560,1440}};
@@ -120,7 +145,7 @@ int main() {
     char line[64];
     std::snprintf(line,sizeof line,"vorbis_samples=%d\n",n);
     log(line);
-    ok &= vibr && av1 && n==4800;
+    ok &= menu && saved && vibr && av1 && n==4800;
     log(ok ? "PASS\n" : "FAIL\n");
     close(fd);
     return ok ? 0 : 2;
