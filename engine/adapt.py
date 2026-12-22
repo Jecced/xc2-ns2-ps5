@@ -27,6 +27,21 @@ def adapt(path, s):
         s = render.device(s, once)
     elif name == "vk_renderer.cpp":
         s = render.renderer(s, once)
+    elif name == "pbr_lighting.cpp":
+        # 读取 sem_id 会用到第 45 个浮点，原缓冲区实际分配了 256 字节。
+        s = once(s, "float out[32] = {};", "float out[64] = {};")
+        s = once(s, "s.probe_buf && s.probe_buf.mapped", "s.probe_buf && s.probe_buf.mapped && s.probe_buf.size >= 64 * sizeof(float)")
+    elif name == "xc2_weapon_transmog.cpp":
+        s = once(s, "g_reload_force.store(true, std::memory_order_acq_rel)",
+                 "g_reload_force.store(true, std::memory_order_release)")
+    elif name == "fs.cpp" and path.parent.name == "services":
+        s = s.replace("%+#llx from the settings object", "%+lld bytes from the settings object")
+    elif name == "svc_info.cpp":
+        s = once(s, 'GetThreadId(handle 0x%x) -> tid %u", h, t->id',
+                 'GetThreadId(handle 0x%x) -> tid %llu", h, static_cast<unsigned long long>(t->id)')
+    elif name == "video_codec.cpp":
+        s = once(s, "pool image %zux%zu, y0", "pool image %dx%d, y0")
+        s = once(s, "pool 0x%llx %zux%zu image", "pool 0x%llx %dx%d image")
     elif name == "play_ui_about.cpp":
         s = once(s, 'ImGui::Text("Built %s %s", __DATE__, __TIME__);',
                  'ImGui::Text("Runtime %s", XC2_BUILD_STAMP);')
