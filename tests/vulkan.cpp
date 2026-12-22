@@ -81,7 +81,11 @@ int main(int argc, char** argv) {
             assert(vkAllocateCommandBuffers(dev, &ac, &cb) == VK_SUCCESS);
             VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
             unsigned total=0;
-            for (u32 i=0; i<12; ++i) {
+            for (u32 i=0; i<24; ++i) {
+                if (i==12) {
+                    cfg.mode=xc::Mode::adaptive;
+                    assert(xc::configure(target,cfg,argv[2]));
+                }
                 VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr, 0, nullptr};
                 assert(vkBeginCommandBuffer(cb,&begin)==VK_SUCCESS);
                 auto sync = [&] {
@@ -108,7 +112,7 @@ int main(int argc, char** argv) {
                 };
                 if (!lsfg && i>=2) transition(s[i%2].image,false);
                 VkClearColorValue color{{0.25f,0.5f,0.75f,1.0f}}, empty{};
-                bool motion=i>=8;
+                bool motion=i>=8 && i<12;
                 int center=100+12*(int(i)-8);
                 if (motion) {
                     // 带纹理的圆向右移动。输出质心应在相邻真实帧之间。
@@ -125,8 +129,10 @@ int main(int argc, char** argv) {
                 if (!lsfg) transition(s[i%2].image,true);
                 sync();
                 const xc::Size source=i<4 ? xc::Size{w,h} : xc::Size{w*2,h*2};
-                bool produced=xc::record(cb,i%3,i%2,{1+33333333ULL*i,source,0,false,i==8});
-                assert(produced == (i%4 >= (lsfg ? 2 : 1)));
+                uint64_t stamp=i<12 ? 33333333ULL*i : 400000000ULL+(i-12)*1000000000ULL/55;
+                bool produced=xc::record(cb,i%3,i%2,{1+stamp,source,0,false,i==8});
+                // 55 fps 下的 11 个间隔缺一帧，第 6 个间隔达到最近的空刷新点。
+                assert(produced == (i<12 ? i%4 >= (lsfg ? 2 : 1) : i==18));
                 if (produced) {
                     sync();
                     VkBufferImageCopy copy{0,0,0,{VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},{0,0,0},{w,h,1}};
@@ -159,7 +165,7 @@ int main(int argc, char** argv) {
                     assert(p[0]>=62 && p[0]<=66 && p[1]>=125 && p[1]<=130 && p[2]>=189 && p[2]<=194);
                 }
             }
-            assert(total==(lsfg ? 6u : 9u) && xc::stats().resets==3);
+            assert(total==(lsfg ? 7u : 10u) && xc::stats().resets==4);
             xc::shutdown();
             vkDestroyCommandPool(dev, pool, nullptr);
         }
