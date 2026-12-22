@@ -3,12 +3,14 @@
 #include <xc/generator.hpp>
 #include "../src/lsfg/bridge.h"
 #include <memory>
+#include "composite.hpp"
 
 namespace xc::ps5 {
 // 持有整个交换链周期的工作图像。销毁前调用方先让提交队列空闲。
 class Filter {
     std::unique_ptr<swls::Device> arena;
-    Image surfaces[3]{};
+    Image surfaces[4]{};
+    Composite composite;
     bool first = true;
     unsigned current = 0;
     Size work{};
@@ -46,6 +48,7 @@ public:
                 auto img=arena->CreateImage(ci);
                 f={*img,*swls::CreateWrappedImageView(*arena,img,ci.format)};
             }
+            composite.create(*arena,surfaces);
             if (configure({gpu,dev,surfaces[0],surfaces[1],surfaces[2],lsfg},cfg,path)) return true;
         } catch (...) {}
         close();
@@ -58,25 +61,36 @@ public:
         first=true;
     }
     bool capture(VkCommandBuffer cb,unsigned slot,VkImage color,Size extent,Sample sample,
-                 VkImageLayout layout=VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL) {
+                 VkImageLayout layout=VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,VkImage scene=VK_NULL_HANDLE) {
         if (first) {
             for (int i=0;i<3;i++)
                 transition(cb,surfaces[i].image,VK_IMAGE_LAYOUT_UNDEFINED,i==2 ? VK_IMAGE_LAYOUT_GENERAL : sampled);
             first=false;
         }
         unsigned index=current;
+        auto transfer=[&](VkImage from,VkImageLayout src,VkImage to,VkImageLayout old,VkImageLayout end) {
+            transition(cb,from,src,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+            transition(cb,to,old,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+            copy(cb,from,extent,to,work);
+            transition(cb,to,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,end);
+            transition(cb,from,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,src);
+        };
         if (!sample.repeated) {
             VkImage in=surfaces[index].image;
-            transition(cb,color,layout,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-            transition(cb,in,sampled,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-            copy(cb,color,extent,in,work);
-            transition(cb,in,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,sampled);
-            transition(cb,color,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,layout);
+            transfer(scene?scene:color,scene?VK_IMAGE_LAYOUT_GENERAL:layout,in,sampled,sampled);
             current^=1;
         }
         // 上一帧算完但没有空闲交换链图像时也要保护输出写入。
         transition(cb,surfaces[2].image,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_GENERAL);
-        return record(cb,slot,index,sample);
+        bool made=record(cb,slot,index,sample);
+        if (made && scene) {
+            transfer(color,layout,surfaces[3].image,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_GENERAL);
+            transition(cb,surfaces[index].image,sampled,VK_IMAGE_LAYOUT_GENERAL);
+            transition(cb,surfaces[2].image,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_GENERAL);
+            composite.apply(cb,index,work);
+            transition(cb,surfaces[index].image,VK_IMAGE_LAYOUT_GENERAL,sampled);
+        }
+        return made;
     }
     void output(VkCommandBuffer cb,VkImage dst,Size extent,VkImageLayout end=VK_IMAGE_LAYOUT_PRESENT_SRC_KHR) {
         VkImage out=surfaces[2].image;

@@ -32,6 +32,7 @@ void draw_ps5_menu(const FrameInfo& f) {
         option("自适应补至 60 帧","adaptive",fg::adaptive);
         ImGui::SameLine();
         option("低延迟插帧","low_latency",fg::low_latency);
+        option("界面分离","split_hud",fg::split_hud);
         ImGui::Text("插帧状态  %s   |   P99 %.1f ms",fg::status,fg::timing.summarize().p99_us/1000.);
         const char* scales[]={"关闭","FSR 1"};
         if (ImGui::Combo("空间放大",&upscale_idx,scales,2)) {

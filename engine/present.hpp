@@ -13,6 +13,7 @@ inline uint64_t now() {
 
 class Present {
     Filter filter;
+    History history;
     Settings active{};
     bool ready{},pending{};
     uint64_t start{},last{},span{};
@@ -35,6 +36,8 @@ public:
     uint32_t index{};
     bool sent{},base{};
     void reset(VkDevice dev) {
+        want_scene=false;
+        history.pause();
         filter.close();
         for(auto& a:acquire) {
             if (a) vkDestroySemaphore(dev,a,nullptr);
@@ -82,11 +85,23 @@ public:
             ready=true;
         }
         if (!ready) return;
+        bool pause=ui_paused || game_paused.load();
+        want_scene=split_hud && !pause;
+        if (pause) {
+            history.pause();
+            status="菜单暂停";
+            return;
+        }
+        auto clean=split_hud && scene_cmd==cb && scene_extent.width==size.w &&
+                   scene_extent.height==size.h ? scene : VK_NULL_HANDLE;
+        status=clean?"界面分离":split_hud?"整帧回退":"整帧";
+        bool cut=repeat || history.update(clean!=VK_NULL_HANDLE);
+        if (repeat) history.pause();
         unsigned queued=0;
         for(auto& slot:r.slots)
             if (&slot!=&r.slots[r.cur_slot] && vkGetFenceStatus(r.vk(),slot.fence)==VK_NOT_READY) ++queued;
         pending=true;
-        if (!filter.capture(cb,r.cur_slot,image,size,{start,size,queued,false,false,repeat})) return;
+        if (!filter.capture(cb,r.cur_slot,image,size,{start,size,queued,false,cut,repeat},VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,clean)) return;
         auto a=acquire[r.cur_slot];
         VkResult v=vkAcquireNextImageKHR(r.vk(),r.swapchain,0,a,VK_NULL_HANDLE,&index);
         if (v==VK_NOT_READY || v==VK_TIMEOUT) { status="暂无空闲图像"; return; }
@@ -95,7 +110,6 @@ public:
         wait=a;
         signal=r.targets[index].render_done;
         filter.output(cb,r.targets[index].image,size);
-        status="就绪";
     }
     template<class Renderer> void present(Renderer& r) {
         if (!signal) return;
@@ -117,6 +131,9 @@ public:
         if (base && !repeat && last && start>last) timing.push(start-last);
         last=base && !repeat ? start : 0;
         repeat=false;
+        scene=VK_NULL_HANDLE;
+        scene_cmd=VK_NULL_HANDLE;
+        ui_paused=false;
         if (start-span>=1000000000ull) {
             double scale=1e9/double(start-span);
             real_fps=real*scale;

@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <xc/pacing.hpp>
+#include "../engine/scene.hpp"
 #include <cassert>
 #include <cstdio>
 #include <initializer_list>
 using namespace xc;
 
 int main() {
+    ps5::History history;
+    assert(history.update(true) && !history.update(true));
+    history.pause();
+    assert(history.update(true) && history.update(false) && !history.update(false));
     constexpr Size full{2560,1440}, small{2048,1152};
     Settings s{Method::mihawk, Mode::adaptive, full};
     assert(fg_output_period(119.88) == fg_output_period(59.94));

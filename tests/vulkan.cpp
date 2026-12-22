@@ -191,13 +191,24 @@ int main(int argc, char** argv) {
             cfg.mode=xc::Mode::double_rate;
             cfg.workspace={384,224};
             assert(filter.open(gpu,dev,cfg,true,argv[2]));
+            auto plain=d.CreateImage(image);
             unsigned dropped=0, shown=0;
             for (unsigned i=0;i<6;i++) {
                 VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
                 assert(vkBeginCommandBuffer(cb,&begin)==VK_SUCCESS);
                 VkClearColorValue color{{0.25f,0.5f,0.75f,1.f}};
                 vkCmdClearColorImage(cb,s[2].image,VK_IMAGE_LAYOUT_GENERAL,&color,1,&range);
-                bool made=filter.capture(cb,i%3,s[2].image,{w,h},{1+i*33333333ull,{w,h}},VK_IMAGE_LAYOUT_GENERAL);
+                VkImageMemoryBarrier bar{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,nullptr,0,VK_ACCESS_TRANSFER_WRITE_BIT,
+                    VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_GENERAL,VK_QUEUE_FAMILY_IGNORED,VK_QUEUE_FAMILY_IGNORED,*plain,range};
+                vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&bar);
+                vkCmdClearColorImage(cb,*plain,VK_IMAGE_LAYOUT_GENERAL,&color,1,&range);
+                // 在最终图左上角叠加一块不参与运动估计的绿色标记。
+                auto* bytes=static_cast<u32*>(upload.ptr);
+                for (int j=0;j<32*32;++j) bytes[j]=0xff00ff00u;
+                VkBufferImageCopy mark{0,0,0,{VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},{0,0,0},{32,32,1}};
+                vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,0,nullptr);
+                vkCmdCopyBufferToImage(cb,*upload,s[2].image,VK_IMAGE_LAYOUT_GENERAL,1,&mark);
+                bool made=filter.capture(cb,i%3,s[2].image,{w,h},{1+i*33333333ull,{w,h}},VK_IMAGE_LAYOUT_GENERAL,*plain);
                 bool present=made && dropped>0;
                 if (made && !present) dropped++;
                 if (present) {
@@ -215,6 +226,8 @@ int main(int argc, char** argv) {
                 if (present) {
                     const auto* p=static_cast<const u8*>(readback.ptr)+(w*h/2+w/2)*4;
                     assert(p[0]>=62 && p[0]<=66 && p[1]>=125 && p[1]<=130 && p[2]>=189 && p[2]<=194);
+                    const auto* hud=static_cast<const u8*>(readback.ptr)+(w*16+16)*4;
+                    assert(hud[0]<4 && hud[1]>251 && hud[2]<4);
                     ++shown;
                 }
             }

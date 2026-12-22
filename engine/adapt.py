@@ -84,7 +84,24 @@ def adapt(path, s):
         if (!m.file || !m.nx || !m.abi) return 2;""")
         s = s.replace("::GetSystemMetrics(SM_CXSCREEN)", "2560").replace("::GetSystemMetrics(SM_CYSCREEN)", "1440")
         s = section(s, "        // Paint the window background", "    } else {\n        const int hw", "")
+    elif name == "nvn_framegen.cpp":
+        s = '#include "scene.hpp"\n' + s
+        s = section(s, "    static const bool v = extras::framegen_requested()", "\n}",
+                    "    return xc::ps5::want_scene.load();")
+        s = once(s, "    const bool eval = s.after_eval;", "")
+        s = once(s, "again || !eval ||", "again ||")
+        s = once(s, "!presented || !extras::framegen_running()", "!presented")
+    elif name == "nvn_hdr_ui.cpp":
+        s = '#include "scene.hpp"\n' + s
+        s = once(s, "hudless_want_every_frame(wanted ||", "hudless_want_every_frame(xc::ps5::want_scene.load() || wanted ||")
     elif name == "xc2_frame_rate.cpp":
+        s = '#include "scene.hpp"\n#include "xc2_game_state.h"\n' + s
+        s = once(s, "        nxrt::play::frame_boundary_tick();", """        if (xc2::game::main_base()) {
+            auto state=xc2::game::field_state().block;
+            xc::ps5::game_paused=state==xc2::game::FieldBlock::GameStatePaused ||
+                state==xc2::game::FieldBlock::NoGameState;
+        }
+        nxrt::play::frame_boundary_tick();""")
         s = once(s, '(std::max)(1LL, nxrt::config_get_int', 'std::max<int64_t>(1, nxrt::config_get_int')
     elif name in ("xc2_live_input.cpp", "xc2_freecam.cpp"):
         s = '#include "desktop_keys.hpp"\n' + s
@@ -108,6 +125,12 @@ def adapt(path, s):
             i = s.index("    g_heap_epoch.fetch_add", s.index("bool " + fn + "("))
             s = s[:i] + "    " + action + "\n" + s[i:]
     elif name == "xc3n2_stubs_ps5.cpp":
+        s = once(s, "void framegen_hudless(VkCommandBuffer, VkImage, VkImageView, VkFormat, VkExtent2D) {}",
+                 """void framegen_hudless(VkCommandBuffer cmd, VkImage im, VkImageView, VkFormat, VkExtent2D ext) {
+    xc::ps5::scene_cmd=cmd;
+    xc::ps5::scene=im;
+    xc::ps5::scene_extent=ext;
+}""")
         # 目标 SDK libc 自带这两个函数。避免旧平台兼容层覆盖它们。
         s = once(s, "int fork(void) { errno = ENOSYS; return -1; }", "")
         s = once(s, "long pathconf(const char *path, int name) { (void)path; (void)name; return 4096; }", "")
