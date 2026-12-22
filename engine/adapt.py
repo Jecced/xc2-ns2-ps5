@@ -84,6 +84,10 @@ def adapt(path, s):
         if (!m.file || !m.nx || !m.abi) return 2;""")
         s = s.replace("::GetSystemMetrics(SM_CXSCREEN)", "2560").replace("::GetSystemMetrics(SM_CYSCREEN)", "1440")
         s = section(s, "        // Paint the window background", "    } else {\n        const int hw", "")
+    elif name == "xc2_native_res.cpp":
+        s = '#include "metrics.hpp"\n' + s
+        anchor = "                    if (d[0] != last_rw"
+        s = once(s, anchor, "                    if (main_rt) xc::ps5::note_render(d[0],d[1]);\n" + anchor)
     elif name == "nvn_framegen.cpp":
         s = '#include "scene.hpp"\n' + s
         s = section(s, "    static const bool v = extras::framegen_requested()", "\n}",
@@ -136,7 +140,7 @@ def adapt(path, s):
         s = once(s, "long pathconf(const char *path, int name) { (void)path; (void)name; return 4096; }", "")
         s = '#include "options.hpp"\n' + s
         s = once(s, "void framegen_present_begin(VkCommandBuffer, VkExtent2D, VkExtent2D, const int *, bool, bool) {}",
-                 "void framegen_present_begin(VkCommandBuffer, VkExtent2D, VkExtent2D, const int *, bool, bool again) { xc::ps5::repeat=again; }")
+                 "void framegen_present_begin(VkCommandBuffer, VkExtent2D, VkExtent2D src, const int *, bool, bool again) { xc::ps5::repeat=again; xc::ps5::monitor.source_w=src.width; xc::ps5::monitor.source_h=src.height; }")
         # XC2 没有 XC3 旧版的 set_device_lost_extra，保留心跳和超时记录。
         s = section(s, 'extern "C" void __real__ZN4nxrt3gfx', 'extern "C" const char *xc3n2_ps5_writable_root', "")
         s = section(s, "std::string crash_build_report(const os::", "namespace mem {", "")

@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <xc/runtime.hpp>
+#include <atomic>
+#include <cstdio>
+#include <utility>
+#include <string>
+
+namespace xc::ps5 {
+inline std::atomic<uint64_t> render_extent{};
+inline void note_render(int w,int h) {
+    if (w>0 && h>0 && w<=16384 && h<=16384)
+        render_extent.store((uint64_t(w)<<32)|uint32_t(h),std::memory_order_relaxed);
+}
+
+struct Monitor {
+    FrameTimes times;
+    uint64_t span{},last{};
+    unsigned bases{},extras{},repeats{},skips{},queued{},deferred{};
+    double real{},gen{},rep{},out{},present_ms{},fg_ms{},hz{};
+    uint32_t width{},height{},source_w{},source_h{};
+    bool paused{},logging{};
+    const char* reason="关闭";
+    void clear_history() { last=0; times={}; }
+    bool sample(uint64_t ns,bool accepted,bool inserted,bool repeated,bool skipped) {
+        if (!span) { span=ns; last=accepted && !repeated ? ns : 0; return false; }
+        if (accepted) ++(repeated ? repeats : bases);
+        if (inserted) ++extras;
+        if (skipped) ++skips;
+        if (accepted && !repeated && last && ns>last) times.push(ns-last);
+        last=accepted && !repeated ? ns : 0;
+        if (ns<span || ns-span<1000000000ull) return false;
+        const double factor=1e9/double(ns-span);
+        real=bases*factor;
+        gen=extras*factor;
+        rep=repeats*factor;
+        out=(bases+extras+repeats)*factor;
+        deferred=skips;
+        span=ns;
+        bases=extras=repeats=skips=0;
+        return true;
+    }
+    bool report(const char* path,int method,const char* cache,long limit=512*1024) const {
+        if (!logging || !path || limit<256) return false;
+        auto dims=render_extent.load();
+        auto summary=times.summarize();
+        // 仅写每秒汇总。每份最多约 512 KiB，保留前一份。
+        FILE* file=std::fopen(path,"ab");
+        if (!file) return false;
+        if (std::fseek(file,0,SEEK_END) || std::ftell(file)<0) { std::fclose(file); return false; }
+        if (std::ftell(file)>=limit) {
+            std::fclose(file);
+            if (std::rename(path,(std::string(path)+".prev").c_str())) return false;
+            file=std::fopen(path,"ab");
+            if (!file) return false;
+        }
+        int bytes=std::fprintf(file,
+            "t=%.3f mode=%d hz=%.2f render=%ux%u source=%ux%u out=%ux%u real=%.1f gen=%.1f rep=%.1f total=%.1f "
+            "p99_us=%u present_gpu_ms=%.2f fg_gpu_ms=%.2f queued=%u deferred=%u cache=%s fg=%s\n",
+            span/1e9,method,hz,unsigned(dims>>32),unsigned(dims),source_w,source_h,width,height,
+            real,gen,rep,out,summary.p99_us,present_ms,fg_ms,queued,deferred,cache,reason);
+        return std::fclose(file)==0 && bytes>0;
+    }
+};
+inline Monitor monitor;
+inline std::atomic<const char*> cache_status{"未加载"};
+}

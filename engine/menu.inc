@@ -33,7 +33,7 @@ void draw_ps5_menu(const FrameInfo& f) {
         ImGui::SameLine();
         option("低延迟插帧","low_latency",fg::low_latency);
         option("界面分离","split_hud",fg::split_hud);
-        ImGui::Text("插帧状态  %s   |   P99 %.1f ms",fg::status,fg::timing.summarize().p99_us/1000.);
+        ImGui::Text("插帧状态  %s   |   P99 %.1f ms",fg::status,fg::monitor.times.summarize().p99_us/1000.);
         const char* scales[]={"关闭","FSR 1"};
         if (ImGui::Combo("空间放大",&upscale_idx,scales,2)) {
             auto es=nxrt::extras::settings();
@@ -52,6 +52,8 @@ void draw_ps5_menu(const FrameInfo& f) {
         const char* positions[]={"关闭","左上","顶部居中","右上","左下","右下"};
         if (ImGui::Combo("帧率显示位置",&hud_pos,positions,6)) save("ps5","fps_hud_pos",std::to_string(hud_pos));
         option("显示帧时间","show_frametime",show_frametime);
+        option("调试日志","debug_log",fg::monitor.logging);
+        if (fg::monitor.logging && fg::log_failed) ImGui::TextUnformatted("日志写入失败");
         ImGui::SeparatorText("声音与语言");
         if (ImGui::SliderInt("主音量",&audio_vol,0,100,"%d%%")) {
             nxrt::audio::set_master_volume(audio_vol*.01f);

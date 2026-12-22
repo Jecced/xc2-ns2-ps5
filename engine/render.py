@@ -63,14 +63,14 @@ def menu(s, once, section):
         auto fps=config_get_int("xc2","fps",0);
         s.fps_idx=fps==60 ? 1 : fps==30 ? 0 : 2;
         s.audio_vol=static_cast<int>(nxrt::audio::master_volume()*100.f+0.5f);
+        xc::ps5::monitor.logging=config_get_bool("ps5","debug_log",false);
         s.show_frametime=config_get_bool("ps5","show_frametime",true);
         xc::ps5::method=std::clamp<int64_t>(config_get_int("ps5","framegen",0),0,2);
         xc::ps5::split_hud=config_get_bool("ps5","split_hud",true);
         xc::ps5::adaptive=config_get_bool("ps5","adaptive",true);
         xc::ps5::low_latency=config_get_bool("ps5","low_latency",true);
 """)
-    s = once(s, 'ImGui::TextColored(gold, "%4.1f FPS", fps_ema);',
-             'ImGui::TextColored(gold,"Real %.1f  Gen %.1f  Out %.1f",xc::ps5::real_fps,xc::ps5::gen_fps,xc::ps5::out_fps);')
+    s = section(s, '            ImGui::TextColored(gold, "%4.1f FPS"', '\n        }\n        ImGui::End();', '#include "counter.inc"\n')
     s = section(s, "constexpr const char *kResNames", "/* Apply Fire Emblem", """
 constexpr const char *kResShort[3] = {"1440p", "2160p", "Auto"};
 """)

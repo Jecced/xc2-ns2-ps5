@@ -2,6 +2,7 @@
 #pragma once
 #include "options.hpp"
 #include "filter.hpp"
+#include "nxrt/platform.h"
 #include <chrono>
 #include <mutex>
 
@@ -16,8 +17,8 @@ class Present {
     History history;
     Settings active{};
     bool ready{},pending{};
-    uint64_t start{},last{},span{};
-    unsigned real{},generated{},repeated{};
+    uint64_t start{};
+    bool skipped{};
     VkSemaphore acquire[3]{};
 
     static bool capable(VkPhysicalDevice gpu,VkFormat format) {
@@ -51,6 +52,12 @@ public:
         sent=base=false;
         wait=signal=VK_NULL_HANDLE;
         start=now();
+        skipped=false;
+        monitor.queued=0;
+        monitor.hz=nxrt::platform::display_refresh_hz();
+        monitor.present_ms=r.st.gpu_ms_avg;
+        monitor.width=r.extent.width;
+        monitor.height=r.extent.height;
         if (r.headless || r.dev->device_lost()) return;
         Size size{r.extent.width,r.extent.height};
         // 按固定显示尺寸分配。游戏内部缩放、换装与菜单不会重建资源。
@@ -62,6 +69,7 @@ public:
             if (ready) vkDeviceWaitIdle(r.vk());
             reset(r.vk());
             active=next;
+            monitor.fg_ms=0;
             if (!method) return;
             if (!r.fg_supported || r.slots.size()>3 || r.targets.size()<=r.fg_min ||
                 !capable(r.dev->physical(),r.format)) {
@@ -85,6 +93,8 @@ public:
             ready=true;
         }
         if (!ready) return;
+        uint64_t gpu_ns{};
+        if (gpu_time(r.cur_slot,gpu_ns)) monitor.fg_ms=gpu_ns/1e6;
         bool pause=ui_paused || game_paused.load();
         want_scene=split_hud && !pause;
         if (pause) {
@@ -100,13 +110,20 @@ public:
         unsigned queued=0;
         for(auto& slot:r.slots)
             if (&slot!=&r.slots[r.cur_slot] && vkGetFenceStatus(r.vk(),slot.fence)==VK_NOT_READY) ++queued;
+        monitor.queued=queued;
+        auto before=stats().deferred;
         pending=true;
-        if (!filter.capture(cb,r.cur_slot,image,size,{start,size,queued,false,cut,repeat},VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,clean)) return;
+        if (!filter.capture(cb,r.cur_slot,image,size,{start,size,queued,false,cut,repeat},VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,clean)) {
+            skipped=stats().deferred>before;
+            return;
+        }
         auto a=acquire[r.cur_slot];
         VkResult v=vkAcquireNextImageKHR(r.vk(),r.swapchain,0,a,VK_NULL_HANDLE,&index);
+        skipped=true;
         if (v==VK_NOT_READY || v==VK_TIMEOUT) { status="暂无空闲图像"; return; }
         if (v!=VK_SUCCESS) r.dirty=true;
         if (!accepted(v)) { r.dev->note_device_lost(v,"framegen acquire"); return; }
+        skipped=false;
         wait=a;
         signal=r.targets[index].render_done;
         filter.output(cb,r.targets[index].image,size);
@@ -125,23 +142,13 @@ public:
             finish(base,sent,sent ? now()-start : 0);
             pending=false;
         }
-        if (!span) span=start;
-        if (base) ++(repeat ? repeated : real);
-        if (sent) ++generated;
-        if (base && !repeat && last && start>last) timing.push(start-last);
-        last=base && !repeat ? start : 0;
+        monitor.reason=status;
+        if (monitor.sample(start,base,sent,repeat,skipped || (signal && !sent)) && monitor.logging)
+            log_failed=!monitor.report("logs/xc2-performance.log",method,cache_status.load());
         repeat=false;
         scene=VK_NULL_HANDLE;
         scene_cmd=VK_NULL_HANDLE;
         ui_paused=false;
-        if (start-span>=1000000000ull) {
-            double scale=1e9/double(start-span);
-            real_fps=real*scale;
-            gen_fps=generated*scale;
-            out_fps=(real+generated+repeated)*scale;
-            span=start;
-            real=generated=repeated=0;
-        }
     }
 };
 }

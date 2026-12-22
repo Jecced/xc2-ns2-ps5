@@ -3,6 +3,7 @@
 #include "xc2ns2/xc2ns2_game.h"
 #include "nxrt/config.h"
 #include "paths.hpp"
+#include "metrics.hpp"
 #include <xc/pacing.hpp>
 #include <xc/runtime.hpp>
 #include <dav1d/dav1d.h>
@@ -149,6 +150,15 @@ int main() {
     for (int i=0;i<240;++i) times.push(i<235 ? 16666667 : 22000000);
     ok &= times.summarize().p99_us==22000;
     log(ok ? "scheduler_and_timing=ok\n" : "scheduler_or_core=fail\n");
+    xc::ps5::Monitor metrics;
+    metrics.logging=true;
+    for (unsigned i=0;i<=50;++i)
+        metrics.sample(1+i*20000000ull,true,i%5==1,i%10==2,i==4);
+    auto report=dir+"/synthetic.log";
+    bool counters=metrics.real==45 && metrics.rep==5 && metrics.gen==10 && metrics.out==60 &&
+        metrics.deferred==1 && metrics.report(report.c_str(),1,"synthetic");
+    log(counters ? "synthetic_monitor=ok\n" : "synthetic_monitor=fail\n");
+    ok &= counters;
     xc::Haptics h;
     int16_t pcm[512]{};
     bool vibr=h.render({.6f,80},{.4f,160},90,pcm);
