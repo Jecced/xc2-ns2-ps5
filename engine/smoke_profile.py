@@ -14,6 +14,7 @@ def extract(path, begin, end):
 root = Path(sys.argv[1])
 common = root / "third_party/fefw-recomp/runtime/src/services/common.cpp"
 display = root / "xc2/src/display/xc2_native_res.cpp"
+save = extract(common, "std::string save_dir() {", "// [fs] tag_textures")
 profile = extract(common, "// ---- title profile ", "std::string romfs_dir()")
 intent = extract(display, "namespace xc2::display {", "// The dynamic-resolution lock:")
 out = r"""// SPDX-License-Identifier: GPL-3.0-or-later
@@ -32,7 +33,7 @@ out = r"""// SPDX-License-Identifier: GPL-3.0-or-later
 #include "display/xc2_native_res.h"
 #include <windows.h>
 namespace nxrt::services {
-""" + profile + "\n}\n" + intent + """
+""" + profile + save + "\n}\n" + intent + """
 }
 const char* read_profile_language() {
     nxrt::services::profile_reload();

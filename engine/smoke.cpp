@@ -19,6 +19,7 @@
 #include "imgui.h"
 #include "menu_font.inc"
 
+namespace nxrt::services { std::string save_dir(); }
 const char* read_profile_language();
 bool test_4k_intent();
 
@@ -132,6 +133,11 @@ int main() {
         nxrt::config_get_int("gfx","window_width")==3840 && nxrt::config_get_int("gfx","window_height")==2160;
     log(defaults ? "render_defaults=ok\n" : "render_defaults=fail\n");
     ok &= defaults;
+    bool paths=nxrt::services::save_dir()=="save" && nxrt::config_get_int("fs","save_backups_recent")==5;
+    nxrt::config_set("fs","save_dir","test\\nested\\save");
+    paths &= nxrt::services::save_dir()=="test/nested/save";
+    log(paths ? "save_paths=ok\n":"save_paths=fail\n");
+    ok &= paths;
     bool modes=xc::ps5::resolution_index()==0 && nxrt::config_get_int("xc2","res_class")==2 &&
         nxrt::config_get_int("nvn","present_interval_hz")==60;
     // 仅用测试目录中的设置。验证引擎向游戏提供的最终语言，而非只读 ini 字符串。

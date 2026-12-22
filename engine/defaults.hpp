@@ -28,6 +28,7 @@ inline void apply_defaults() {
     // 上游为防止剧情回放异常使用英式英语。保留显式语言清单和地区设置。
     fallback("title","supported_languages","ja,en-GB,fr,de,it,es,zh-CN,zh-TW,ko,zh-Hans,zh-Hant");
     fallback("system","region","USA");
+    fallback("fs","save_backups_recent","5");
     // NVN 在首次送显时缓存设置。非零值允许游戏帧率模块随后动态调整。
     fallback("nvn","present_interval_hz",config_get_int("xc2","fps",60)==60?"60":"30");
     fallback("xc2","native_res","1");

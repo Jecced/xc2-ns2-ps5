@@ -3,8 +3,11 @@
 
 def defaults(s, once):
     load = '    config_load_file(ini && *ini ? ini : "nxrt.ini");'
+    s = 'extern "C" const char* xc3n2_ps5_writable_root();\n' + s
     return once(s, load, load + """
     xc::ps5::apply_defaults();
+    if (config_get_str("fs","save_dir","").empty())
+        config_set("fs","save_dir",(std::string(xc3n2_ps5_writable_root())+"/save").c_str());
 """)
 
 

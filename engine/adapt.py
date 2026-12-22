@@ -9,6 +9,7 @@ from overlay import overlay
 import render
 import ps5_device
 import cache
+import saves
 
 
 def once(text, old, new):
@@ -30,6 +31,11 @@ def adapt(path, s):
     elif name == "xc3n2_platform_ps5.cpp":
         s = ps5_device.hardware(s,once,section)
     elif name == "common.cpp" and path.parent.name=="services":
+        s = section(s, '    const char* appdata = std::getenv("APPDATA");', '\n}', '    return "save";')
+        s = once(s,'    if (!d.empty()) return d;',r"""    if (!d.empty()) {
+        std::replace(d.begin(),d.end(),'\\','/');
+        return d;
+    }""")
         s = once(s, '        bool named = !want.empty()', """
         if ((want.empty() || lower(want)=="auto") && !config_has("system","language")) {
             want="zh-Hans";
@@ -83,6 +89,8 @@ def adapt(path, s):
         s = once(s, "std::ifstream in(long_path(p),", "std::ifstream in(p,")
         for args in ["len, 0x30ull - at", "rel / kFullBlock, blocks - 1ull", "len, 5ull - in_b"]:
             s = once(s, "std::min("+args+")", "std::min<uint64_t>("+args+")")
+    elif name == "fs_volume.cpp":
+        s = saves.volume(s,once)
     elif name == "save_backup.cpp":
         s = once(s, 'CompareFileTime(&a.ftLastWriteTime, &newest) > 0',
                  '(a.ftLastWriteTime.dwHighDateTime > newest.dwHighDateTime || '
