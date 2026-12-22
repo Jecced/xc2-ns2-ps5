@@ -20,10 +20,13 @@ void draw_ps5_menu(const FrameInfo& f) {
         ImGui::TextDisabled("PS5 Port  |  %s",legal_notice.credit_url);
         if (!status_msg.empty()) ImGui::TextUnformatted(status_msg.c_str());
         ImGui::SeparatorText("画面与性能");
-        const char* dims[]={"1440p","2160p","自动"};
-        if (ImGui::Combo("内部分辨率",&res_idx,dims,3))
-            saved(config_write_keys("xc2",{{"native_res",res_idx==2?"0":"1"},
-                  {"native_w",res_idx==1?"3840":"2560"},{"native_h",res_idx==1?"2160":"1440"}}),true);
+        const char* dims[]={"1440p (2560 x 1440)","4K (3840 x 2160)","自动"};
+        int selected=res_idx;
+        if (ImGui::Combo("内部分辨率",&selected,dims,3)) {
+            bool ok=fg::save_resolution(selected);
+            if (ok) res_idx=selected;
+            saved(ok,true);
+        }
         const char* rates[]={"30 FPS","60 FPS","默认"};
         if (ImGui::Combo("游戏帧率",&fps_idx,rates,3))
             save("xc2","fps",fps_idx==2?"0":fps_idx?"60":"30",true);

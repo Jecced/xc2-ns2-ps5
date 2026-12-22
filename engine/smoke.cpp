@@ -19,6 +19,9 @@
 #include "imgui.h"
 #include "menu_font.inc"
 
+const char* read_profile_language();
+bool test_4k_intent();
+
 static bool font_test() {
     ImGui::CreateContext();
     auto& io=ImGui::GetIO();
@@ -106,7 +109,7 @@ int main() {
     int fd=open(XC_REPORT,O_WRONLY|O_CREAT|O_EXCL,0644);
     if (fd<0) return 1;
     auto log=[&](const char* msg) { write(fd,msg,std::strlen(msg)); };
-    log("xc2-ps5 smoke v3\n");
+    log("xc2-ps5 smoke v4\n");
     bool glyphs=font_test();
     log(glyphs ? "imgui_chinese=ok\n" : "imgui_chinese=fail\n");
     nxrt_register_game_xc2ns2_core();
@@ -129,6 +132,31 @@ int main() {
         nxrt::config_get_int("gfx","window_width")==3840 && nxrt::config_get_int("gfx","window_height")==2160;
     log(defaults ? "render_defaults=ok\n" : "render_defaults=fail\n");
     ok &= defaults;
+    bool modes=xc::ps5::resolution_index()==0 && nxrt::config_get_int("xc2","res_class")==2 &&
+        nxrt::config_get_int("nvn","present_interval_hz")==60;
+    // 仅用测试目录中的设置。验证引擎向游戏提供的最终语言，而非只读 ini 字符串。
+    nxrt::config_set("play","controls",(dir+"/missing-controls.ini").c_str());
+    bool languages=!std::strcmp(read_profile_language(),"zh-Hans");
+    for (auto code : {"zh-Hant","ja","en-GB","es","fr","it","ko","de","zh-Hans"}) {
+        nxrt::config_set("system","language",code);
+        languages &= !std::strcmp(read_profile_language(),code);
+    }
+    nxrt::config_set("system","language","en-US");
+    languages &= !std::strcmp(read_profile_language(),"en-GB");
+    nxrt::config_set("system","language","es-419");
+    languages &= !std::strcmp(read_profile_language(),"es");
+    log(languages ? "title_languages=ok\n" : "title_languages=fail\n");
+    ok &= languages;
+    modes &= xc::ps5::save_resolution(1);
+    nxrt::config_clear();
+    modes &= nxrt::config_load_file(ini.c_str());
+    xc::ps5::apply_defaults();
+    modes &= xc::ps5::resolution_index()==1 && test_4k_intent();
+    modes &= xc::ps5::save_resolution(2) && nxrt::config_get_int("xc2","res_class")==0 &&
+        nxrt::config_get_int("xc2","native_res")==0 && xc::ps5::resolution_index()==2;
+    modes &= xc::ps5::save_resolution(0) && nxrt::config_get_int("xc2","res_class")==2;
+    log(modes ? "render_presets_4k_intent=ok\n" : "render_presets_4k_intent=fail\n");
+    ok &= modes;
     bool menu=nxrt::config_write("audio","volume","0.5") &&
               nxrt::config_write("system","language","zh-Hans") &&
               nxrt::config_write("xc2","fps","30") &&
@@ -141,6 +169,7 @@ int main() {
     xc::ps5::apply_defaults();
     menu &= nxrt::config_get_str("system","language")=="zh-Hans" && nxrt::config_get_int("xc2","fps")==30 &&
         nxrt::config_get_double("audio","volume")==0.5 && xc::ps5::strength.load()==50;
+    menu &= !std::strcmp(read_profile_language(),"zh-Hans") && nxrt::config_get_int("nvn","present_interval_hz")==30;
     xc::ps5::Rumble motor;
     motor.request(0,65535,0,250);
     bool scale=motor.value(1,xc::ps5::strength).low==128 && motor.value(250000000,100)==xc::ps5::Motors{};

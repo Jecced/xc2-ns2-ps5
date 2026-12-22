@@ -94,6 +94,8 @@ def adapt(path, s):
     elif name == "xc2_boot.cpp":
         s = once(s, r'exefs + "\\" + g.file', 'exefs + "/" + g.file')
         s = s.replace("__declspec(dllexport)", '__attribute__((visibility("default")))')
+        # 语言、地区和帧率必须在初始化服务前决定，移除桌面启动器的后写覆盖。
+        s = section(s, "    // Pacing. The game steps its logic", "    // F11 (see LiveInput)", "")
         entry = "int xc2_rt_main(int argc, char **argv) {"
         s = once(s, entry, entry + """
     if (!g_modules || g_module_count != 7) return 2;

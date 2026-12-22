@@ -51,7 +51,7 @@ def renderer(s, once):
 
 def menu(s, once, section):
     s = '#include "options.hpp"\n' + s
-    s = '#include "nxrt/audio_sink.h"\n#include "menu_font.inc"\n' + s
+    s = '#include "defaults.hpp"\n#include "nxrt/audio_sink.h"\n#include "menu_font.inc"\n' + s
     s = section(s, "    void draw_ps5_menu(", "\n};", '#include "menu.inc"\n')
     s = once(s, "io.Fonts->AddFontDefaultVector();", """ImFontConfig font_config{};
     font_config.FontDataOwnedByAtlas=false;
@@ -59,7 +59,7 @@ def menu(s, once, section):
     s = once(s, "    if (!show_menu &&", "    xc::ps5::ui_paused=show_menu || show_kbd;\n    if (!show_menu) s.flush_sliders();\n    if (!show_menu &&")
     s = section(s, "    static constexpr int kMap[4]", "\n}", "    (void)c;")
     s = section(s, '        const std::string ren = config_get_str("xc3n2"', '        const std::string um =',
-                """        s.res_idx=config_get_int("xc2","native_res",0)==0 ? 2 : config_get_int("xc2","native_w",2560)>=3840;
+                """        s.res_idx=xc::ps5::resolution_index();
         auto fps=config_get_int("xc2","fps",0);
         s.fps_idx=fps==60 ? 1 : fps==30 ? 0 : 2;
         s.audio_vol=static_cast<int>(nxrt::audio::master_volume()*100.f+0.5f);
