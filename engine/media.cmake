@@ -1,0 +1,20 @@
+# XC2 影片的 Vorbis 音轨负责向播放器报告播放完毕。
+set(XC_MEDIA_ROOT "" CACHE PATH "由 media.sh 准备的 Ogg 与 Vorbis 仓库")
+set(ogg "${XC_MEDIA_ROOT}/ogg")
+set(vorbis "${XC_MEDIA_ROOT}/vorbis")
+set(INCLUDE_INTTYPES_H 1)
+set(INCLUDE_STDINT_H 1)
+set(INCLUDE_SYS_TYPES_H 1)
+foreach(bits 16 32 64)
+  set(SIZE${bits} int${bits}_t)
+  set(USIZE${bits} uint${bits}_t)
+endforeach()
+configure_file("${ogg}/include/ogg/config_types.h.in" "ogg/config_types.h" @ONLY)
+set(codecs mdct smallft block envelope window lsp lpc analysis synthesis psy info floor1 floor0
+    res0 mapping0 registry codebook sharedbook lookup bitrate)
+list(TRANSFORM codecs PREPEND "${vorbis}/lib/")
+list(TRANSFORM codecs APPEND ".c")
+add_library(xc_vorbis STATIC ${codecs} "${ogg}/src/bitwise.c" "${ogg}/src/framing.c")
+target_include_directories(xc_vorbis PRIVATE "${vorbis}/lib" PUBLIC
+  "${ogg}/include" "${vorbis}/include" "${CMAKE_CURRENT_BINARY_DIR}")
+target_link_libraries(xc_engine PRIVATE xc_vorbis)

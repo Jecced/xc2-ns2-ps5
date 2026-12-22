@@ -38,7 +38,7 @@ target_include_directories(xc_engine PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
   "${T}/textures/include" "${T}/vma" "${T}/imgui" "${T}/imgui/backends" "${T}/zstd/lib")
 target_compile_definitions(xc_engine PRIVATE __PROSPERO__ NOMINMAX WIN32_LEAN_AND_MEAN
   VK_NO_PROTOTYPES IMGUI_IMPL_VULKAN_USE_VOLK ZSTD_DISABLE_ASM NXRT_HAVE_DAV1D=1
-  NXRT_HAVE_LIBVPX=0 NXRT_HAVE_VORBIS=0 XC2_MODULES_7=1 XC2_BUILD_STAMP="xc2-ps5-1e1c3e2")
+  NXRT_HAVE_LIBVPX=0 NXRT_HAVE_VORBIS=1 XC2_MODULES_7=1 XC2_BUILD_STAMP="xc2-ps5-1e1c3e2")
 target_compile_options(xc_engine PRIVATE -include "${P}/xc3n2_ps5_compat.h"
   -mfma -mcx16 -Os -Wno-unused-command-line-argument -fdeclspec -ferror-limit=6)
 target_link_libraries(xc_engine PUBLIC xc_runtime xc_framegen)
@@ -52,3 +52,4 @@ set_source_files_properties(${templates} PROPERTIES COMPILE_DEFINITIONS BITDEPTH
 target_include_directories(xc_dav1d PUBLIC "${dav}/include" PRIVATE "${dav}" "${dav}/src" "${dav}/config" "${dav}/include/dav1d")
 target_compile_options(xc_dav1d PRIVATE -fno-strict-aliasing)
 target_link_libraries(xc_engine PRIVATE xc_dav1d)
+include(media.cmake)

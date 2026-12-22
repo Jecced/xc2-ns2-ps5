@@ -86,6 +86,9 @@ def adapt(path, s):
             i = s.index("    g_heap_epoch.fetch_add", s.index("bool " + fn + "("))
             s = s[:i] + "    " + action + "\n" + s[i:]
     elif name == "xc3n2_stubs_ps5.cpp":
+        # 目标 SDK libc 自带这两个函数。避免旧平台兼容层覆盖它们。
+        s = once(s, "int fork(void) { errno = ENOSYS; return -1; }", "")
+        s = once(s, "long pathconf(const char *path, int name) { (void)path; (void)name; return 4096; }", "")
         s = '#include "options.hpp"\n' + s
         s = once(s, "void framegen_present_begin(VkCommandBuffer, VkExtent2D, VkExtent2D, const int *, bool, bool) {}",
                  "void framegen_present_begin(VkCommandBuffer, VkExtent2D, VkExtent2D, const int *, bool, bool again) { xc::ps5::repeat=again; }")
