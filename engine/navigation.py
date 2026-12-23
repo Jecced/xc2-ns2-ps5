@@ -2,7 +2,12 @@
 
 
 def apply(s, once, section):
-    s = '#include "imgui.h"\n' + s
+    s = '#include "imgui.h"\n#include "scene.hpp"\n' + s
+    # 关闭时跳过建议用的地标扫描和地名读取，主目标距离及独立的传送列表不受影响。
+    s = once(s, "    const bool need_lm = g_debug.load(std::memory_order_relaxed) || (!markers.empty() && markers[0].dist > 100.f);",
+             "    const bool need_lm = ::xc::ps5::landmark_hint && !markers.empty() && markers[0].dist > 100.f;")
+    s = once(s, "    if (!markers.empty() && markers[0].dist > 100.f && !landmarks.empty()) {",
+             "    if (!landmarks.empty()) {")
     # 主目标在镜头外也要保留菱形。方向箭头放在外侧，距离文字只画一次。
     s = section(s, '    char label[48];\n    const int idy =', '\n}\n\n// Every string the overlay', """
     draw_beacon(c, ex - dx * (sz * 3.f), ey - dy_s * (sz * (dy_s > 0.f ? 6.f : 3.f)),

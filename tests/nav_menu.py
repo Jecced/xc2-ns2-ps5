@@ -24,12 +24,15 @@ callbacks = between(boot, "xc2::nav::draw(c);", "});")
 assert all(item in callbacks for item in ("voice::draw(c)", "party::draw_overlay(c)", "prompts::tick()"))
 projection = between(nav, "struct Projected {", "uint32_t kind_color(")
 arrow = between(nav, "void draw_edge_arrow(", "// Every string the overlay")
+hint = between(nav, "    // 4. Collect skip-travel landmarks", "    // 4b.")
 loop = between(nav, "    // 5. Project and draw markers", "        // Draw subtle teal pin")
 
 program = r"""
 #include <atomic>
 #include <cassert>
 #include <cstdint>
+#include <cstdio>
+#include <cstring>
 #include <initializer_list>
 #include <algorithm>
 #include <cmath>
@@ -49,6 +52,18 @@ bool ui_window_alive(Ctx*,uint64_t,unsigned kind) {
     return windows & (kind==0x5f?1:2);
 }
 struct Vec3 { float x,y,z; };
+namespace xc::ps5 { bool landmark_hint=false; }
+struct LandmarkInfo { Vec3 pos; };
+int scans=0,names=0,hints=0;
+void collect_landmarks(uint64_t,std::vector<LandmarkInfo>& out) {
+    ++scans;
+    out.push_back({{43,-1,0}});
+}
+bool read_landmark_localized_name(uint64_t,const LandmarkInfo&,char* out,size_t n) {
+    ++names;
+    std::snprintf(out,n,"传送点");
+    return true;
+}
 struct ImVec2 { float x,y; };
 struct ImDrawList {
     struct Buffer {
@@ -67,8 +82,12 @@ struct HudCanvas {
 };
 }
 void draw_toast(const nxrt::gfx::HudCanvas&,float) { ++toasts; }
-void draw_beacon(const nxrt::gfx::HudCanvas& c,float x,float y,float,uint32_t,float dist,float,bool,const char*) {
-    assert(x>0 && x<c.width && y>0 && y<c.height && dist==72);
+void draw_beacon(const nxrt::gfx::HudCanvas& c,float x,float y,float,uint32_t,float dist,float,bool,const char* line) {
+    assert(x>0 && x<c.width && y>0 && y<c.height && dist>0);
+    if (line && *line) {
+        assert(std::strcmp(line,">> 传送点 · 43m (ΔY +1m)")==0);
+        ++hints;
+    }
     ++markers;
     list.VtxBuffer.Size+=4;
 }
@@ -80,14 +99,15 @@ float vp[16]={},game_vp[16]={};
 void tick(Ctx* c) {
     """ + condition + """ update_game_menu_state(c);
 }
-void draw(bool hide_now=false) {
+void draw(bool hide_now=false,float distance=72) {
     nxrt::gfx::HudCanvas c;
     float scale=2, s_vis_alpha=0;
     uint32_t map_id=1;
     int64_t cur_ms=1000;
-    const char* lm_hint="";
-    std::vector<Marker> markers={{{0,0,0},0,72,0}};
+    const uint64_t mb=0;
+    std::vector<Marker> markers={{{0,0,0},0,distance,0}};
 """ + gate + """
+""" + hint + """
 """ + loop + """
     }
 }
@@ -105,6 +125,20 @@ int main() {
     assert(markers==2);
     draw();
     assert(markers==3 && arrows==2);
+    draw(false,138);
+    assert(markers==4 && !scans && !names && !hints);
+    xc::ps5::landmark_hint=true;
+    draw(false,100);
+    assert(markers==5 && !scans);
+    draw(false,138);
+    assert(markers==6 && scans==1 && names==1 && hints==1);
+    vp[12]=game_vp[12]=4;
+    draw(false,138);
+    assert(markers==7 && arrows==4 && scans==2 && names==2 && hints==2);
+    xc::ps5::landmark_hint=false;
+    draw(false,138);
+    assert(markers==8 && arrows==6 && scans==2 && names==2 && hints==2);
+    vp[12]=game_vp[12]=0;
     for (mode=1;mode<=2;mode++) {
         markers=toasts=probes=0;
         for (int visible : {0,1,1,3,2,2,0,2,0}) {
@@ -130,4 +164,4 @@ with TemporaryDirectory() as d:
     subprocess.run(["c++", "-std=c++20", "-x", "c++", "-", "-o", "check"], cwd=d,
                    input=program, text=True, encoding="utf-8", check=True)
     subprocess.run(["./check"], cwd=d, check=True)
-print("导航检查通过，覆盖首次进场、屏外菱形、镜头回退、演出、菜单及恢复")
+print("导航检查通过，覆盖首次进场、屏外菱形、镜头回退、演出、菜单恢复和地标建议开关")

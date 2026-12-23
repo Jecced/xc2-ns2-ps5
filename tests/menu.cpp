@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 使用 PS5 同版本 ImGui 和实际菜单代码，无图形设备、无游戏数据。
 #include "../engine/menu_pad.hpp"
+#include "../engine/scene.hpp"
 #include "../engine/temporal.hpp"
 #include "../engine/runtime_entries.hpp"
 #include "../engine/builtin.hpp"
@@ -15,7 +16,7 @@
 
 namespace xc::ps5 {
 int method{},running_method{};
-bool adaptive=true,low_latency=true,split_hud=true,log_failed{};
+bool adaptive=true,low_latency=true,log_failed{};
 std::atomic<int> strength{100};
 std::atomic<bool> pulse{};
 const char* status="关闭";
@@ -82,11 +83,13 @@ int main(int argc,char** argv) {
     io.ConfigFlags|=ImGuiConfigFlags_NavEnableGamepad;
     io.BackendFlags|=ImGuiBackendFlags_HasGamepad;
     io.ConfigNavCursorVisibleAlways=true;
-    io.Fonts->AddFontFromFileTTF(argv[1],18);
+    auto* font=io.Fonts->AddFontFromFileTTF(argv[1],18);
     unsigned char* pixels{};
     int w,h;
     io.Fonts->GetTexDataAsRGBA32(&pixels,&w,&h);
     assert(pixels);
+    for (char32_t ch : U"格尔特蒙特返航港·ΔY推荐传送地标")
+        if (ch) assert(font->IsGlyphInFont(ch));
     OverlayTest s;
     auto frame=[&] {
         io.DisplaySize={1920*s.ui_scale,1080*s.ui_scale};
@@ -124,6 +127,13 @@ int main(int argc,char** argv) {
         for (int i=0;i<16 && GImGui->NavId!=window->GetID(label);++i) tap(down);
         assert(GImGui->NavId==window->GetID(label));
     };
+    assert(!xc::ps5::landmark_hint);
+    focus("推荐传送地标");tap(press);
+    assert(xc::ps5::landmark_hint && ini.at("ps5.landmark_hint")=="true");
+    writable=false;tap(press);
+    assert(xc::ps5::landmark_hint && ini.at("ps5.landmark_hint")=="true");
+    writable=true;tap(press);
+    assert(!xc::ps5::landmark_hint && ini.at("ps5.landmark_hint")=="false");
     auto prev=ImGuiKey_GamepadL1,next=ImGuiKey_GamepadR1;
     tap(next);assert(s.page==1);
     focus("时域重建");tap(press);tap(next);assert(s.page==1);

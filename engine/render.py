@@ -84,6 +84,7 @@ def menu(s, once, section):
         if (s.hud_pos) s.last_hud_pos=s.hud_pos;
         xc::ps5::method=std::clamp<int64_t>(config_get_int("ps5","framegen",0),0,2);
         xc::ps5::split_hud=config_get_bool("ps5","split_hud",true);
+        xc::ps5::landmark_hint=config_get_bool("ps5","landmark_hint",false);
         xc::ps5::adaptive=config_get_bool("ps5","adaptive",true);
         xc::ps5::low_latency=config_get_bool("ps5","low_latency",true);
 """)

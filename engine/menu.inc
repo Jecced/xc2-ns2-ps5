@@ -140,6 +140,10 @@ void draw_ps5_menu(const FrameInfo& f) {
             }
         }
         ImGui::TextDisabled("屏幕显示与文件日志独立。关闭显示不会停止记录日志。");
+        ImGui::SeparatorText("任务导航");
+        option("推荐传送地标","landmark_hint",fg::landmark_hint);
+        ImGui::SameLine();
+        ImGui::TextDisabled("在目标距离下方显示附近的传送点");
         if (ImGui::Button("返回游戏",{-1,0})) visible.store(false,std::memory_order_release);
         }
         if (page==2) {

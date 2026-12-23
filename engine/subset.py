@@ -1,4 +1,4 @@
-"""使用 fonttools 生成可嵌入的简体中文菜单字体。只在更改文案时运行。"""
+"""使用 fonttools 生成可嵌入的简体中文菜单和导航字体。"""
 from fontTools import subset
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
@@ -13,6 +13,10 @@ engine = Path(__file__).resolve().parent
 text = "".join(p.read_text(encoding="utf-8") for p in engine.iterdir() if p.suffix in (".hpp", ".inc", ".py"))
 codes = set(range(32, 127)) | {ord(c) for c in text if ord(c) >= 0x3000 or c in "×○□△"}
 font = TTFont(source, recalcTimestamp=False)
+# 地名来自运行中的游戏，扫描菜单源码无法得到。补入 GB 2312 汉字和地标提示符号。
+han = bytes(b for hi in range(0xB0, 0xF8) for lo in range(0xA1, 0xFF)
+            if hi != 0xD7 or lo < 0xFA for b in (hi, lo)).decode("gb2312")
+codes.update(map(ord, han + "·Δ"))
 instantiateVariableFont(font, {"wght": 450}, inplace=True)
 opts = subset.Options()
 opts.hinting = False
