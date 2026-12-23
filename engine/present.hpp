@@ -4,9 +4,12 @@
 #include "filter.hpp"
 #include "nxrt/platform.h"
 #include "nxrt/gauge.h"
+#include "nxrt/log.h"
 #include <chrono>
 #include <mutex>
 #include <future>
+
+extern "C" const char* xc3n2_ps5_writable_root(void);
 
 namespace xc::ps5 {
 inline uint64_t now() {
@@ -209,7 +212,18 @@ public:
             monitor.phases({phase(kHpRenderReplay),phase(kHpRenderGpuWait),phase(kHpRenderSubmit),
                 phase(kHpRenderUpload),phase(kHpRenderPipeline),phase(kHpRenderLockWait),
                 phase(kHpRenderLimiter),phase(kHpRenderAcquire),phase(kHpGameBackpressure),phase(kHpGameSyncWait)});
-            reporter.push(monitor,method,cache_status.load());
+            // 与启动日志使用同一目录，不依赖应用当前工作目录。
+            static const auto path=std::string(xc3n2_ps5_writable_root())+"/logs/xc2-performance.log";
+            reporter.push(monitor,method,cache_status.load(),path.c_str());
+            // 为每次启动提供带相对时间的短记录，避免把前一次运行的样本混入对比。
+            static unsigned startup_samples=0;
+            if (startup_samples<90) {
+                ++startup_samples;
+                const auto dims=render_extent.load();
+                NXLOG_I("xc2.perf","render=%ux%u out=%ux%u mode=%d real=%.2f gen=%.2f rep=%.2f total=%.2f p95_us=%u",
+                    unsigned(dims>>32),unsigned(dims),monitor.width,monitor.height,method,
+                    monitor.real,monitor.gen,monitor.rep,monitor.out,monitor.times.summarize().p95_us);
+            }
         } else if (!monitor.logging) monitor.primed=false;
         repeat=false;
         scene=VK_NULL_HANDLE;
