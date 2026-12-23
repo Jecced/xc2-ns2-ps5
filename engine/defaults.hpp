@@ -2,6 +2,7 @@
 #pragma once
 #include "nxrt/config.h"
 #include "resolution.hpp"
+#include "temporal.hpp"
 #include "target.hpp"
 namespace xc::ps5 {
 inline void apply_defaults() {
@@ -11,6 +12,8 @@ inline void apply_defaults() {
         if (!config_has(group,key)) config_set(group,key,value);
     };
     fallback("xc2","fps","60");
+    select_temporal(int(config_get_int("ps5","temporal_mode",1)),
+                    int(config_get_int("ps5","anti_ghost",2)));
     fallback("threads","host_stack_mb","2");
     // 与增强版启动器的 3.0.1 配置保持一致。PS5 继续使用平台内存预算。
     fallback("process","system_resource_size","100663296");

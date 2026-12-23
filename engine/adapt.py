@@ -196,6 +196,10 @@ bool scan(Node& dir, std::string& msg) {
         s = '#include "metrics.hpp"\n' + s
         anchor = "                    if (d[0] != last_rw"
         s = once(s, anchor, "                    if (main_rt) xc::ps5::note_render(d[0],d[1]);\n" + anchor)
+    elif name == "taau.cpp":
+        s = '#include "temporal.hpp"\n' + s
+        s = once(s, "    p.max_weight = f.max_weight", """    p.flags |= uint32_t(xc::ps5::anti_ghost.load()) << 8;
+    p.max_weight = f.max_weight""")
     elif name == "api_dlss_replay.cpp":
         s = '#include "scene.hpp"\n' + s
         anchor = "    // the SDK upscalers' inputs (also frame generation's)"
