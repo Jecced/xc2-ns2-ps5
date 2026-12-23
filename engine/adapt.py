@@ -201,7 +201,36 @@ bool scan(Node& dir, std::string& msg) {
         s = once(s, "    p.max_weight = f.max_weight", """    p.flags |= uint32_t(xc::ps5::anti_ghost.load()) << 8;
     p.max_weight = f.max_weight""")
     elif name == "api_dlss_replay.cpp":
-        s = '#include "scene.hpp"\n' + s
+        s = '#include "scene.hpp"\n#include "temporal.hpp"\nextern "C" void fsr3_destroy();\n' + s
+        s = once(s, "    Upscaler u = s.upscaler;", """
+    const bool changed = xc::ps5::temporal_dirty.exchange(false);
+    if (changed) {
+        ++g_upscaler_gen;
+        xc::ps5::reset_requested = true;
+    }
+    const int mode = xc::ps5::temporal_mode.load();
+    Upscaler u = mode == 2 ? Upscaler::Fsr3 : mode == 0 ? Upscaler::Bilinear : Upscaler::Taau;""")
+        s = once(s, "\n    p.out_color = n.sdk[0].img.view;", """
+    if (!(e.net->flags & kDlssFlagDepthInverted)) p.depth_ratio[0] *= -1.0f;
+    p.out_color = n.sdk[0].img.view;""")
+        s = once(s, "kDlssFlagMvJittered) && h.valid)",
+                 "kDlssFlagMvJittered) && (h.valid || n.sdk_valid) && !p.reset && n.gen == g_upscaler_gen.load())")
+        s = once(s, "            n.sdk_valid = true;", """            n.sdk_valid = true;
+            h.prev_jitter[0] = jx;
+            h.prev_jitter[1] = jy;""")
+        s = once(s, "    tf.max_weight = s.max_weight;", """    tf.max_weight = s.max_weight;
+    auto report = [&](int actual) {
+        const int old = xc::ps5::temporal_active.exchange(actual);
+        if (old != actual || changed || n.evals % 600 == 0)
+            NXLOG_I("xc2.temporal", "request=%d active=%d level=%d input=%ux%u out=%ux%u inverted=%d",
+                mode, actual, xc::ps5::anti_ghost.load(), in_img.width, in_img.height,
+                out_img.width, out_img.height, int(tf.depth_inverted));
+    };""")
+        for arg, actual in (("u", "2"), ("active", "tf.spatial ? 0 : 1")):
+            store = f"g_in_use.store(static_cast<int>({arg}), std::memory_order_relaxed);"
+            s = once(s, store, store + f" report({actual});")
+        s = once(s, "is not available (its DLLs, or Streamline not started)", "dispatch unavailable")
+        s = once(s, "    extras::Taau::shutdown();", "    fsr3_destroy();\n    extras::Taau::shutdown();")
         anchor = "    // the SDK upscalers' inputs (also frame generation's)"
         s = once(s, anchor, "    if (p.reset != 0 || (reset && h.valid)) xc::ps5::reset_requested=true;\n" + anchor)
     elif name == "nvn_framegen.cpp":

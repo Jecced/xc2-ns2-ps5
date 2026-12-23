@@ -31,6 +31,7 @@ done
 mkdir -p "$(dirname "$dest")"
 mkdir "$dest"
 cp "$engine/bin/engine/BC7ENC-LICENSE.txt" "$dest/"
+cp "$sw/third_party/FidelityFX/LICENSE.txt" "$dest/FidelityFX-LICENSE.txt"
 cd "$dest"
 source "$sw/ps5/tools/link-recipe.sh"
 link_recipe "$sdk" "$dest" "$driver"

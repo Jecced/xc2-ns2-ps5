@@ -51,4 +51,9 @@ if __name__ == "__main__":
     code = runpy.run_path(str(runtime / "scripts/gen_taau_shaders.py"))
     main = code["main"]
     main.__globals__["TAAU"] = adapt(code["TAAU"])
+    # 仅在 FSR 路径借用横向比例符号，统一成反向深度，避免多编译一套管线。
+    main.__globals__["PREP"] = patch(code["PREP"],
+        "    imageStore(o_depth, t, vec4(texelFetch(u_depth, ivec2(pc.depth_base + floor((vec2(t) + 0.5) * pc.depth_ratio)), 0).r, 0.0, 0.0, 0.0));",
+        """    float depth = texelFetch(u_depth, ivec2(pc.depth_base + floor((vec2(t) + 0.5) * abs(pc.depth_ratio))), 0).r;
+    imageStore(o_depth, t, vec4(pc.depth_ratio.x < 0.0 ? 1.0-depth : depth, 0.0, 0.0, 0.0));""")
     main()

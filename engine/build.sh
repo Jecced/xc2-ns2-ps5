@@ -17,6 +17,7 @@ bash engine/media.sh "$w/media"
 python3 -B engine/embed.py engine/menu.ttf "$w/bin/engine/menu_font.inc" xc_font
 python3 -B engine/adapt.py "$w/source" "$w/port"
 python3 -B engine/temporal_shader.py "$w/port/xc2/third_party/fefw-recomp/runtime"
+python3 -B engine/prepare_fsr.py "$SW_SOURCE" "$w/port/ffx"
 cmake -S . -B "$w/bin" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/ps5.cmake" \
     -DVK_INCLUDE="$vk" -DMIHAWK_ROOT="$mh" -DXC_MEDIA_ROOT="$w/media" \
     -DXC_ENGINE_SOURCE="$w/port" -DCMAKE_BUILD_TYPE=Release

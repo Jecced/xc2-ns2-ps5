@@ -28,7 +28,10 @@ set_source_files_properties("${E}/src/services/audio.cpp" PROPERTIES
 target_compile_options(xc_framegen PRIVATE -include "${T}/volk/volk.h")
 target_compile_definitions(xc_framegen PRIVATE VK_NO_PROTOTYPES)
 target_include_directories(xc_framegen BEFORE PRIVATE "${T}/vulkan-headers/include" "${T}/volk")
+list(FILTER nx EXCLUDE REGEX "/temporal_ffx[.]cpp$")
+include(fsr.cmake)
 add_library(xc_engine STATIC compat.cpp pack.cpp seek.cpp package.cpp ${nx} ${modules}
+  fsr_ps5.cpp $<TARGET_OBJECTS:xc_fsr>
   "${E}/games/xc2ns2/xc2ns2_core.cpp" "${E}/games/xc2ns2/xc2ns2_data.cpp"
   "${P}/xc3n2_memory_ps5.cpp" "${P}/xc3n2_audio_ps5.cpp" "${P}/xc3n2_platform_ps5.cpp"
   "${P}/xc3n2_stubs_ps5.cpp" "${P}/xc3n2_overlay_ps5.cpp"
