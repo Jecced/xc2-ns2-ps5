@@ -8,10 +8,22 @@
 #include <chrono>
 #include <mutex>
 #include <future>
+#include <cstdio>
+#include <cstring>
 
 extern "C" const char* xc3n2_ps5_writable_root(void);
 
 namespace xc::ps5 {
+inline std::string model_path(int mode) {
+    return std::string(xc3n2_ps5_writable_root()) + (mode==1?"/network.fgw":"/lsfg_spirv.cache");
+}
+inline long model_bytes(const char* path) {
+    FILE* f=std::fopen(path,"rb");
+    if (!f) return -1;
+    const long bytes=std::fseek(f,0,SEEK_END)==0 ? std::ftell(f) : -1;
+    std::fclose(f);
+    return bytes;
+}
 inline uint64_t now() {
     using namespace std::chrono;
     return duration_cast<nanoseconds>(steady_clock::now().time_since_epoch()).count();
@@ -84,6 +96,15 @@ public:
         monitor.width=r.extent.width;
         monitor.height=r.extent.height;
         if (r.headless || r.dev->device_lost()) return;
+        static bool checked_models=false;
+        if (!checked_models && monitor.logging) {
+            checked_models=true;
+            for (int m : {1,2}) {
+                const auto path=model_path(m);
+                NXLOG_I("xc2.fg","model=%d relative=%ld root=%ld",m,
+                    model_bytes(path.c_str()+path.rfind('/')+1),model_bytes(path.c_str()));
+            }
+        }
         Size size{r.extent.width,r.extent.height};
         // 按固定显示尺寸分配。游戏内部缩放、换装与菜单不会重建资源。
         Size work=size.w>2560 && size.w*9==size.h*16 ? Size{2560,1440} : size;
@@ -111,7 +132,7 @@ public:
                 return;
             }
             if (method==2 && !lsfg_enabled) { status="设备不支持 LSFG"; return; }
-            const char* file=method==1 ? "network.fgw" : "lsfg_spirv.cache";
+            const auto file=model_path(method);
             VkSemaphoreCreateInfo ci{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
             for(auto& a:acquire) if (vkCreateSemaphore(r.vk(),&ci,nullptr,&a)!=VK_SUCCESS) {
                 reset(r.vk());
@@ -124,7 +145,16 @@ public:
             try {
                 loading=std::async(std::launch::async,
                     [this,gpu=r.dev->physical(),device=r.vk(),next,lsfg=bool(lsfg_enabled),file,size] {
-                        return filter.open(gpu,device,next,lsfg,file,size);
+                        const long bytes=model_bytes(file.c_str());
+                        if (bytes<=0) {
+                            NXLOG_W("xc2.fg","resource unavailable: %s",file.c_str());
+                            return false;
+                        }
+                        const bool ok=filter.open(gpu,device,next,lsfg,file.c_str(),size);
+                        NXLOG_I("xc2.fg","init=%s mode=%d bytes=%ld stage=%s result=%d %s",
+                            ok?"ready":"failed",int(next.method),bytes,filter.stage(),filter.result(),
+                            !std::strcmp(filter.stage(),"backend") ? generator_diagnostic() : "");
+                        return ok;
                     });
             } catch (...) { failed(); }
             return;

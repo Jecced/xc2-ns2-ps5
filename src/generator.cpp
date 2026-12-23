@@ -11,6 +11,7 @@ xc::Pacer pacer;
 xc::Settings active{};
 xc::Target target{};
 char path[512]{};
+char diagnostic[768]{};
 int last = -1;
 bool in_frame{}, made{};
 // 初始化失败时没有任何提交，后台线程不可等待渲染队列。
@@ -26,11 +27,14 @@ extern "C" bool xc_resource(const char*, const char*, char* out, size_t cap) {
 extern "C" void xc_fg_log(const char* fmt, ...) {
     va_list ap;
     va_start(ap,fmt);
-    vfprintf(stderr,fmt,ap);
+    std::vsnprintf(diagnostic,sizeof diagnostic,fmt,ap);
     va_end(ap);
+    std::fputs(diagnostic,stderr);
+    diagnostic[std::strcspn(diagnostic,"\r\n")]=0;
 }
 
 namespace xc {
+const char* generator_diagnostic() { return diagnostic; }
 void shutdown() {
     xc_mihawk_release();
     xc_lsfg_release();
@@ -46,6 +50,7 @@ void shutdown() {
 }
 
 bool configure(const Target& t, Settings s, const char* file) {
+    diagnostic[0]=0;
     if (in_frame) return false;
     if (s.method == Method::off) { shutdown(); return true; }
     if (!file || !*file || strlen(file)>=sizeof path || !t.device || !t.gpu ||

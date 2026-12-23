@@ -23,6 +23,12 @@ def defaults(s, once):
     s = 'extern "C" const char* xc3n2_ps5_writable_root();\n' + s
     return once(s, load, load + """
     xc::ps5::apply_defaults();
+    // 标题进程的工作目录可能只读，管线缓存与预热索引应落在应用可写目录。
+    for (auto key : {"pipeline_cache","pipeline_keys"}) {
+        auto path=config_get_str("nvn",key,(std::string(key)+".bin").c_str());
+        if (!path.empty() && path.front()!='/')
+            config_set("nvn",key,(std::string(xc3n2_ps5_writable_root())+"/"+path).c_str());
+    }
     if (config_get_str("fs","save_dir","").empty())
         config_set("fs","save_dir",(std::string(xc3n2_ps5_writable_root())+"/save").c_str());
 """)

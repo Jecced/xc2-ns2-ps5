@@ -17,6 +17,8 @@ class Filter {
     unsigned current = 0;
     Size work{};
     VkImageLayout sampled{};
+    const char* phase="idle";
+    int error{};
 
     static void transition(VkCommandBuffer cb, VkImage im, VkImageLayout old, VkImageLayout next) {
         constexpr auto rw = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
@@ -35,7 +37,11 @@ class Filter {
                        to,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&blit,VK_FILTER_LINEAR);
     }
 public:
+    const char* stage() const { return phase; }
+    int result() const { return error; }
     bool open(VkPhysicalDevice gpu,VkDevice dev,Settings cfg,bool lsfg,const char* path,Size output={}) {
+        phase="parameters";
+        error=0;
         if (arena || cfg.method==Method::off || !cfg.workspace.valid() ||
             (cfg.method==Method::lsfg && !lsfg)) return false;
         work=cfg.workspace;
@@ -46,6 +52,7 @@ public:
             VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
             VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT,VK_SHARING_MODE_EXCLUSIVE};
         try {
+            phase="surfaces";
             arena=std::make_unique<swls::Device>(gpu,dev,swls::Surface{},swls::Surface{});
             for(unsigned i=0;i<(display==work?4u:6u);++i) {
                 auto& f=surfaces[i];
@@ -53,9 +60,12 @@ public:
                 auto img=arena->CreateImage(ci);
                 f={*img,*swls::CreateWrappedImageView(*arena,img,ci.format)};
             }
+            phase="composite";
             composite.create(*arena,surfaces,display!=work);
+            phase="backend";
             if (configure({gpu,dev,surfaces[0],surfaces[1],surfaces[2],lsfg},cfg,path)) return true;
-        } catch (...) {}
+        } catch (VkResult e) { error=int(e); }
+          catch (...) { error=-1; }
         close();
         return false;
     }

@@ -146,7 +146,7 @@ bash engine/smoke.sh "$work" 005
 
 | 配置 | 取值 |
 | --- | --- |
-| `[ps5] framegen` | 0 关闭，1 MihawkGen，2 LSFG Performance。相应文件为工作目录的 network.fgw 或个人 lsfg_spirv.cache |
+| `[ps5] framegen` | 0 关闭，1 MihawkGen，2 LSFG Performance。相应文件为应用可写目录下的 `network.fgw` 或个人 `lsfg_spirv.cache`，与 `xc2ns2.ini` 同级 |
 | `[ps5] adaptive` | 默认开启，按刷新率补到最高 60 帧。关闭后请求固定倍频，游戏帧率单独控制 |
 | `[ps5] low_latency` | 默认开启，队列繁忙时更早放弃生成帧 |
 | `[xc2] fps`、`native_res`、`res_class`、`native_w`、`native_h` | 游戏帧率及内部渲染尺寸，重启应用。独立于输出模式 |
@@ -175,6 +175,8 @@ bash engine/smoke.sh "$work" 005
 首次验证建议关闭插帧，比较同场景固定和转动视角的真实帧与 P99，再分别测试两种算法。帧率栏里 Real、Gen、Rep 为成功提交的基础、生成和重复帧，Out 为三者之和。电视实际扫描帧率仍需独立测量。
 
 插帧要求 SDR、相应交换链格式、双向传输、额外图像及最多三个飞行槽。优先从 HUD 绘制前捕获场景，按差异合成界面。取不到同一命令缓冲区的匹配场景时改用整帧，文字可能拖影。设备能力或文件不满足时保留基础帧。4K 16:9 下插帧工作尺寸固定为 1440p，独立于输出和游戏渲染尺寸。
+
+PS5 的 `query_display_hdr` 仍是占位实现，自动模式没有有效的显示器状态，启动日志显示 `sdr8`。接口列出 HDR10 格式不能证明已启用 HDR。排查插帧时先看启动日志的 `xc2.fg` 初始化结果，再看性能日志的 `gen` 与 `total`，选中算法只代表发出请求。
 
 管线缓存及预热记录使用 `.xc2-v1` 后缀，保留旧文件。校验设备、驱动、UUID、长度和 CRC，超过 512 MiB 或不兼容时从空缓存启动。菜单显示载入结果。驱动接受缓存仍可能需要编译新管线。启动时长以真机冷、热启动对照为准。
 
