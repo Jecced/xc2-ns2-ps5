@@ -59,14 +59,35 @@ def apply(path, s, once, section):
         } else m=nxrt::module_load_nso_file(path.c_str(),lo,&err);'''.lstrip())
     elif name == "tex_patch.h":
         s = once(s, "namespace nxrt::gfx {", "namespace xc::prompt { struct Signature; }\nnamespace nxrt::gfx {")
-        return once(s, "struct TexContentMatch {", """struct TexContentMatch {
+        s = once(s, "struct TexContentMatch {", """struct TexContentMatch {
     const xc::prompt::Signature* fingerprint = nullptr;""")
+        return once(s, "std::vector<uint32_t> texture_find_by_content(", """
+std::vector<std::vector<uint32_t>> find_prompt_atlases(const TexContentMatch*, size_t, const std::vector<uint32_t>&);
+std::vector<uint32_t> texture_find_by_content(""")
     elif name == "nvn_tex_patch.cpp":
         s = once(s, "if (!m.data || !m.size) return out;",
                  "if ((!m.data && !m.fingerprint) || !m.size) return out;")
         s = once(s, "std::memcmp(t->mem, m.data, m.size) == 0",
                  "(m.fingerprint ? m.fingerprint->matches(t->mem, m.size) : std::memcmp(t->mem, m.data, m.size) == 0)")
-        return '#include "prompt_cache.hpp"\n' + s
+        s = once(s, "std::vector<uint32_t> texture_find_by_content(", """
+// 仅收集尺寸相符的活纹理，内容比较放在注册表锁外。引用不跨帧。
+std::vector<std::vector<uint32_t>> find_prompt_atlases(const TexContentMatch* queries, size_t count,
+                                                       const std::vector<uint32_t>& skip) {
+    xc::prompt::Batch<TexContentMatch> scan(queries,count,skip);
+    auto pred=[](const Texture& t,void* arg) {
+        auto& batch=*static_cast<decltype(scan)*>(arg);
+        return block4(t) && batch.candidate(t.id,t.b.width,t.b.height,std::max(t.layers,1u));
+    };
+    for (const Ref<Texture>& ref:nvn::be::texture_registry_collect(pred,&scan)) {
+        auto* t=ref.get();
+        if (block4(*t)) scan.match(t->id,t->b.width,t->b.height,std::max(t->layers,1u),
+                                  t->fmt->nvn,t->mem,t->storage_size);
+    }
+    return std::move(scan.results);
+}
+
+std::vector<uint32_t> texture_find_by_content(""")
+        return '#include "prompt_batch.hpp"\n#include "prompt_cache.hpp"\n' + s
     elif name == "xc2_prompts.cpp":
         s = once(s, "struct PromptState {", """struct PromptState {
     xc::prompt::Features features{};
@@ -104,6 +125,28 @@ def apply(path, s, once, section):
                 if (s.cached) m.fingerprint=&s.features[kSingleAtlasCount+slot];""")
         s = once(s, "constexpr size_t kPushMatchBytes = 16384;",
                  "constexpr size_t kPushMatchBytes = xc::prompt::push_length;")
+        # 保持主图集、QTE 图集优先级。成功取到原图后才排除同一个纹理 ID。
+        begin = s.index("        for (int k = 0; k < kSingleAtlasCount; ++k) {", s.index("s.scan_countdown = 30;"))
+        match = "for (uint32_t id : nxrt::gfx::texture_find_by_content(m, &skip)) {"
+        a = s.index(match, begin)
+        b = s.index("        if (s.push_sigs_loaded) {", a)
+        c = s.index(match, b)
+        end = s.index("    } else {\n        --s.scan_countdown;", c)
+        data = s[begin:a].replace("nxrt::gfx::TexContentMatch m{};", "auto& m=queries[k];")
+        push = s[b:c].replace("nxrt::gfx::TexContentMatch m{};", "auto& m=queries[kSingleAtlasCount+slot];")
+        batch = """        nxrt::gfx::TexContentMatch queries[kSingleAtlasCount+kPushSlotCount]{};
+""" + data.rstrip() + "\n        }\n" + push.rstrip() + """
+            }
+        }
+        auto hits=nxrt::gfx::find_prompt_atlases(queries,kSingleAtlasCount+kPushSlotCount,skip);
+        for (int k=0;k<kSingleAtlasCount;++k) {
+            for (uint32_t id:hits[k]) {
+                if (std::find(skip.begin(),skip.end(),id)!=skip.end()) continue;""" + s[a+len(match):b] + """
+        if (s.push_sigs_loaded) {
+            for (int slot=0;slot<kPushSlotCount;++slot) {
+                for (uint32_t id:hits[kSingleAtlasCount+slot]) {
+                    if (std::find(skip.begin(),skip.end(),id)!=skip.end()) continue;""" + s[c+len(match):end]
+        s = once(s,s[begin:end],batch)
         return '#include "package.hpp"\n#include "prompt_cache.hpp"\n' + s
     elif name in ("xc2_nav_mesh.cpp", "xc2_toon_grad.cpp"):
         # 这两处使用流迭代器、末尾定位和 64 位绝对定位，不经过游戏文件服务。

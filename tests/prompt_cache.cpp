@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 使用合成数据覆盖版本、校验、损坏文件与匹配边界。
 #include "prompt_cache.hpp"
+#include "prompt_batch.hpp"
 #include <cassert>
 #include <cstring>
 #include <fstream>
@@ -22,6 +23,31 @@ int main(int argc,char** argv) {
         v[n-1]^=1;
     }
     assert(!save(path,id,a));
+    struct Query {
+        uint32_t width=192,height=160,layers=1;
+        size_t size=push_length;
+        int nvn_format=0;
+        const uint8_t* data=nullptr;
+        const Signature* fingerprint=nullptr;
+    };
+    Query queries[12];
+    for(size_t i=0;i<12;i++) queries[i].fingerprint=&a[i];
+    const std::vector<uint32_t> skip{7};
+    Batch<Query> scan(queries,12,skip);
+    assert(!scan.candidate(7,192,160,1) && !scan.candidate(3,192,160,2));
+    assert(scan.candidate(3,192,160,1) && !scan.candidate(3,192,161,1));
+    scan.match(3,192,160,1,1,v.data(),v.size()-1);
+    assert(scan.results[11].empty());
+    scan.match(3,192,160,1,1,v.data(),v.size());
+    for(size_t i=0;i<11;i++) assert(scan.results[i].empty());
+    assert(scan.results[11]==std::vector<uint32_t>{3});
+    queries[0].fingerprint=nullptr;
+    queries[0].data=v.data();
+    queries[0].nvn_format=2;
+    scan.match(4,192,160,1,1,v.data(),v.size());
+    assert(scan.results[0].empty());
+    scan.match(5,192,160,1,2,v.data(),v.size());
+    assert(scan.results[0]==std::vector<uint32_t>{5});
     id[0]=42;
     assert(!save(path,id,a));
     id[63]=17;
