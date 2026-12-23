@@ -176,6 +176,9 @@ bool scan(Node& dir, std::string& msg) {
         s = once(s, "    const bool eval = s.after_eval;", "")
         s = once(s, "again || !eval ||", "again ||")
         s = once(s, "!presented || !extras::framegen_running()", "!presented")
+    elif name == "nvn_a2b_off.cpp":
+        # 只替换按钮图集使用的 RGBA 编码入口。未接入的 ASTC 功能仍报告不可用。
+        s = section(s, "a2b_status a2b_encode_bc7(", '}  // extern "C"', "")
     elif name == "nvn_hdr_ui.cpp":
         s = '#include "scene.hpp"\n' + s
         s = once(s, "hudless_want_every_frame(wanted ||", "hudless_want_every_frame(xc::ps5::want_scene.load() || wanted ||")

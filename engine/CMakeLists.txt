@@ -45,6 +45,7 @@ target_compile_definitions(xc_engine PRIVATE __PROSPERO__ NOMINMAX WIN32_LEAN_AN
 target_compile_options(xc_engine PRIVATE -include "${P}/xc3n2_ps5_compat.h"
   -mfma -mcx16 -Os -Wno-unused-command-line-argument -fdeclspec -ferror-limit=6)
 target_link_libraries(xc_engine PUBLIC xc_runtime xc_framegen)
+include(buttons.cmake)
 # XC2 增强版的 AV1 软解码。使用上游固定的 dav1d C 源，单独处理 8 位模板。
 set(dav "${E}/third_party/dav1d")
 file(GLOB davsrc CONFIGURE_DEPENDS "${dav}/src/*.c")

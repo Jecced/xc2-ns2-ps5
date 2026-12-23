@@ -26,6 +26,7 @@ for mod in main rtld sdk subsdk0 subsdk1 subsdk2 subsdk3; do
 done
 mkdir -p "$(dirname "$dest")"
 mkdir "$dest"
+cp "$engine/bin/engine/BC7ENC-LICENSE.txt" "$dest/"
 cd "$dest"
 source "$sw/ps5/tools/link-recipe.sh"
 link_recipe "$sdk" "$dest" "$driver"
