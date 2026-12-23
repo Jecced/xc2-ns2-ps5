@@ -154,6 +154,7 @@ bool scan(Node& dir, std::string& msg) {
         s = once(s, "int main(int argc, char **argv)", "int xc2_registered_main(int argc, char **argv)")
         s += '\n#include "launch.hpp"\n'
     elif name == "xc2_boot.cpp":
+        s = assists.install(s,once)
         s = once(s, r'exefs + "\\" + g.file', 'exefs + "/" + g.file')
         s = s.replace("__declspec(dllexport)", '__attribute__((visibility("default")))')
         # 语言、地区和帧率必须在初始化服务前决定，移除桌面启动器的后写覆盖。

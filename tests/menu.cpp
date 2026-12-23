@@ -2,6 +2,7 @@
 // 使用 PS5 同版本 ImGui 和实际菜单代码，无图形设备、无游戏数据。
 #include "../engine/menu_pad.hpp"
 #include "../engine/runtime_entries.hpp"
+#include "../engine/builtin.hpp"
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <algorithm>
@@ -116,7 +117,16 @@ int main(int argc,char** argv) {
     focus("手柄与快捷键");tap(press);
     focus("游戏按键布局");tap(press);tap(down);tap(down);tap(press);
     assert(xc::ps5::layout==2 && ini.at("ps5.button_layout")=="2");
+    xc::builtin::session.ready=true;
     focus("游戏辅助");tap(press);
+    focus("战斗无敌（己方）");tap(press);
+    assert(xc::builtin::session.protect);
+    focus("经验倍率");tap(press);tap(down);tap(press);
+    assert(xc::builtin::session.exp==2);
+    focus("金钱倍率");tap(press);tap(down);tap(down);tap(press);
+    assert(xc::builtin::session.money==4);
+    focus("关闭全部内置金手指");tap(press);
+    assert(!xc::builtin::session.protect && xc::builtin::session.exp==1 && xc::builtin::session.money==1);
     focus("即时切换队伍领袖");tap(press);
     assert(ini.at("xc2.party_switch")=="true");
     tap(down);tap(press);

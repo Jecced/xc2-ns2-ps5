@@ -52,7 +52,7 @@ def renderer(s, once):
 
 
 def menu(s, once, section):
-    s = '#include "menu_pad.hpp"\n#include "runtime_entries.hpp"\n' + s
+    s = '#include "menu_pad.hpp"\n#include "runtime_entries.hpp"\n#include "builtin.hpp"\n' + s
     s = once(s, "    s.prev_buttons = buttons;", """    const bool back=(buttons & hid::btn(hid::kBtnB)) && !(s.prev_buttons & hid::btn(hid::kBtnB));
     s.prev_buttons = buttons;""")
     s = once(s, "    if ((buttons & hid::btn(hid::kBtnB)) && !(s.swallow_mask & hid::btn(hid::kBtnB))) {",

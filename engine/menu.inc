@@ -128,6 +128,31 @@ void draw_ps5_menu(const FrameInfo& f) {
             if (ImGui::Button("测试振动")) fg::pulse=true;
         }
         if (ImGui::CollapsingHeader("游戏辅助")) {
+            auto& builtin=xc::builtin::session;
+            ImGui::SeparatorText("内置金手指   /   3.0.1");
+            if (!builtin.ready.load()) {
+                ImGui::TextDisabled("当前模块未就绪，内置辅助不可用。");
+            } else {
+                ImGui::TextColored(gold,"仅本次运行有效。已获得的经验和金钱会随游戏存档保留。");
+                bool protect=builtin.protect.load();
+                if (ImGui::Checkbox("战斗无敌（己方）",&protect)) builtin.protect=protect;
+                ImGui::TextDisabled("仅阻止常规战斗扣血，不干预剧情和强制倒地。");
+                auto multiplier=[](const char* label,std::atomic<unsigned>& factor) {
+                    const char* labels[]={"1 倍（关闭）","2 倍","4 倍","8 倍","16 倍"};
+                    int index=0;
+                    const unsigned current=factor.load();
+                    for (int i=1;i<5;i++) if (xc::builtin::factors[i]==current) index=i;
+                    ImGui::SetNextItemWidth(220*ImGui::GetFontSize()/18.f);
+                    if (ImGui::Combo(label,&index,labels,5)) factor=xc::builtin::factors[index];
+                };
+                multiplier("经验倍率",builtin.exp);
+                multiplier("金钱倍率",builtin.money);
+                ImGui::TextDisabled("仅放大新增的直接经验与收入，保留原上限。消费照常扣除。");
+                ImGui::Text("本次生效次数    免伤 %u    经验 %u    金钱 %u",
+                    builtin.protected_hits.load(),builtin.exp_hits.load(),builtin.money_hits.load());
+                if (ImGui::Button("关闭全部内置金手指")) builtin.reset();
+            }
+            ImGui::SeparatorText("探索与队伍");
             auto assist=[&](const char* label,const char* key) {
                 bool value=config_get_bool("xc2",key,false);
                 if (ImGui::Checkbox(label,&value)) save("xc2",key,value?"true":"false");
@@ -136,7 +161,7 @@ void draw_ps5_menu(const FrameInfo& f) {
             ImGui::TextDisabled("按住 L1，□ / ○ 切换御刃者，探索时 × / △ 切换异刃。");
             assist("光焰同屏","dual_aegis");
             ImGui::TextDisabled("仅在符合剧情和队伍条件的探索场景生效。");
-            ImGui::SeparatorText("金手指");
+            ImGui::SeparatorText("外部金手指");
             auto entries=nxrt::cheats::runtime_entries();
             if (entries.empty()) {
                 ImGui::TextDisabled("尚未加载与本版本匹配的本地金手指。");
