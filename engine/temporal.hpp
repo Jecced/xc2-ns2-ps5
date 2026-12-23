@@ -42,11 +42,11 @@ inline void select_temporal(int mode,int level) {
 inline void probe_temporal() {
     static unsigned count=0;
     static const int initial=temporal_mode.load();
-    if (count>=900) return;
+    if (count>=2100) return;
     switch (++count) {
-        case 180: case 630: select_temporal(2,anti_ghost); break;
+        case 180: case 630: case 1740: select_temporal(2,anti_ghost); break;
         case 450: select_temporal(0,anti_ghost); break;
-        case 900: select_temporal(initial,anti_ghost); break;
+        case 900: case 2100: select_temporal(initial,anti_ghost); break;
     }
 }
 }

@@ -282,7 +282,7 @@ bool scan(Node& dir, std::string& msg) {
     if (first) {
         first = false;
         if (xc::ps5::temporal_mode.load() != 2 && in_img.width == 2560 && in_img.height == 1440 &&
-            out_img.width == 2560 && out_img.height == 1440 && config_get_bool("ps5", "fsr_warm", true))
+            out_img.width == 2560 && out_img.height == 1440 && config_get_bool("ps5", "fsr_warm", false))
             xc_fsr_reserve(device().device(), device().physical(), in_img);
     }
     const bool cut = xc::ps5::temporal_cut.exchange(false);
