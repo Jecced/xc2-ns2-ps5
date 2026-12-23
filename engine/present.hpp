@@ -5,6 +5,7 @@
 #include "render_budget.hpp"
 #include "filter.hpp"
 #include "nxrt/platform.h"
+#include "nxrt/config.h"
 #include "nxrt/gauge.h"
 #include "nxrt/log.h"
 #include <chrono>
@@ -109,6 +110,17 @@ public:
         monitor.width=r.extent.width;
         monitor.height=r.extent.height;
         if (r.headless || r.dev->device_lost() || xc::pack::preparing.load()) return;
+        // 仅隔离测试使用。沿用菜单切换路径，保持正式配置不变。
+        static const bool test_switch=nxrt::config_get_bool("ps5","bench_enabled",false) &&
+            nxrt::config_get_bool("ps5","bench_switch_fg",false);
+        if (test_switch) {
+            static unsigned calls=0;
+            static const int initial=method;
+            if (calls<3300) {
+                if (++calls==2280) method=initial==2?1:2;
+                if (calls==3300) method=initial;
+            }
+        }
         static bool checked_models=false;
         if (!checked_models && monitor.logging) {
             checked_models=true;
@@ -192,21 +204,6 @@ public:
                         NXLOG_I("xc2.fg","init=%s mode=%d bytes=%ld stage=%s result=%d %s",
                             ok?"ready":"failed",int(next.method),bytes,filter.stage(),filter.result(),
                             !std::strcmp(filter.stage(),"backend") ? generator_diagnostic() : "");
-                        // 两种算法共用同一组图像。趁场景资源尚未载入，在后台预备另一个后端。
-                        if (ok && lsfg) {
-                            auto other=next;
-                            other.method=next.method==Method::lsfg?Method::mihawk:Method::lsfg;
-                            auto alt=model_path(int(other.method));
-                            if (model_bytes(alt.c_str())>0) {
-                                const bool warm=filter.change(other,alt.c_str());
-                                if (warm && !filter.change(next,file.c_str())) {
-                                    filter.close();
-                                    return false;
-                                }
-                                NXLOG_I("xc2.fg","standby=%d ready=%d active=%d shared=1 %s",
-                                    int(other.method),int(warm),int(next.method),warm?"":generator_diagnostic());
-                            }
-                        }
                         return ok;
                     });
             } catch (...) { failed(); }
