@@ -87,6 +87,48 @@ def adapt(path, s):
         s = section(s, "        const auto path = controller_path();", "\n    }\n};\n\ntemplate <size_t Size>",
                     "        return kNfpNoDevice;")
     elif name == "fs_romfs.cpp":
+        # 目录迭代器直接使用 POSIX 路径，避免 Windows 长路径前缀和反斜杠。
+        s = section(s, "std::wstring long_path(std::wstring p) {", "// One folder or file of the host tree",
+                    "std::wstring long_path(std::wstring p) { return p; }\n\n")
+        # 主机的目录迭代器能返回文件名，但 symlink_status 无法读出已有文件的状态。
+        s = '#include <dirent.h>\n#include <sys/stat.h>\n#include <cerrno>\n' + s
+        s = section(s, "bool scan(Node& dir, std::string& msg) {", "    // std::string's operator<", """
+bool scan(Node& dir, std::string& msg) {
+    std::string path;
+    if (!to_utf8(dir.host, path)) { msg = "invalid path " + shown(dir); return false; }
+    std::unique_ptr<DIR, decltype(&closedir)> folder(opendir(path.c_str()), &closedir);
+    if (!folder) { msg = "opendir failed " + shown(dir) + " errno " + std::to_string(errno); return false; }
+    for (;;) {
+        errno = 0;
+        auto* e = readdir(folder.get());
+        if (!e) {
+            if (errno) { msg = "readdir failed " + shown(dir) + " errno " + std::to_string(errno); return false; }
+            break;
+        }
+        Node k;
+        k.name = e->d_name;
+        if (k.name == "." || k.name == "..") continue;
+        k.path = dir.path + "/" + k.name;
+        const auto host = path + "/" + k.name;
+        if (e->d_type == DT_LNK || k.name.empty() || k.name.size() > kMaxName ||
+            k.path.size() > kMaxPath || !to_wide(host,k.host)) {
+            msg = "invalid RomFS entry " + k.path;
+            return false;
+        }
+        struct stat st{};
+        if (stat(host.c_str(), &st) != 0) {
+            msg = "stat failed " + k.path + " errno " + std::to_string(errno);
+            return false;
+        }
+        if (S_ISDIR(st.st_mode)) {
+            k.is_dir = true;
+            if (!scan(k, msg)) return false;
+        } else if (S_ISREG(st.st_mode) && st.st_size >= 0) {
+            k.size = static_cast<uint64_t>(st.st_size);
+        } else { msg = "unsupported entry " + k.path; return false; }
+        dir.kids.push_back(std::move(k));
+    }
+""")
         s = once(s, "std::ifstream in(long_path(p),", "std::ifstream in(p,")
         for args in ["len, 0x30ull - at", "rel / kFullBlock, blocks - 1ull", "len, 5ull - in_b"]:
             s = once(s, "std::min("+args+")", "std::min<uint64_t>("+args+")")
