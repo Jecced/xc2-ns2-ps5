@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "boot_cache.hpp"
+#include "seek.hpp"
 #include <cassert>
 #include <cstring>
 #include <fstream>
@@ -61,4 +62,43 @@ int main(int argc,char** argv) {
     assert(c2.get(a,pos,buf.data(),buf.size()-1));
     assert(c2.get(a,pos+block.size(),out,7) && !std::memcmp(sample,out,7));
     std::puts("大块直写与小记录合并跨边界回读通过");
+    // 冷启动读页边界，第二次用完全不同的偏移和长度，且不提供原始输入描述符。
+    const auto source=path+".frame";
+    const auto cache=path+".pages";
+    std::vector<uint8_t> plain(65536+937);
+    for (size_t j=0;j<plain.size();++j) plain[j]=uint8_t(j*19+(j>>8));
+    // 使用不压缩的单块 Zstd 帧，测试只需链接解码库。
+    std::vector<uint8_t> packed={0x28,0xb5,0x2f,0xfd,0,0x38};
+    unsigned field=(plain.size()<<3)|1;
+    for (unsigned k:{0,8,16}) packed.push_back(uint8_t(field>>k));
+    packed.insert(packed.end(),plain.begin(),plain.end());
+    std::ofstream(source,std::ios::binary).write(reinterpret_cast<const char*>(packed.data()),packed.size());
+    Entry e{plain.size(),0,packed.size(),1,123};
+    int input=open(source.c_str(),O_RDONLY);
+    assert(input>=0);
+    {
+        Reader r(input,"");
+        BootCache cold;
+        assert(!std::strcmp(cold.start(cache,id),"recording"));
+        assert(r.grouped(e,65535,out,7,&cold));
+        assert(!std::memcmp(out,plain.data()+65535,7));
+        auto stats=cold.finish();
+        assert(stats.saved && stats.records==2 && stats.bytes==plain.size());
+    }
+    close(input);
+    {
+        Reader r(-1,"");
+        BootCache hot;
+        assert(!std::strcmp(hot.start(cache,id),"ready"));
+        for (size_t at:{128,65504,66000}) {
+            uint8_t bytes[320];
+            assert(r.grouped(e,at,bytes,sizeof bytes,&hot));
+            assert(!std::memcmp(bytes,plain.data()+at,sizeof bytes));
+        }
+        auto stats=hot.finish();
+        assert(stats.hits==2 && !stats.misses && !stats.bad);
+        e.tag++;
+        assert(!r.grouped(e,123,out,7,&hot));
+    }
+    std::puts("小读跨启动复用整页、跨页拼接、尾页与换版隔离通过");
 }

@@ -100,9 +100,22 @@ int main() {
         for (int i=0;i<5000 && warm.warmed()<total;++i)
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         assert(warm.warmed()==total);
+        assert(warm.scratch_bytes()==0);
+        jobs=0;
+        // 64 MiB 处的内存定位点应避免从开头做长跳读。
+        assert(warm.read(e,65*MiB+3,&byte,1) && byte==sample(65*MiB+3));
+        assert(jobs==0);
         assert(warm.read(e,37,&byte,1) && byte==sample(37));
     }
     std::puts("索引被抢占后继续至末尾并回读通过");
+    {
+        Reader audio(11,"",0,2,4*MiB);
+        assert(audio.read(e,65*MiB,&byte,1));
+        jobs=0;
+        // 两个 2 MiB 窗口已耗尽预算。回读 33 MiB 仍可利用第二个定位点。
+        assert(audio.read(e,33*MiB+17,&byte,1) && byte==sample(33*MiB+17));
+        assert(jobs==0 && audio.scratch_bytes()==0);
+    }
     {
         Readers r(11,"/dev/null/test");
         assert(&r.select(false,"bf2.ard")==&r.main);

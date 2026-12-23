@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 固定版 Zstd 的单帧随机读取。检查点只在当前进程有效，绝不反序列化外部解码器状态。
 #include "seek.hpp"
+#include "boot_cache.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
@@ -108,12 +109,16 @@ struct Tables {
 struct Point {
     U input,output,slot;
     Tables tables;
+    Bytes memory;
 };
 struct Journal {
     U capacity=0;
     std::string name;
     int fd=-1;
     U end=0;
+    // 后台只建立稀疏内存定位点。前台实际访问的区间仍按 16 MiB 补充细定位点。
+    U memory=0,fastHistory=0;
+    static constexpr U memoryLimit=256*MiB;
     unsigned checkpoints=0;
     std::map<U,std::map<U,Point>> by_file;
     ~Journal() { if (fd>=0) close(fd); }
@@ -192,9 +197,13 @@ struct Stream {
             return resume(0,nullptr);
         }
         cursor=p->input; last=p->output; first=last-header.windowSize;
-        return fetch(journal.fd,p->slot,output.data(),header.windowSize) && resume(header.windowSize,&p->tables);
+        if (!p->memory.empty()) {
+            if (p->memory.size()!=header.windowSize) return false;
+            std::memcpy(output.data(),p->memory.data(),header.windowSize);
+        } else if (!fetch(journal.fd,p->slot,output.data(),header.windowSize)) return false;
+        return resume(header.windowSize,&p->tables);
     }
-    bool step(Ahead* ahead=nullptr) {
+    bool step(Ahead* ahead=nullptr,U spacing=span) {
         if (ended) return false;
         auto h=peek(3,ahead);
         if (!h) return false;
@@ -225,20 +234,36 @@ struct Stream {
         last+=n;
         ended=(v&1)!=0;
         if (ended && (last!=file.size || cursor+4*header.checksumFlag!=file.stored)) return false;
-        if (!ended && last>=span && last/span!=(last-n)/span) {
+        if (!ended && last>=spacing && last/spacing!=(last-n)/spacing) {
             auto& points=journal.by_file[file.offset];
             U slot=journal.end;
-            if (journal.checkpoints<2048 && !points.count(last) && header.windowSize &&
-                journal.append(output.data()+(last-first-header.windowSize),header.windowSize)) {
+            if (journal.checkpoints<2048 && !points.count(last) && header.windowSize) {
+                const auto* src=output.data()+(last-first-header.windowSize);
+                Bytes saved;
+                // 音频首批定位点优先保留在内存，避免播放期间同步写入大块历史窗口。
+                const U budget=spacing>span?Journal::memoryLimit:journal.fastHistory;
+                if (journal.memory+header.windowSize<=budget) {
+                    saved.assign(src,src+header.windowSize);
+                    journal.memory+=saved.size();
+                } else if (spacing>span || !journal.append(src,header.windowSize)) return true;
                 ++journal.checkpoints;
                 Point& p=points[last];
+                p.memory=std::move(saved);
                 p.input=cursor; p.output=last; p.slot=slot;
                 p.tables.save(*ctx);
             }
         }
         return true;
     }
-    bool read(U pos,uint8_t* dst,size_t len,const std::atomic<unsigned>* interrupt=nullptr) {
+    bool read(U pos,uint8_t* dst,size_t len,const std::atomic<unsigned>* interrupt=nullptr,
+              bool sparse=false) {
+        U spacing=span;
+        if (sparse) {
+            // 覆盖整个压缩流，同时把额外内存限制在 256 MiB 内。
+            spacing=2*span;
+            while (file.size/spacing>Journal::memoryLimit/std::max<U>(1,header.windowSize))
+                spacing*=2;
+        }
         auto it=journal.by_file.find(file.offset);
         const Point* p=nullptr;
         if (it!=journal.by_file.end()) {
@@ -256,7 +281,7 @@ struct Stream {
         while (len) {
             while (last<=pos) {
                 if (interrupt && interrupt->load(std::memory_order_relaxed)) return true;
-                if (!step(ahead.get())) return false;
+                if (!step(ahead.get(),spacing)) return false;
             }
             auto n=std::min<U>(last-pos,len);
             std::memcpy(dst,output.data()+(pos-first),n);
@@ -298,8 +323,9 @@ struct Reader::Impl {
         }
     }
 };
-Reader::Reader(int fd,const std::string& scratch,U budget,unsigned streams):p(std::make_unique<Impl>()) {
+Reader::Reader(int fd,const std::string& scratch,U budget,unsigned streams,U fastHistory):p(std::make_unique<Impl>()) {
     p->fd=fd; p->journal.name=scratch;
+    p->journal.fastHistory=std::min(fastHistory,Journal::memoryLimit);
     p->journal.capacity=std::min<U>(budget,4ull<<30);
     p->limit=std::clamp(streams,1u,6u);
 }
@@ -326,7 +352,7 @@ bool Reader::warm(const Entry& e,U limit,bool resume) {
                     } else pool.splice(pool.begin(),pool,it);
                     auto& s=pool.front();
                     uint8_t ignored{};
-                    if (s.last<limit && !s.read(limit-1,&ignored,1,&state->foreground)) {
+                    if (s.last<limit && !s.read(limit-1,&ignored,1,&state->foreground,resume)) {
                         pool.pop_front();
                         return;
                     }
@@ -343,9 +369,17 @@ bool Reader::warm(const Entry& e,U limit,bool resume) {
 }
 uint64_t Reader::warmed() const { return p->progress.load(); }
 uint64_t Reader::page_hits() const { return p->hits.load(); }
-bool Reader::grouped(const Entry& e,U pos,void* out,size_t len) {
+bool Reader::grouped(const Entry& e,U pos,void* out,size_t len,BootCache* cache) {
     if (pos>e.size || len>e.size-pos || (!out && len)) return false;
-    if (!len || len>16384) return read(e,pos,out,len);
+    if (!len) return true;
+    // 把启动缓存放到页填充处。不同线程或不同启动顺序中的相邻请求共用完整页。
+    auto fill=[&](U at,void* data,size_t n) {
+        if (cache && e.codec && cache->get(e,at,data,n)) return true;
+        if (!read(e,at,data,n)) return false;
+        if (cache && e.codec) cache->remember(e,at,data,n);
+        return true;
+    };
+    if (len>16384) return fill(pos,out,len);
     // 同组相邻小读合并为一次 64 KiB 读取。持锁填充，避免并发触发重复解码。
     constexpr size_t page=64*1024;
     auto* dst=static_cast<uint8_t*>(out);
@@ -361,7 +395,7 @@ bool Reader::grouped(const Entry& e,U pos,void* out,size_t len) {
         if (it==pages.end()) {
             size_t n=std::min<U>(page,e.size-start);
             Impl::Page next{e,start,Bytes(n)};
-            if (!read(e,start,next.data.data(),n)) return false;
+            if (!fill(start,next.data.data(),n)) return false;
             if (pages.size()==8) pages.pop_back();
             pages.push_front(std::move(next));
         } else {

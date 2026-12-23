@@ -7,6 +7,9 @@
 #include <unistd.h>
 #include <random>
 #include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <thread>
 using namespace xc::pack;
 int main(int argc,char** argv) {
     assert(argc==3);
@@ -15,6 +18,15 @@ int main(int argc,char** argv) {
     Index index;
     assert(fd>=0 && parse(fd,index));
     Reader r(fd,argv[2]);
+    // 可选：用真实压缩流建立内存定位表，再从尾部和中段回读，与目录版逐字节比对。
+    if (std::getenv("XC_TEST_SPARSE")) {
+        const auto& e=index.images.at(0).at("bf2.ard");
+        assert(r.warm(e,e.size,true));
+        for (int j=0;j<18000 && r.warmed()!=e.size;++j)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        assert(r.warmed()==e.size && r.scratch_bytes()==0);
+        std::puts("后台定位覆盖主归档，未写入临时定位文件");
+    }
     std::mt19937_64 rng(42);
     auto test=[&](const std::string& path,const Entry& e,int count){
         int ref=open((base+"/"+path).c_str(),O_RDONLY);

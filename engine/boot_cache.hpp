@@ -18,7 +18,8 @@ class BootCache {
     using U=uint64_t;
     using Id=std::array<uint8_t,64>;
     using Key=std::tuple<U,U,U,U>;
-    static constexpr U magic=0x32434f4f42324358ull;
+    // 第三版按实际填充的页记录小请求，旧版的零散片段不可视为完整页面。
+    static constexpr U magic=0x33434f4f42324358ull;
     static constexpr U limit=192ull<<20, maxRows=32768;
     struct Header { U format,bytes,count,checksum; Id id; };
     struct Row {

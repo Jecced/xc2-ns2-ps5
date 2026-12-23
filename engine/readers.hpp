@@ -7,7 +7,7 @@ namespace xc::pack {
 struct Readers {
     Reader main,audio,addon,other;
     Readers(int fd,const std::string& path):
-        main(fd,path+".main",2048ull<<20,1),audio(fd,path+".audio",768ull<<20,2),
+        main(fd,path+".main",2048ull<<20,1),audio(fd,path+".audio",768ull<<20,2,64ull<<20),
         addon(fd,path+".addon",1024ull<<20,2),other(fd,path+".other",256ull<<20,2) {}
     Reader& select(bool extra,std::string_view name) {
         if (extra) return addon;

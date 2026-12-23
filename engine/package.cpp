@@ -55,11 +55,8 @@ bool read(const Tree& tree,const std::string& name,uint64_t offset,void* out,siz
     if (i==tree.end()) return false;
     auto& e=i->second;
     auto& s=state();
-    if (e.codec && s.cache.get(e,offset,out,n)) return true;
     auto& reader=s.reader->select(&tree!=&s.index.images.at(0),name);
-    if (!reader.grouped(e,offset,out,n)) return false;
-    if (e.codec) s.cache.remember(e,offset,out,n);
-    return true;
+    return reader.grouped(e,offset,out,n,&s.cache);
 }
 const char* start_cache() {
     return state().cache.start(source()+".boot-v1.cache",catalog().archive_id);
