@@ -33,6 +33,32 @@ for prefix in ("maxContexts", "backendContext->maxEffectContexts"):
 backend = patch(backend, "    FFX_ASSERT(backendContext->gpuJobCount < FFX_MAX_GPU_JOBS);", """
     if (backendContext->gpuJobCount >= FFX_MAX_GPU_JOBS)
         return FFX_ERROR_INSUFFICIENT_MEMORY;""")
+# 512 是资源表容量，原版按每组每种描述符各 512 个估算，且重复统计采样器。
+# 保持集合、上下文、每帧重用次数和在途帧数不变，分别按管线绑定上限计。
+begin = backend.index("        VkDescriptorPoolSize poolSizes[] = {")
+end = backend.index("        descriptorPoolCreateInfo.sType", begin)
+if backend[begin:end].count("FFX_MAX_RESOURCE_COUNT") != 6:
+    raise ValueError("需重新核对 FSR 描述符池")
+backend = patch(backend, backend[begin:end], """
+        const uint32_t sets = backendContext->maxEffectContexts * FFX_MAX_PASS_COUNT *
+                              MAX_PIPELINE_USAGE_PER_FRAME * FFX_MAX_QUEUED_FRAMES;
+        VkDescriptorPoolSize poolSizes[] = {
+            {VK_DESCRIPTOR_TYPE_SAMPLER, sets * FFX_MAX_SAMPLERS},
+            {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, sets * FFX_MAX_NUM_SRVS},
+            {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, sets * FFX_MAX_NUM_UAVS},
+            {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, sets * FFX_MAX_NUM_CONST_BUFFERS},
+            {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, sets * (FFX_MAX_NUM_SRVS + FFX_MAX_NUM_UAVS)},
+        };
+""")
+backend = patch(backend, "descriptorPoolCreateInfo.poolSizeCount = 6;",
+                "descriptorPoolCreateInfo.poolSizeCount = sizeof(poolSizes)/sizeof(*poolSizes);")
+backend = patch(backend,
+    "descriptorPoolCreateInfo.maxSets = backendContext->maxEffectContexts * FFX_MAX_PASS_COUNT * MAX_PIPELINE_USAGE_PER_FRAME * FFX_MAX_QUEUED_FRAMES;",
+    "descriptorPoolCreateInfo.maxSets = sets;")
+backend = 'extern "C" void xc_fsr_log(const char*, ...);\n' + backend
+for error in ("FFX_ERROR_BACKEND_API_ERROR", "FFX_ERROR_OUT_OF_MEMORY"):
+    backend = backend.replace("return " + error + ";",
+        'do { xc_fsr_log("backend failure %s line=%d",__func__,__LINE__); return ' + error + '; } while (0);')
 (out / "ffx_vk.cpp").write_text(backend, encoding="utf-8")
 source = (vk / "fsr3.cpp").read_text(encoding="utf-8")
 source = patch(source, '#include "../../rt.h"', """
