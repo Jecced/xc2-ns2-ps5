@@ -41,10 +41,10 @@ done
 "$sdk/bin/ld.lld" -r "$engine/bin/joined.o" --whole-archive "$engine/bin/engine/libxc_launcher.a" \
     --no-whole-archive -o host-check.o
 # 文件系统包装函数只在进程内调用。动态符号表中仅允许导入。
-printf '{ local: __wrap_lstat; __wrap_fopen; };\n' > xc2.map
+printf '{ local: __wrap_lstat; __wrap_pathconf; __wrap_fopen; };\n' > xc2.map
 stubs=("$toolchain/stubs/libSceAgc.so" "$toolchain/stubs/libSceAgcDriver.so")
 "$sdk/bin/prospero-lld" -T "$engine/port/ps5base/ps5/ps5-port.ld" -L "$native" \
-    --eh-frame-hdr --no-dependent-libraries --gc-sections --version-script "$native/app-symbols.map" \
+    --eh-frame-hdr --no-dependent-libraries --gc-sections --wrap=pathconf --wrap=lstat --version-script "$native/app-symbols.map" \
     --version-script "$dest/xc2.map" --exclude-libs=ALL "${flags[@]}" -e _start -o xc2.elf \
     "$toolchain/obj/app_crt.o" host-check.o "${libs[@]}" "${link_inputs[@]}" \
     "${stubs[@]}" --as-needed "${link_stubs[@]}"

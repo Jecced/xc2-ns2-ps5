@@ -2,6 +2,17 @@
 #pragma once
 #include "paths.hpp"
 #include <cstdlib>
+#include <unistd.h>
+#include <cerrno>
+#include <limits.h>
+
+// 仅供标题内的 libc++ 查询目录缓冲区。失败保持 POSIX 的无限制或未知语义。
+extern "C" long __wrap_pathconf(const char*, int name) {
+    if (name == _PC_PATH_MAX) return PATH_MAX;
+    if (name == _PC_NAME_MAX) return NAME_MAX;
+    errno = EINVAL;
+    return -1;
+}
 
 extern "C" const char* xc3n2_ps5_writable_root();
 int xc2_registered_main(int argc,char** argv);
