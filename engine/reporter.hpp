@@ -15,6 +15,7 @@ class Reporter {
     int mode{};
     std::string file,cache,reason;
     uint64_t dims{};
+    void (*flush_log)(){};
     bool pending{},stop{};
     std::thread worker;
     void run() {
@@ -26,15 +27,18 @@ class Reporter {
             auto path=file,tag=cache,why=reason;
             auto method=mode;
             auto resolution=dims;
+            auto flush=flush_log;
             pending=false;
             lock.unlock();
             snap.reason=why.c_str();
             log_failed=!snap.report(path.c_str(),method,tag.c_str(),512*1024,resolution);
+            if (flush) flush();
             lock.lock();
         }
     }
 public:
-    void push(const Monitor& snap,int method,const char* tag,const char* path="logs/xc2-performance.log") {
+    void push(const Monitor& snap,int method,const char* tag,const char* path="logs/xc2-performance.log",
+              void (*flush)()=nullptr) {
         if (!snap.logging) return;
         std::lock_guard lock(mu);
         if (stop) return;
@@ -48,6 +52,7 @@ public:
         reason=snap.reason;
         file=path;
         dims=render_extent.load();
+        flush_log=flush;
         pending=true;
         cv.notify_one();
     }

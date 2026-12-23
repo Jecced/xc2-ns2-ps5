@@ -66,8 +66,10 @@ int main() {
     in.close();
     Reporter writer;
     for (int i=0;i<2000;++i) writer.push(m,1,"async",file.c_str());
-    writer.push(m,2,"last",file.c_str());
+    static std::thread::id flush_thread;
+    writer.push(m,2,"last",file.c_str(),[]{ flush_thread=std::this_thread::get_id(); });
     writer.close();
+    assert(flush_thread!=std::thread::id{} && flush_thread!=std::this_thread::get_id());
     assert(!log_failed);
     std::ifstream saved(file);
     std::string last;

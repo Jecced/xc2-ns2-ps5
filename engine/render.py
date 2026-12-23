@@ -70,6 +70,9 @@ def renderer(s, once):
 
 
 def menu(s, once, section):
+    # 保留首帧确认，周期落盘交给性能日志线程，避免在绘制结束时等待文件系统。
+    s = once(s, "bs.dispatches));\n        nxrt::log_flush();",
+             "bs.dispatches));\n        if (n == 1) nxrt::log_flush();")
     s = 'namespace xc2::nav { bool enabled(); void set_enabled(bool); }\n' + s
     s = '#include "menu_pad.hpp"\n#include "runtime_entries.hpp"\n#include "builtin.hpp"\n' + s
     s = once(s, "    s.prev_buttons = buttons;", """    const bool back=(buttons & hid::btn(hid::kBtnB)) && !(s.prev_buttons & hid::btn(hid::kBtnB));

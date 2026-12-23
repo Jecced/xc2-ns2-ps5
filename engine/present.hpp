@@ -315,7 +315,7 @@ public:
         if (sample && monitor.logging) {
             // 与启动日志使用同一目录，不依赖应用当前工作目录。
             static const auto path=std::string(xc3n2_ps5_writable_root())+"/logs/xc2-performance.log";
-            reporter.push(monitor,running_method,cache_status.load(),path.c_str());
+            reporter.push(monitor,running_method,cache_status.load(),path.c_str(),&nxrt::log_flush);
             // 为每次启动提供带相对时间的短记录，避免把前一次运行的样本混入对比。
             static unsigned startup_samples=0;
             if (startup_samples<90) {
