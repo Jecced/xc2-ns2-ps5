@@ -55,6 +55,27 @@ bash engine/link_title.sh "$work" "$private/modules" "$private/title"
 
 输出的 xc2.elf 是用于检查的本地链接文件，仍需平台打包。不要发布个人模块、缓存、游戏数据、生成的代码或成品。
 
+### 用 PS5 的实际运行数据优化七个模块
+
+在 Linux 上运行 `bash tests/pgo.sh`，使用同一版 LLVM 19 的 Clang、LLD 和 llvm-profdata。复用上述生成目录，编译等级保持 `-Os`。训练只采集函数和分支计数，按键与计数器仅编入测试程序。训练数据和派生文件保留在个人目录。
+
+```bash
+python3 -B engine/optimize_modules.py "$private/modules" "$private/train" --generate --jobs 12
+XC_BENCH_DIR=pre-100-123456 XC_BENCH_KEYS='A@17 A@19 A@21 RSR@48+15' \
+  bash engine/link_title.sh "$work" "$private/train" "$private/train-title"
+```
+
+先备份程序、配置和存档。将示例目录名换成新的隔离目录，复制存档到它的 `bench-save` 子目录。测试 INI 只保留一行 `save_dir = /data/xc2-ns2-ps5/pre-100-123456/bench-save`，另在 `[ps5]` 写入 `bench_enabled = 1`。按键时间以秒为单位，需要按存档和实际加载速度确认是否进入场景。训练程序启动约 75 秒后在该隔离目录写入 `field.profraw`。只取完整文件，训练帧率不参与比较。
+
+```bash
+llvm-profdata-19 merge "$private/field.profraw" -o "$private/field.profdata"
+llvm-profdata-19 show "$private/field.profdata"
+python3 -B engine/optimize_modules.py "$private/modules" "$private/pgo" --use "$private/field.profdata"
+bash engine/link_title.sh "$work" "$private/pgo" "$private/pgo-title"
+```
+
+对照测试在链接原版、反馈版时传入相同的两个 `XC_BENCH_*` 环境变量，使用不同的输出目录。确认载入相同场景后分开比较静止与转镜头的真实帧。正式链接时去掉两个环境变量，恢复原配置和存档路径。检查工具会拒绝正式程序中残留的自动操作入口或训练节。
+
 ## 第二十至二十九批
 
 本轮已完成本地组件验证和独立复编。`005` 是无窗口自测程序，尚未在 PS5 上运行。前四轮回执对应旧版本。

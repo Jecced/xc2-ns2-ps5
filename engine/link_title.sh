@@ -49,13 +49,36 @@ done
 # 文件系统包装函数只在进程内调用。动态符号表中仅允许导入。
 printf '{ local: __wrap_lstat; __wrap_pathconf; __wrap_fopen; };\n' > xc2.map
 stubs=("$toolchain/stubs/libSceAgc.so" "$toolchain/stubs/libSceAgcDriver.so")
+extra=()
+checks=()
+mode=baseline
+if [[ -f $private/optimization.txt ]]; then
+    read -r mode digest < "$private/optimization.txt"
+    [[ $mode == generate || ( $mode == use && $digest =~ ^[0-9a-f]{64}$ ) ]] || exit 2
+fi
+if [[ $mode == generate || -n ${XC_BENCH_DIR:-} ]]; then
+    [[ ${XC_BENCH_DIR:-} =~ ^pre-[0-9]+-[0-9]+$ && ${XC_BENCH_KEYS:-} =~ ^[A-Z0-9@+.,\ ]+$ ]] || {
+        echo '训练或对照测试需要指定隔离目录名和按键序列' >&2
+        exit 2
+    }
+    bench=(-DXC_BENCH_DIR="\"$XC_BENCH_DIR\"" -DXC_BENCH_KEYS="\"$XC_BENCH_KEYS\"")
+    if [[ $mode == generate ]]; then
+        bench+=(-DXC_TRAIN)
+        checks+=(--train)
+        extra+=(-T "$here/pgo.ld")
+    fi
+    "$sdk/bin/prospero-clang++" -std=c++20 -Os -fno-exceptions -fno-rtti -fvisibility=hidden \
+        "${bench[@]}" -c "$here/bench.cpp" -o bench.o
+    extra+=(--wrap=main bench.o)
+    checks+=(--bench)
+fi
 "$sdk/bin/prospero-lld" -T "$engine/port/ps5base/ps5/ps5-port.ld" -L "$native" \
     --eh-frame-hdr --no-dependent-libraries --gc-sections --wrap=pathconf --wrap=lstat --version-script "$native/app-symbols.map" \
     --version-script "$dest/xc2.map" --exclude-libs=ALL "${flags[@]}" -e _start -o xc2.elf \
-    "$toolchain/obj/app_crt.o" host-check.o "${libs[@]}" "${link_inputs[@]}" \
+    "$toolchain/obj/app_crt.o" host-check.o "${extra[@]}" "${libs[@]}" "${link_inputs[@]}" \
     "${stubs[@]}" --as-needed "${link_stubs[@]}"
 python3 -B "$sw/ps5/tools/check-title-imports.py" xc2.elf "$native/runtime/api-surface.txt" \
     "${stubs[@]}" "${link_stubs[@]}"
 python3 -B "$here/check_title.py" xc2.elf "${XC_EXEFS:?指定增强版原包或 Program 1 的 exefs 目录}" \
-    "${XC_CONFIG:?指定固定版本的 xc2ns2/config.py}" --cache "${XC_CACHE:?指定 shader_cache 目录}"
+    "${XC_CONFIG:?指定固定版本的 xc2ns2/config.py}" --cache "${XC_CACHE:?指定 shader_cache 目录}" "${checks[@]}"
 sha256sum xc2.elf

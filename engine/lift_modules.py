@@ -13,6 +13,7 @@ import tarfile
 import tempfile
 from check_title import profile, require
 from module_input import module_input
+from module_flags import module_flags
 from stage import SOURCES
 import assist_sites
 
@@ -53,10 +54,7 @@ def compile_modules(repo, exefs, out, jobs, sdk):
             h = src.read(84)
         require(h[:4] == b"NSO0" and h[64:84].hex().upper() == ids[mod].upper(),
                 f"{mod} 与 3.0.1 程序不符")
-    flags = ["-std=c++20", "-I", compiler / "include", "-DNX_NOESCAPE_CTX", "-DNX_INLINE_INDIRECT",
-             "-DNDEBUG", "-Os", "-mfma", "-mcx16", "-fno-strict-aliasing", "-ffp-contract=off",
-             "-fno-exceptions", "-fno-rtti", "-fno-asynchronous-unwind-tables", "-fno-unwind-tables",
-             "-fvisibility=hidden", "-femulated-tls", "-Wno-everything"]
+    flags = module_flags(compiler / "include")
     for mod, base in modules:
         target = out / "lift" / mod
         sites = out / "tool/xc2/sites" / f"sites-{mod}.txt"

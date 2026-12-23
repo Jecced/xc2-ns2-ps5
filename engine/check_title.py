@@ -26,7 +26,28 @@ def profile(path):
     return ids, modules
 
 
-def check_game(elf, exefs, config):
+def check_instrumentation(image, symbols, bench, train):
+    require(bool(symbols.get_symbol_by_name("__wrap_main")) == bench, "自动操作入口与构建类型不符")
+    records = image.get_section_by_name("__llvm_prf_data")
+    counters = image.get_section_by_name("__llvm_prf_cnts")
+    names = image.get_section_by_name("__llvm_prf_names")
+    if not train:
+        require(not any((records, counters, names)), "非训练版不允许携带插桩数据")
+        return
+    require(bench and all((records, counters, names)), "训练节不完整")
+    data = records.data()
+    require(len(data) > 0 and len(data) % 64 == 0, "LLVM 19 记录长度不符")
+    for i in range(0, len(data), 64):
+        delta, = struct.unpack_from("<q", data, i + 16)
+        count, v0, v1, v2, bitmap = struct.unpack_from("<IHHH2xI", data, i + 48)
+        offset = records["sh_addr"] + i + delta - counters["sh_addr"]
+        require(not (v0 or v1 or v2 or bitmap), "训练快照仅支持 IR 边计数")
+        require(count and offset >= 0 and offset % 8 == 0 and offset + count * 8 <= counters["sh_size"],
+                "插桩记录的计数器越界")
+    print("profile records", len(data) // 64, "counters", counters["sh_size"] // 8)
+
+
+def check_game(elf, exefs, config, bench=False, train=False):
     ids, modules = profile(config)
     meta = (exefs / "main.npdm").read_bytes()
     require(meta[:4] == b"META", "缺少 NPDM 标头")
@@ -38,6 +59,7 @@ def check_game(elf, exefs, config):
         require(image["e_machine"] == "EM_X86_64" and image["e_type"] == "ET_DYN", "标题架构或链接模式不符")
         symbols = image.get_section_by_name(".symtab")
         require(symbols is not None, "请提供保留符号表的链接产物")
+        check_instrumentation(image, symbols, bench, train)
         exports = [s.name for s in image.get_section_by_name(".dynsym").iter_symbols()
                    if s.name and s["st_shndx"] != "SHN_UNDEF"]
         require(not exports, f"发现未隐藏的导出 {exports[:5]}")
@@ -99,8 +121,10 @@ if __name__ == "__main__":
     ap.add_argument("exefs", type=Path)
     ap.add_argument("config", type=Path)
     ap.add_argument("--cache", type=Path)
+    ap.add_argument("--bench", action="store_true")
+    ap.add_argument("--train", action="store_true")
     args = ap.parse_args()
     with module_input(args.exefs) as source:
-        check_game(args.elf, source, args.config)
+        check_game(args.elf, source, args.config, args.bench, args.train)
     if args.cache:
         check_pack(args.cache)
