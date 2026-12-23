@@ -1,0 +1,53 @@
+"""让首次进场和从菜单返回使用相同的导航绘制路径。"""
+
+
+def apply(s, once, section):
+    s = '#include "imgui.h"\n' + s
+    # 主目标在镜头外也要保留菱形。方向箭头放在外侧，距离文字只画一次。
+    s = section(s, '    char label[48];\n    const int idy =', '\n}\n\n// Every string the overlay', """
+    draw_beacon(c, ex - dx * (sz * 3.f), ey - dy_s * (sz * (dy_s > 0.f ? 6.f : 3.f)),
+                scale, col, dist, dy, true, extra_line);
+""")
+    # 游戏镜头和渲染镜头可能在场景切换的第一帧不同步。保留有效的游戏侧投影。
+    s = once(s, "    if (c.has_scene_vp) {", """    float game_vp[16];
+    std::memcpy(game_vp, vp, sizeof vp);
+    if (c.has_scene_vp) {""")
+    s = once(s, "    if (s_vis_alpha > 0.05f) {", """    // 战斗与过场沿用淡出，首次可操作帧直接恢复目标。
+    if (!hide_now || s_vis_alpha > 0.05f) {""")
+    s = once(s, "            const Projected pr = project_world(vp, lifted, W, H);\n            const uint32_t col = kind_color(m.kind);", """
+            Projected pr = project_world(vp, lifted, W, H);
+            bool fallback = false;
+            if (is_primary && !pr.on_screen && c.has_scene_vp) {
+                const Projected other = project_world(game_vp, lifted, W, H);
+                if (other.on_screen) { pr = other; fallback = true; }
+            }
+            const uint32_t col = kind_color(m.kind);""")
+    s = once(s, "    const bool menu_open = xc2::party::main_menu_open();",
+             """    static uint32_t last_draw_map = 0;
+    static int last_draw_kind = -1;
+    static int64_t next_trace_ms = 0;
+    const bool menu_open = xc2::party::main_menu_open();""")
+    s = once(s, "        was_hidden = menu_open;", """        was_hidden = menu_open;
+        last_draw_kind = -1;""")
+    # 同一帧记录主目标增加的顶点，避免将寻路成功或菜单标志误当成已经绘制。
+    s = once(s, "            if (pr.on_screen) {\n                draw_beacon(c, pr.sx,", """            auto* list = static_cast<ImDrawList*>(c.draw_list);
+            const int before = list ? list->VtxBuffer.Size : 0;
+            if (pr.on_screen) {
+                draw_beacon(c, pr.sx,""")
+    anchor = "                draw_edge_arrow(c, pr.sx, pr.sy, scale, col, m.dist, m.dy, lm_hint);\n            }"
+    s = once(s, anchor, anchor + """
+            if (is_primary) {
+                const int added = list ? list->VtxBuffer.Size - before : 0;
+                const int kind = !added ? 0 : !pr.on_screen ? 1 : fallback ? 2 : 3;
+                if (last_draw_map != map_id || last_draw_kind < 0 ||
+                    (kind != last_draw_kind && cur_ms >= next_trace_ms)) {
+                    const auto pos = added ? list->VtxBuffer[before].pos : ImVec2(-1.f,-1.f);
+                    NXLOG_I(kTag, "primary draw: map=%u kind=%s dist=%.1f vertices=%d first_xy=%.0f,%.0f",
+                            map_id, !added ? "empty" : !pr.on_screen ? "edge" :
+                            fallback ? "game-camera" : "screen", m.dist, added, pos.x, pos.y);
+                    last_draw_map = map_id;
+                    last_draw_kind = kind;
+                    next_trace_ms = cur_ms + 1000;
+                }
+            }""")
+    return s

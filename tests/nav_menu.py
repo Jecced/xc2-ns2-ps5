@@ -17,17 +17,23 @@ def between(s, first, stop):
 
 probe = between(party, "void update_game_menu_state(", "void update_lb_hud(")
 condition = between(party, "if (c && (xc2::nav::enabled()", " {")
-gate = between(nav, "    const bool menu_open = xc2::party::main_menu_open();", "    const uint64_t mb =")
+gate = between(nav, "    static uint32_t last_draw_map =", "    const uint64_t mb =")
 assert nav.index("apply_world_lod_overrides(mb_base") < nav.index(gate) < nav.index("draw_beacon(c, pr.sx")
 assert "std::atomic<bool> g_game_menu_open{false};" in party
 callbacks = between(boot, "xc2::nav::draw(c);", "});")
 assert all(item in callbacks for item in ("voice::draw(c)", "party::draw_overlay(c)", "prompts::tick()"))
+projection = between(nav, "struct Projected {", "uint32_t kind_color(")
+arrow = between(nav, "void draw_edge_arrow(", "// Every string the overlay")
+loop = between(nav, "    // 5. Project and draw markers", "        // Draw subtle teal pin")
 
 program = r"""
 #include <atomic>
 #include <cassert>
 #include <cstdint>
 #include <initializer_list>
+#include <algorithm>
+#include <cmath>
+#include <vector>
 #define NXLOG_I(...) ((void)0)
 struct Ctx { uint64_t x[32]{}; };
 int mode=2, windows=0, probes=0, markers=0, toasts=0;
@@ -42,17 +48,63 @@ bool ui_window_alive(Ctx*,uint64_t,unsigned kind) {
     assert(kind==0x5f || kind==0x60);
     return windows & (kind==0x5f?1:2);
 }
-void draw_toast(int,float) { ++toasts; }
+struct Vec3 { float x,y,z; };
+struct ImVec2 { float x,y; };
+struct ImDrawList {
+    struct Buffer {
+        int Size=0;
+        struct Vertex { ImVec2 pos; };
+        Vertex operator[](int) {return {{20,30}};}
+    } VtxBuffer;
+} list;
+int arrows=0;
+namespace nxrt::gfx {
+struct HudCanvas {
+    int width=3840, height=2160;
+    bool has_scene_vp=true;
+    void* draw_list=&list;
+    void triangle_filled(float,float,float,float,float,float,uint32_t) const {++arrows;}
+};
+}
+void draw_toast(const nxrt::gfx::HudCanvas&,float) { ++toasts; }
+void draw_beacon(const nxrt::gfx::HudCanvas& c,float x,float y,float,uint32_t,float dist,float,bool,const char*) {
+    assert(x>0 && x<c.width && y>0 && y<c.height && dist==72);
+    ++markers;
+    list.VtxBuffer.Size+=4;
+}
+uint32_t kind_color(int) { return 0; }
+struct Marker { Vec3 pos; int kind; float dist,dy; };
+float vp[16]={},game_vp[16]={};
+""" + projection + arrow + """
 """ + probe + """
 void tick(Ctx* c) {
     """ + condition + """ update_game_menu_state(c);
 }
-void draw(int c=0,float scale=1) {
+void draw(bool hide_now=false) {
+    nxrt::gfx::HudCanvas c;
+    float scale=2, s_vis_alpha=0;
+    uint32_t map_id=1;
+    int64_t cur_ms=1000;
+    const char* lm_hint="";
+    std::vector<Marker> markers={{{0,0,0},0,72,0}};
 """ + gate + """
-    ++markers;
+""" + loop + """
+    }
 }
 int main() {
     Ctx c{};
+    vp[15]=game_vp[15]=1;
+    vp[12]=game_vp[12]=4;
+    draw();
+    assert(markers==1 && arrows==2);
+    game_vp[12]=0;
+    draw();
+    assert(markers==2 && arrows==2);
+    vp[12]=0;
+    draw(true);
+    assert(markers==2);
+    draw();
+    assert(markers==3 && arrows==2);
     for (mode=1;mode<=2;mode++) {
         markers=toasts=probes=0;
         for (int visible : {0,1,1,3,2,2,0,2,0}) {
@@ -78,4 +130,4 @@ with TemporaryDirectory() as d:
     subprocess.run(["c++", "-std=c++20", "-x", "c++", "-", "-o", "check"], cwd=d,
                    input=program, text=True, encoding="utf-8", check=True)
     subprocess.run(["./check"], cwd=d, check=True)
-print("导航菜单检查通过，覆盖两种导航、两个窗口、子菜单交接、关闭和恢复")
+print("导航检查通过，覆盖首次进场、屏外菱形、镜头回退、演出、菜单及恢复")

@@ -13,6 +13,7 @@ import saves
 import guard
 import package_port
 import assists
+import navigation
 
 
 def once(text, old, new):
@@ -186,6 +187,7 @@ bool scan(Node& dir, std::string& msg) {
     if (menu_open) return;
     draw_toast(c, scale);
     if (mode <= 0) return;""")
+        s = navigation.apply(s, once, section)
     elif name == "xc2_prompts.cpp":
         # PS5 无手柄输入时自动模式仍显示 PS 提示。显式样式、已识别设备和旧 ABXY 选项优先。
         anchor = "            if (pad_kind == 2) return kStylePlayStation;"
