@@ -111,13 +111,7 @@ void IndexPlan::run() noexcept {
 unsigned note_slow() { return ++state().slow; }
 std::string read_stats() {
     auto& s=state();
-    auto& r=*s.reader;
-    uint64_t ahead=0,hits=0;
-    for (auto reader:{&r.main,&r.addon,&r.audio,&r.effects,&r.voice}) {
-        ahead+=reader->ahead_issued(); hits+=reader->ahead_hits();
-    }
-    return "slow="+std::to_string(s.slow.load())+" ahead="+std::to_string(ahead)+
-           " ahead_hits="+std::to_string(hits)+(s.hot?s.hot->stats():"");
+    return "slow="+std::to_string(s.slow.load())+(s.hot?s.hot->stats():"");
 }
 const char* start_cache() {
     return state().cache.start(source()+".boot-v1.cache",catalog().archive_id);

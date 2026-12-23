@@ -18,7 +18,6 @@
 #include "chunk_reader.hpp"
 #include "nup_index.hpp"
 #include "nup_pages.hpp"
-#include "nup_ahead.hpp"
 
 namespace xc::pack {
 namespace {
@@ -303,8 +302,6 @@ struct Stream {
 };
 }
 struct Reader::Impl {
-    explicit Impl(int file):ahead(file) {}
-    NupAhead ahead;
     ChunkReader blocked;
     struct Page {
         Entry entry;
@@ -336,7 +333,7 @@ struct Reader::Impl {
         }
     }
 };
-Reader::Reader(int fd,const std::string& scratch,U budget,unsigned streams,U fastHistory):p(std::make_unique<Impl>(fd)) {
+Reader::Reader(int fd,const std::string& scratch,U budget,unsigned streams,U fastHistory):p(std::make_unique<Impl>()) {
     p->fd=fd; p->journal.name=scratch;
     p->journal.fastHistory=std::min(fastHistory,Journal::memoryLimit);
     p->journal.capacity=std::min<U>(budget,4ull<<30);
@@ -392,14 +389,12 @@ bool Reader::warm(const Entry& e,U limit,bool resume) {
 }
 uint64_t Reader::warmed() const { return p->progress.load(); }
 uint64_t Reader::page_hits() const { return p->hits.load(); }
-uint64_t Reader::ahead_hits() const { return p->ahead.count(); }
-uint64_t Reader::ahead_issued() const { return p->ahead.attempts(); }
 std::string Reader::chunk_stats() const { return p->blocked.stats(); }
 bool Reader::grouped(const Entry& e,U pos,void* out,size_t len,BootCache* cache,NupPages* hot) {
     if (pos>e.size || len>e.size-pos || (!out && len)) return false;
     if (!len) return true;
     if (e.codec==2) return p->blocked.read(p->fd,e,pos,out,len);
-    if (e.blocks && (p->ahead.copy(e,pos,out,len) || e.blocks->direct(p->fd,pos,out,len))) return true;
+    if (e.blocks && e.blocks->direct(p->fd,pos,out,len)) return true;
     // 把启动缓存放到页填充处。不同线程或不同启动顺序中的相邻请求共用完整页。
     auto fill=[&](U at,void* data,size_t n) {
         if (cache && e.codec && cache->get(e,at,data,n)) return true;
