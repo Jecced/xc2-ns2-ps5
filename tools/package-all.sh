@@ -10,6 +10,6 @@ out=$(mktemp -d "$work/check-all-XXXXXXXX")
     cc -O3 -DZSTD_DISABLE_ASM -c "$lib"/{common,decompress}/*.c
     ar rcs zstd.a ./*.o
 )
-c++ -std=c++20 -O3 -DZSTD_DISABLE_ASM -Iengine -I"$lib" tests/package_all.cpp \
+c++ -std=c++20 -O3 -DZSTD_DISABLE_ASM -pthread -Iengine -I"$lib" tests/package_all.cpp \
     engine/{pack,seek}.cpp "$out/zstd.a" -lcrypto -o "$out/check-all"
 "$out/check-all" "$input"

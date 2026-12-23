@@ -13,7 +13,10 @@ lib="$work/port/ps5base/third_party/zstd/lib"
     cc -O3 -DZSTD_DISABLE_ASM -c "$lib"/{common,decompress}/*.c
     ar rcs zstd.a ./*.o
 )
-c++ -std=c++20 -O3 -DZSTD_DISABLE_ASM -Iengine -I"$lib" tests/package_probe.cpp \
+c++ -std=c++20 -O3 -DZSTD_DISABLE_ASM -pthread -Iengine -I"$lib" tests/read_ahead.cpp \
+    engine/seek.cpp "$out/zstd.a" -o "$out/read-ahead"
+"$out/read-ahead"
+c++ -std=c++20 -O3 -DZSTD_DISABLE_ASM -pthread -Iengine -I"$lib" tests/package_probe.cpp \
     engine/{pack,seek,package}.cpp "$out/zstd.a" -o "$out/probe"
 "$out/probe" "$input"
 "${PS5_PAYLOAD_SDK:?}/bin/prospero-clang++" -std=c++20 -O2 -Wl,--no-dependent-libraries -Iengine \

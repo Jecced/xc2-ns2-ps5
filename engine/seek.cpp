@@ -3,10 +3,12 @@
 #include "seek.hpp"
 #include <algorithm>
 #include <cerrno>
+#include <condition_variable>
 #include <cstring>
 #include <fcntl.h>
 #include <list>
 #include <mutex>
+#include <thread>
 #include <unistd.h>
 #define ZSTD_STATIC_LINKING_ONLY
 #include "zstd.h"
@@ -18,6 +20,70 @@ using U=uint64_t;
 using Bytes=std::vector<uint8_t>;
 constexpr size_t MiB=1<<20, span=16*MiB, block=128*1024;
 constexpr U capacity=4ull<<30;
+
+// 仅为长距离顺序解码预取下一段压缩数据。工作线程不访问解码器、定位点或来宾内存。
+class Ahead {
+    static constexpr size_t chunk=4*MiB;
+    std::mutex guard;
+    std::condition_variable cv;
+    std::thread worker;
+    Bytes next;
+    int fd;
+    U at=0;
+    size_t count=0;
+    bool pending=false,ok=false,stop=false;
+    void run() {
+        std::unique_lock lock(guard);
+        for (;;) {
+            cv.wait(lock,[&]{return pending || stop;});
+            if (stop) return;
+            lock.unlock();
+            bool done=fetch(fd,at,next.data()+block,count);
+            lock.lock();
+            ok=done;
+            pending=false;
+            cv.notify_one();
+        }
+    }
+public:
+    explicit Ahead(int file):fd(file) {}
+    ~Ahead() {
+        if (!worker.joinable()) return;
+        {
+            std::lock_guard lock(guard);
+            stop=true;
+            cv.notify_one();
+        }
+        worker.join();
+    }
+    bool start(Bytes& input,U offset,U left) {
+        if (left<chunk) return false;
+        try {
+            input.resize(chunk+block);
+            next.resize(chunk+block);
+            worker=std::thread([this]{run();});
+        } catch (...) { return false; }
+        request(offset,left);
+        return true;
+    }
+    void request(U offset,U left) {
+        std::lock_guard lock(guard);
+        at=offset;
+        count=std::min<U>(left,chunk);
+        pending=count!=0;
+        ok=false;
+        cv.notify_one();
+    }
+    // 保留不足一个压缩块的尾部，使跨缓冲块仍能连续解码且不重复读盘。
+    size_t take(Bytes& input,size_t begin,size_t tail) {
+        std::unique_lock lock(guard);
+        cv.wait(lock,[&]{return !pending;});
+        if (!ok) return 0;
+        if (tail) std::memcpy(next.data()+block-tail,input.data()+begin,tail);
+        input.swap(next);
+        return count;
+    }
+};
 
 // 仅在内存保留熵表和重复距离。无外部字典时，表指针只可能指向当前上下文或库的静态表。
 struct Tables {
@@ -75,19 +141,33 @@ struct Stream {
     ZSTD_DCtx* ctx=ZSTD_createDCtx();
     ZSTD_frameHeader header{};
     Bytes input,output;
+    size_t base=0;
     U buffered=0,available=0,cursor=0,first=0,last=0;
     bool ended=false;
     Tables temp;
     Stream(int f,const Entry& e,Journal& j):fd(f),file(e),journal(j),input(std::min<U>(MiB,e.stored)) {}
     ~Stream() { ZSTD_freeDCtx(ctx); }
-    const uint8_t* peek(size_t n) {
+    const uint8_t* peek(size_t n,Ahead* ahead=nullptr) {
         if (cursor>file.stored || n>file.stored-cursor || n>input.size()) return nullptr;
         if (cursor<buffered || cursor+n>buffered+available) {
-            buffered=cursor;
-            available=std::min<U>(file.stored-cursor,input.size());
-            if (!fetch(fd,file.offset+cursor,input.data(),available)) { available=0; return nullptr; }
+            if (ahead) {
+                const U end=buffered+available;
+                if (cursor<buffered || cursor>end || end-cursor>block) return nullptr;
+                const size_t tail=end-cursor;
+                auto got=ahead->take(input,base+cursor-buffered,tail);
+                if (!got) return nullptr;
+                base=block-tail;
+                buffered=cursor;
+                available=tail+got;
+                ahead->request(file.offset+end+got,file.stored-end-got);
+            } else {
+                base=0;
+                buffered=cursor;
+                available=std::min<U>(file.stored-cursor,MiB);
+                if (!fetch(fd,file.offset+cursor,input.data(),available)) { available=0; return nullptr; }
+            }
         }
-        return input.data()+(cursor-buffered);
+        return input.data()+base+(cursor-buffered);
     }
     bool init() {
         auto n=std::min<U>(file.stored,ZSTD_FRAMEHEADERSIZE_MAX);
@@ -113,15 +193,15 @@ struct Stream {
         cursor=p->input; last=p->output; first=last-header.windowSize;
         return fetch(journal.fd,p->slot,output.data(),header.windowSize) && resume(header.windowSize,&p->tables);
     }
-    bool step() {
+    bool step(Ahead* ahead=nullptr) {
         if (ended) return false;
-        auto h=peek(3);
+        auto h=peek(3,ahead);
         if (!h) return false;
         unsigned v=h[0]|(h[1]<<8)|(h[2]<<16);
         cursor+=3;
         size_t kind=(v>>1)&3, n=v>>3, payload=kind==1 ? 1 : n;
         if (kind==3 || n>header.blockSizeMax) return false;
-        auto src=peek(payload);
+        auto src=peek(payload,ahead);
         if (!src) return false;
         cursor+=payload;
         if (last-first+block>output.size()) {
@@ -165,8 +245,15 @@ struct Stream {
             if (next!=it->second.begin()) p=&std::prev(next)->second;
         }
         if ((pos<first || (p && p->output>last)) && !reset(p)) return false;
+        std::unique_ptr<Ahead> ahead;
+        if (pos>last && pos-last>=32*MiB && file.stored-cursor>=4*MiB) {
+            if (cursor<buffered || cursor>buffered+available) { buffered=cursor; available=base=0; }
+            const U end=buffered+available;
+            ahead=std::make_unique<Ahead>(fd);
+            if (!ahead->start(input,file.offset+end,file.stored-end)) ahead.reset();
+        }
         while (len) {
-            while (last<=pos) if (!step()) return false;
+            while (last<=pos) if (!step(ahead.get())) return false;
             auto n=std::min<U>(last-pos,len);
             std::memcpy(dst,output.data()+(pos-first),n);
             pos+=n; dst+=n; len-=n;

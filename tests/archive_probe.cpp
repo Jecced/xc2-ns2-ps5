@@ -3,6 +3,7 @@
 #include "archive_input.hpp"
 #include "xc2_nav_mesh.h"
 #include "nxrt/log.h"
+#include <chrono>
 #include <cstdio>
 #include <fcntl.h>
 #include <unistd.h>
@@ -53,7 +54,14 @@ int main(int argc,char** argv) {
 #endif
     std::fprintf(out,"begin\n");
     std::fflush(out);
+    auto start=std::chrono::steady_clock::now();
     int rc=check(path,out);
+#ifdef XC_PROBE_FILE
+    auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-start);
+    std::fprintf(out,"elapsed_ms=%lld\n",(long long)ms.count());
+#else
+    (void)start;
+#endif
     std::fprintf(out,"result=%d\n",rc);
     std::fclose(out);
     return rc;

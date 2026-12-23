@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// 用内存模拟长 Zstd 单帧，记录预取范围。无需游戏输入或展开目录。
+#include "seek.hpp"
+#include <algorithm>
+#include <atomic>
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+#include <thread>
+
+namespace {
+constexpr size_t MiB=1<<20;
+constexpr uint64_t origin=(1ull<<33)+713;
+std::vector<uint8_t> frame{0x28,0xb5,0x2f,0xfd,0,0x58}; // 2 MiB 窗口，大小未知
+std::thread::id host=std::this_thread::get_id();
+std::atomic<unsigned> jobs{};
+std::atomic<bool> fail{};
+uint8_t sample(size_t pos) { return uint8_t(pos*37+(pos>>17)+(pos>>26)); }
+}
+namespace xc::pack {
+bool fetch(int fd,uint64_t offset,void* dst,size_t count) {
+    assert(fd==11 && offset>=origin);
+    auto pos=offset-origin;
+    assert(pos<=frame.size() && count<=frame.size()-pos);
+    if (std::this_thread::get_id()!=host) {
+        assert(count<=4*MiB);
+        ++jobs;
+        if (fail && pos>=5*MiB) return false;
+    }
+    std::memcpy(dst,frame.data()+pos,count);
+    return true;
+}
+}
+int main() {
+    using namespace xc::pack;
+    constexpr size_t total=76*MiB+127;
+    frame.reserve(total+32768);
+    for (size_t pos=0;pos<total;) {
+        size_t n=std::min<size_t>(128*1024,total-pos);
+        // 下一块头的首字节紧贴初始缓冲区末尾。后续边界分割块内容。
+        if (frame.size()<MiB-1) n=std::min(n,MiB-1-frame.size()-3);
+        unsigned word=(n<<3)|(pos+n==total);
+        for (auto k:{0,8,16}) frame.push_back(uint8_t(word>>k));
+        for (size_t i=0;i<n;++i) frame.push_back(sample(pos+i));
+        pos+=n;
+    }
+    Entry e{total,origin,frame.size(),1};
+    Reader reader(11,"");
+    auto check=[&](size_t pos,size_t len) {
+        std::vector<uint8_t> out(len);
+        assert(reader.read(e,pos,out.data(),len));
+        for (size_t i=0;i<len;++i) assert(out[i]==sample(pos+i));
+    };
+    check(123,8192);
+    assert(jobs==0);
+    check(33*MiB+7,5*MiB);
+    assert(jobs>=8);
+    check(39*MiB,2*MiB);
+    check(17,9);
+    fail=true;
+    uint8_t byte{};
+    assert(!reader.read(e,60*MiB,&byte,1));
+    fail=false;
+    check(total-1023,1023);
+    check(MiB-100,8192);
+    e.stored-=1;
+    assert(!reader.read(e,total-1,&byte,1));
+    assert(reader.scratch_bytes()==0);
+    std::puts("长跳读、跨块、回读、预取失败后重试及截断拒绝通过");
+}
