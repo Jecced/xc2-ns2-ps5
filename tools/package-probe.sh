@@ -25,7 +25,12 @@ c++ -std=c++20 -O3 -DZSTD_DISABLE_ASM -pthread -Iengine -I"$lib" tests/chunks.cp
 c++ -std=c++20 -O3 -DZSTD_DISABLE_ASM -pthread -Iengine -I"$lib" tests/package_probe.cpp \
     engine/{pack,seek,package}.cpp "$out/zstd.a" -o "$out/probe"
 "$out/probe" "$input"
+case "$input" in
+    *.xc2pack) name=input.xc2pack ;;
+    *) name=input.nup ;;
+esac
 "${PS5_PAYLOAD_SDK:?}/bin/prospero-clang++" -std=c++20 -O2 -Wl,--no-dependent-libraries -Iengine \
+    "-DXC_PROBE_INPUT=\"/data/xc2-ns2-ps5/$name\"" \
     "-DXC_PROBE_FILE=\"/data/xc2-ns2-ps5/check-$run.txt\"" tests/package_probe.cpp \
     "$work/bin/engine/libxc_engine.a" -o "$out/probe.elf"
 sha256sum "$out/probe.elf"

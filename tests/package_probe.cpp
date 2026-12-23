@@ -31,6 +31,9 @@ static int check(const std::string& path,FILE* out) {
         }
     }
     auto& main=catalog().images.at(0);
+    const bool chunks=bool(main.at("bf2.ard").chunks);
+    if (path.ends_with(".xc2pack")!=chunks) return 10;
+    std::fprintf(out,"source=%s\n",chunks?"XC2Pack":"NUP");
     buf.resize(196609);
     for (auto off:{40u,19u,1u,34u}) {
         if (!read(main,"bf2.ard",uint64_t(off)<<20,buf.data(),buf.size())) return 5;
@@ -47,7 +50,7 @@ int main(int argc,char** argv) {
     if (fd<0) return 7;
     FILE* out=fdopen(fd,"w");
     if (!out) { close(fd); return 8; }
-    std::string path="/data/xc2-ns2-ps5/input.nup";
+    std::string path=XC_PROBE_INPUT;
 #else
     if (argc!=2) return 9;
     FILE* out=stdout;
