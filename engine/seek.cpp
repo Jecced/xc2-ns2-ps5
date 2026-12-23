@@ -16,6 +16,7 @@
 #include "zstd.h"
 #include "decompress/zstd_decompress_internal.h"
 #include "chunk_reader.hpp"
+#include "nup_index.hpp"
 
 namespace xc::pack {
 namespace {
@@ -235,6 +236,10 @@ struct Stream {
         last+=n;
         ended=(v&1)!=0;
         if (ended && (last!=file.size || cursor+4*header.checksumFlag!=file.stored)) return false;
+        if (file.blocks && n) {
+            file.blocks->note(last-n,cursor-payload,n,kind);
+            if (ended) file.blocks->publish();
+        }
         if (!ended && last>=spacing && last/spacing!=(last-n)/spacing) {
             auto& points=journal.by_file[file.offset];
             U slot=journal.end;

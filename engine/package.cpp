@@ -3,6 +3,7 @@
 #include "readers.hpp"
 #include "boot_cache.hpp"
 #include "audio_pages.hpp"
+#include "nup_index.hpp"
 #include <cstdio>
 #include <fcntl.h>
 #include <unistd.h>
@@ -13,6 +14,7 @@ struct State {
     int fd=-1;
     std::string path;
     Index index;
+    std::vector<std::shared_ptr<NupIndex>> maps;
     BootCache cache;
     AudioPages audio;
     std::unique_ptr<Readers> reader;
@@ -30,6 +32,13 @@ bool mount(const std::string& path) {
     auto& s=state();
     if (!parse(fd,s.index)) { close(fd); return false; }
     s.path=path;
+    if (path.ends_with(".nup")) {
+        for (auto& [id,tree]:s.index.images) for (auto& [name,e]:tree) {
+            if (e.codec!=1 || !e.tag || !name.ends_with(".ard") || s.maps.size()>=10) continue;
+            e.blocks=std::make_shared<NupIndex>(e,path);
+            s.maps.push_back(e.blocks);
+        }
+    }
     s.reader=std::make_unique<Readers>(fd,path+".seek-"+std::to_string(getpid()));
     s.fd=fd;
     return true;
@@ -70,6 +79,7 @@ const char* start_cache() {
 }
 std::string finish_cache() {
     auto a=state().cache.finish();
+    for (auto& m:state().maps) m->publish();
     auto& r=*state().reader;
     const auto reused=r.main.page_hits()+r.audio.page_hits()+r.addon.page_hits()+r.other.page_hits();
     return "records="+std::to_string(a.records)+" bytes="+std::to_string(a.bytes)+
