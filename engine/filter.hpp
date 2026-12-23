@@ -20,12 +20,15 @@ class Filter {
     const char* phase="idle";
     int error{};
 
-    static void transition(VkCommandBuffer cb, VkImage im, VkImageLayout old, VkImageLayout next) {
+    static VkImageMemoryBarrier barrier(VkImage im, VkImageLayout old, VkImageLayout next) {
         constexpr auto rw = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
-        VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, nullptr,
+        return {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, nullptr,
             old == VK_IMAGE_LAYOUT_UNDEFINED ? 0u : rw,
             next == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR ? 0u : rw, old,next,
             VK_QUEUE_FAMILY_IGNORED,VK_QUEUE_FAMILY_IGNORED,im,{VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1}};
+    }
+    static void transition(VkCommandBuffer cb, VkImage im, VkImageLayout old, VkImageLayout next) {
+        const auto b=barrier(im,old,next);
         vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
                              0,0,nullptr,0,nullptr,1,&b);
     }
@@ -95,11 +98,20 @@ public:
         }
         unsigned index=current;
         auto transfer=[&](VkImage from,VkImageLayout src,VkImage to,VkImageLayout old,VkImageLayout end,Size a,Size b) {
-            transition(cb,from,src,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-            transition(cb,to,old,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+            // 源图和目标图不重叠。把同一侧的布局转换并列提交，保留跨帧读写依赖。
+            constexpr auto read=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            constexpr auto write=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+            constexpr auto all=VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+            constexpr auto blit=VK_PIPELINE_STAGE_TRANSFER_BIT;
+            VkImageMemoryBarrier before[]={barrier(from,src,read),barrier(to,old,write)};
+            before[0].dstAccessMask=VK_ACCESS_TRANSFER_READ_BIT;
+            before[1].dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
+            vkCmdPipelineBarrier(cb,all,blit,0,0,nullptr,0,nullptr,2,before);
             copy(cb,from,a,to,b);
-            transition(cb,to,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,end);
-            transition(cb,from,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,src);
+            VkImageMemoryBarrier after[]={barrier(from,read,src),barrier(to,write,end)};
+            after[0].srcAccessMask=VK_ACCESS_TRANSFER_READ_BIT;
+            after[1].srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
+            vkCmdPipelineBarrier(cb,blit,all,0,0,nullptr,0,nullptr,2,after);
         };
         if (!sample.repeated) {
             VkImage in=surfaces[index].image;
@@ -115,9 +127,10 @@ public:
             constexpr auto empty=VK_IMAGE_LAYOUT_UNDEFINED;
             // 原尺寸逐像素采样。仅接受同一帧、同尺寸的可采样 SDR 视图。
             if (merged && slot<3 && extent==display && scene_view && color_view) {
-                transition(cb,color,layout,general);
-                transition(cb,surfaces[2].image,general,general);
-                transition(cb,surfaces[5].image,empty,general);
+                VkImageMemoryBarrier inputs[]={barrier(color,layout,general),
+                    barrier(surfaces[2].image,general,general),barrier(surfaces[5].image,empty,general)};
+                vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                                     0,0,nullptr,0,nullptr,3,inputs);
                 composite.direct(cb,slot,display,scene_view,color_view);
                 transition(cb,color,general,layout);
                 return true;
