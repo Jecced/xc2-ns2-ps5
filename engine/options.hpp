@@ -11,6 +11,7 @@ namespace xc::ps5 {
 inline bool lsfg_enabled{};
 inline bool repeat{};
 inline VkImage scene{};
+inline VkImageView scene_view{};
 inline VkExtent2D scene_extent{};
 inline VkCommandBuffer scene_cmd{};
 inline int method{};

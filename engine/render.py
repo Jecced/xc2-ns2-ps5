@@ -21,11 +21,25 @@ def renderer(s, once):
     s = once(s, "bool capture_supported = true;", """bool capture_supported = true;
     xc::ps5::Present fg;
     bool fg_supported=false;
+    bool fg_sampled=false;
     uint32_t fg_min=0;""")
     s = once(s, "if (capture_supported) usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;", """if (capture_supported) usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
         fg_min=caps.minImageCount;
         fg_supported=capture_supported && (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT);
-        if (fg_supported) usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;""")
+        if (fg_supported) usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        fg_sampled=false;
+        if (fg_supported && (caps.supportedUsageFlags & VK_IMAGE_USAGE_SAMPLED_BIT) &&
+            (chosen.format==VK_FORMAT_B8G8R8A8_UNORM || chosen.format==VK_FORMAT_R8G8B8A8_UNORM) &&
+            nxrt::config_get_bool("gfx","fg_direct_hud",true)) {
+            ImageDesc test;
+            test.format=chosen.format;
+            test.usage=usage | VK_IMAGE_USAGE_SAMPLED_BIT;
+            std::string why;
+            if (dev->image_supported(test,&why)) {
+                usage=test.usage;
+                fg_sampled=true;
+            }
+        }""")
     assert s.count("extras::framegen_swapchain_reset();") == 2
     s = s.replace("extras::framegen_swapchain_reset();", "fg.reset(vk());")
     s = once(s, "    s.info.has_scene_vp = false;",

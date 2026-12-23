@@ -1,16 +1,16 @@
 #version 450
 // 同一帧的场景与最终画面存在差异时，使用当前帧的界面像素。相同区域保留生成结果。
 layout(local_size_x=8,local_size_y=8) in;
-layout(binding=0,rgba8) uniform readonly image2D scene;
-layout(binding=1,rgba8) uniform readonly image2D full;
+layout(binding=0) uniform sampler2D scene;
+layout(binding=1) uniform sampler2D full;
 layout(binding=2,rgba8) uniform writeonly image2D target;
 layout(binding=3) uniform sampler2D generated;
 layout(constant_id=0) const bool upscale=false;
 void main() {
     ivec2 p=ivec2(gl_GlobalInvocationID.xy);
     if(any(greaterThanEqual(p,imageSize(target)))) return;
-    vec4 finalPixel=imageLoad(full,p);
-    vec3 delta=abs(finalPixel.rgb-imageLoad(scene,p).rgb);
+    vec4 finalPixel=texelFetch(full,p,0);
+    vec3 delta=abs(finalPixel.rgb-texelFetch(scene,p,0).rgb);
     if(max(delta.r,max(delta.g,delta.b))>2.5/255.0) imageStore(target,p,finalPixel);
     else if(upscale) {
         vec2 uv=(vec2(p)+0.5)/vec2(imageSize(target));

@@ -221,6 +221,7 @@ int main(int argc, char** argv) {
             cfg.workspace={256,160};
             assert(filter.open(gpu,dev,cfg,true,argv[2],{w,h}));
             auto plain=d.CreateImage(image);
+            auto plain_view=swls::CreateWrappedImageView(d,plain,image.format);
             auto alternate=cfg;
             alternate.hz=59.94;
             alternate.low_latency=!cfg.low_latency;
@@ -259,7 +260,8 @@ int main(int argc, char** argv) {
                 vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,0,nullptr);
                 vkCmdCopyBufferToImage(cb,*upload,s[2].image,VK_IMAGE_LAYOUT_GENERAL,1,&mark);
                 bool present=filter.capture(cb,i%3,s[2].image,{w,h},{1+i*33333333ull,{w,h}},
-                    VK_IMAGE_LAYOUT_GENERAL,*plain,[](void* p){return (*static_cast<unsigned*>(p))++!=0;},&reserved);
+                    VK_IMAGE_LAYOUT_GENERAL,*plain,[](void* p){return (*static_cast<unsigned*>(p))++!=0;},&reserved,
+                    i%2 ? *plain_view : VK_NULL_HANDLE,i%2 ? s[2].view : VK_NULL_HANDLE);
                 if (present) {
                     filter.output(cb,s[0].image,{w,h},VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
                     VkBufferImageCopy reg{0,0,0,{VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},{0,0,0},{w,h,1}};

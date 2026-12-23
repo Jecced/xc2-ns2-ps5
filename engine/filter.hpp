@@ -86,7 +86,8 @@ public:
     }
     bool capture(VkCommandBuffer cb,unsigned slot,VkImage color,Size extent,Sample sample,
                  VkImageLayout layout=VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,VkImage scene=VK_NULL_HANDLE,
-                 Reserve reserve=nullptr,void* arg=nullptr) {
+                 Reserve reserve=nullptr,void* arg=nullptr,
+                 VkImageView scene_view={},VkImageView color_view={}) {
         if (first) {
             for (int i=0;i<3;i++)
                 transition(cb,surfaces[i].image,VK_IMAGE_LAYOUT_UNDEFINED,i==2 ? VK_IMAGE_LAYOUT_GENERAL : sampled);
@@ -112,6 +113,15 @@ public:
         if (made && scene) {
             constexpr auto general=VK_IMAGE_LAYOUT_GENERAL;
             constexpr auto empty=VK_IMAGE_LAYOUT_UNDEFINED;
+            // 原尺寸逐像素采样。仅接受同一帧、同尺寸的可采样 SDR 视图。
+            if (merged && slot<3 && extent==display && scene_view && color_view) {
+                transition(cb,color,layout,general);
+                transition(cb,surfaces[2].image,general,general);
+                transition(cb,surfaces[5].image,empty,general);
+                composite.direct(cb,slot,display,scene_view,color_view);
+                transition(cb,color,general,layout);
+                return true;
+            }
             transfer(color,layout,surfaces[3].image,empty,general,extent,display);
             if (merged) {
                 // 两张原尺寸输入保留细字边缘。只放大生成的场景，最后按输出像素合成。

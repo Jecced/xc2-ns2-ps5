@@ -418,9 +418,10 @@ int xc3n2_vamm_contains(uint64_t addr) {""")
         s = section(s, "uint64_t alias_base() {", "void release_alias_guard()", """uint64_t alias_base() { return xc2_vamm_end() - kAliasSize; }
 """)
         s = once(s, "void framegen_hudless(VkCommandBuffer, VkImage, VkImageView, VkFormat, VkExtent2D) {}",
-                 """void framegen_hudless(VkCommandBuffer cmd, VkImage im, VkImageView, VkFormat, VkExtent2D ext) {
+                 """void framegen_hudless(VkCommandBuffer cmd, VkImage im, VkImageView view, VkFormat fmt, VkExtent2D ext) {
     xc::ps5::scene_cmd=cmd;
     xc::ps5::scene=im;
+    xc::ps5::scene_view=(fmt==VK_FORMAT_B8G8R8A8_UNORM || fmt==VK_FORMAT_R8G8B8A8_UNORM) ? view : VK_NULL_HANDLE;
     xc::ps5::scene_extent=ext;
 }""")
         # 目标 SDK libc 自带这两个函数。避免旧平台兼容层覆盖它们。

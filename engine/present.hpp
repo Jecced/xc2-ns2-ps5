@@ -252,10 +252,18 @@ public:
         };
         if (!filter.capture(cb,r.cur_slot,image,size,{start,source,queued,paired,cut,repeat},
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,clean,
-                [](void* p){return (*static_cast<decltype(reserve)*>(p))();},&reserve)) {
+                [](void* p){return (*static_cast<decltype(reserve)*>(p))();},&reserve,
+                clean ? scene_view : VK_NULL_HANDLE,r.fg_sampled ? r.targets[r.cur_image].view : VK_NULL_HANDLE)) {
             if (stats().deferred>before.deferred) { skipped=true; ++monitor.busy; }
             if (stats().resets>before.resets) ++monitor.cuts;
             return;
+        }
+        if (clean && size!=work && scene_view && r.fg_sampled) {
+            static bool logged=false;
+            if (!logged) {
+                NXLOG_I("xc2.fg","direct HUD %ux%u slot=%u",size.w,size.h,slot_index);
+                logged=true;
+            }
         }
         filter.output(cb,r.targets[index].image,size);
     }
@@ -305,6 +313,7 @@ public:
         } else if (!monitor.logging) monitor.primed=false;
         repeat=false;
         scene=VK_NULL_HANDLE;
+        scene_view=VK_NULL_HANDLE;
         scene_cmd=VK_NULL_HANDLE;
         ui_paused=false;
     }
