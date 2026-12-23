@@ -26,6 +26,8 @@
 *.ppk
 *.nsp
 *.nup
+*.xc2pack
+*.xc2pack.partial
 *.xci
 *.xcz
 *.nsz
