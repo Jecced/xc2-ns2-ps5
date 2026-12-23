@@ -2,13 +2,18 @@
 
 
 def memory_log(s, once):
+    # 导入的游戏内存与原页共享，导入范围可重叠。单列映射量，避免当作额外物理占用。
+    s = once(s, '#include "nvn_pool_policy.h"', '#include "nvn_pool_policy.h"\n#include <vk_mem_alloc.h>')
     return once(s, "    const VramLiveInfo vi = vram_live_info_impl();", """
     const VramLiveInfo vi = vram_live_info_impl();
-    const auto mem=device().memory_stats();
+    VmaTotalStatistics stats{};
+    vmaCalculateStatistics(device().allocator(), &stats);
+    const auto& mem=stats.total.statistics;
     const auto textures=device().stream_texture_pool_stats();
-    NXLOG_I(kTag, "VMA stats blocks=%llu allocations=%llu used_mib=%llu stream_mib=%llu",
-        (unsigned long long)mem.blocks,(unsigned long long)mem.allocations,
-        (unsigned long long)(mem.bytes>>20),(unsigned long long)(textures.bytes>>20));""")
+    NXLOG_I(kTag, "VMA stats blocks=%u allocations=%u used_mib=%llu stream_mib=%llu reserved_mib=%llu host_import_mib=%lld",
+        mem.blockCount,mem.allocationCount,(unsigned long long)(mem.allocationBytes>>20),
+        (unsigned long long)(textures.bytes>>20),(unsigned long long)(mem.blockBytes>>20),
+        (long long)(vk_gauge_memory_bytes().get()>>20));""")
 
 
 def pool(s, once):
