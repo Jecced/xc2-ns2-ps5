@@ -34,6 +34,14 @@ int main(int argc,char** argv) {
     for(size_t i=0;i<12;i++) queries[i].fingerprint=&a[i];
     const std::vector<uint32_t> skip{7};
     Batch<Query> scan(queries,12,skip);
+    assert(scan.can_use_index());
+    assert(indexed(512,256) && indexed(384,192) && indexed(576,144) && indexed(184,40));
+    queries[4].width=193;
+    assert(!scan.can_use_index());
+    queries[4].size=0;
+    assert(scan.can_use_index());
+    queries[4].width=192;
+    queries[4].size=push_length;
     assert(!scan.candidate(7,192,160,1) && !scan.candidate(3,192,160,2));
     assert(scan.candidate(3,192,160,1) && !scan.candidate(3,192,161,1));
     scan.match(3,192,160,1,1,v.data(),v.size()-1);

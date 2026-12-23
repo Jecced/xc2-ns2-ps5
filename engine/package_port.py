@@ -64,6 +64,30 @@ def apply(path, s, once, section):
         return once(s, "std::vector<uint32_t> texture_find_by_content(", """
 std::vector<std::vector<uint32_t>> find_prompt_atlases(const TexContentMatch*, size_t, const std::vector<uint32_t>&);
 std::vector<uint32_t> texture_find_by_content(""")
+    elif name in ("nvn_core.h", "nvn_texture_registry.cpp"):
+        decl = "std::vector<Ref<Texture>> texture_registry_collect(bool (*pred)(const Texture& t, void* user), void* user)"
+        if name == "nvn_core.h":
+            return once(s,decl,decl[:-1]+", bool prompts_only=false)")
+        # 两张表共用同一把锁、地址排序和生命周期。副表不持有额外引用，也不缓存内容判定。
+        s = once(s, "std::multimap<uint64_t, Texture*> g_by_start;",
+                 "std::multimap<uint64_t, Texture*> g_prompt_by_start;\nstd::multimap<uint64_t, Texture*> g_by_start;")
+        add = "    g_by_start.emplace(reinterpret_cast<uint64_t>(t->mem), t);"
+        s = once(s,add,add+"""
+    if (xc::prompt::indexed(t->b.width,t->b.height))
+        g_prompt_by_start.emplace(reinterpret_cast<uint64_t>(t->mem), t);""")
+        s = once(s,"if (it->second == t) { g_by_start.erase(it); break; }","""if (it->second == t) {
+            auto range=g_prompt_by_start.equal_range(it->first);
+            for (auto p=range.first;p!=range.second;++p)
+                if (p->second==t) { g_prompt_by_start.erase(p); break; }
+            g_by_start.erase(it);
+            break;
+        }""")
+        start = s.index(decl)
+        loop = "for (auto& kv : g_by_start)"
+        cut = s.index(loop,start)
+        s = once(s,s[start:cut+len(loop)],decl[:-1]+", bool prompts_only)"+s[start+len(decl):cut]+
+                 "for (auto& kv : (prompts_only ? g_prompt_by_start : g_by_start))")
+        return '#include "prompt_batch.hpp"\n' + s
     elif name == "nvn_tex_patch.cpp":
         s = once(s, "if (!m.data || !m.size) return out;",
                  "if ((!m.data && !m.fingerprint) || !m.size) return out;")
@@ -78,7 +102,7 @@ std::vector<std::vector<uint32_t>> find_prompt_atlases(const TexContentMatch* qu
         auto& batch=*static_cast<decltype(scan)*>(arg);
         return block4(t) && batch.candidate(t.id,t.b.width,t.b.height,std::max(t.layers,1u));
     };
-    for (const Ref<Texture>& ref:nvn::be::texture_registry_collect(pred,&scan)) {
+    for (const Ref<Texture>& ref:nvn::be::texture_registry_collect(pred,&scan,scan.can_use_index())) {
         auto* t=ref.get();
         if (block4(*t)) scan.match(t->id,t->b.width,t->b.height,std::max(t->layers,1u),
                                   t->fmt->nvn,t->mem,t->storage_size);
