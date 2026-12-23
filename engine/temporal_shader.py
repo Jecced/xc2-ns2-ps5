@@ -12,8 +12,17 @@ def patch(source, anchor, replacement):
 
 
 def adapt(s):
+    # YCoCg 轴对齐裁剪后转回 RGB 可能得到负数或大于 1 的分量。
+    # 在反色调映射前用当前邻域的最亮值约束，避免高亮边缘放大到半浮点溢出。
+    s = patch(s, "            bmax = max(bmax, y);", """
+            bmax = max(bmax, y);
+            brightest = max(brightest, maxc(c));""")
+    s = patch(s, "        hist = rgb(cy);",
+              "        hist = clamp(rgb(cy), vec3(0.0), vec3(brightest));")
+    s = patch(s, "vec4(untonemap(mix(hist, cur, a), k), total)",
+              "vec4(safe_color(untonemap(mix(hist, cur, a), k)), total)")
     s = patch(s, "    float wsum = 0.0, wmax = 0.0;", """
-    float centreDepth = best_z;
+    float centreDepth = best_z, brightest = 0.0;
     float wsum = 0.0, wmax = 0.0;""")
     anchor = "    float total = min(hw + wmax, pc.max_weight);"
     return patch(s, anchor, r"""
@@ -35,12 +44,16 @@ def adapt(s):
         if ((pc.flags & kMotionOut) == 0u && any(notEqual(best, region(ic)))) {
             ivec2 center = aux(pc.mv_base, pc.mv_ratio, region(ic));
             vec2 own = texelFetch(u_motion, center, 0).rg * pc.mv_scale + pc.mv_offset;
-            different = smoothstep(0.6, 5.0, length(own * vec2(2560,1440) - displacement));
+            different = any(isnan(own)) || any(isinf(own)) ? 1.0 :
+                smoothstep(0.6, 5.0, length(own * vec2(2560,1440) - displacement));
         }
-        float reject = max(different, max(edge, moving) * mismatch);
+        // 细线同色边缘仅速度不同不必清空历史。遮挡解除、颜色突变时更快响应。
+        float reject = max(different * mix(0.35, 1.0, mismatch), max(edge, moving) * mismatch);
         float strength = level == 1u ? 0.55 : (level == 2u ? 0.85 : 1.0);
+        if (level >= 2u) strength = mix(strength, 1.0, different * mismatch);
         hw *= 1.0 - strength * reject;
     }
+    if (isnan(hw) || isinf(hw)) hw = 0.0;
 """ + anchor)
 
 
