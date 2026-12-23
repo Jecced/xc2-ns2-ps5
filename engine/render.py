@@ -68,16 +68,6 @@ def menu(s, once, section):
     font_config.FontDataOwnedByAtlas=false;
     io.Fonts->AddFontFromMemoryTTF(xc_font,sizeof xc_font,18.f,&font_config);""")
     s = once(s, "    if (!show_menu &&", "    xc::ps5::ui_paused=show_menu || show_kbd;\n    if (!show_menu) s.flush_sliders();\n    if (!show_menu &&")
-    s = once(s, "    if (!show_menu && !show_hud &&", """    const unsigned held=xc::ps5::hold_progress.load();
-    if (show_menu) s.hint_done=true;
-    if (!s.hint_done && s.start_hint && xc::ps5::pad_seen.load() && xc::ps5::render_extent.load()) {
-        if (!s.hint_started) { s.hint_started=true; s.hint_time=now; }
-        if (now-s.hint_time>=std::chrono::seconds(12)) s.hint_done=true;
-    }
-    const bool hint=!show_menu && !show_kbd && ((s.hint_started && !s.hint_done) || held>=180);
-    if (!hint && !show_menu && !show_hud &&""")
-    s = once(s, "    if (show_menu) s.draw_ps5_menu(f);", """    if (show_menu) s.draw_ps5_menu(f);
-    if (hint) s.draw_hint(f,held);""")
     s = section(s, "    static constexpr int kMap[4]", "\n}", "    (void)c;")
     s = section(s, '        const std::string ren = config_get_str("xc3n2"', '        const std::string um =',
                 """        s.res_idx=xc::ps5::resolution_index();
@@ -89,7 +79,7 @@ def menu(s, once, section):
         s.show_frametime=config_get_bool("ps5","show_frametime",true);
         xc::ps5::hold_menu=config_get_bool("ps5","hold_menu",true);
         xc::ps5::layout=std::clamp<int64_t>(config_get_int("ps5","button_layout",0),0,3);
-        s.start_hint=config_get_bool("ps5","start_hint",true);
+
         s.compact_hud=config_get_bool("ps5","compact_hud",false);
         if (s.hud_pos) s.last_hud_pos=s.hud_pos;
         xc::ps5::method=std::clamp<int64_t>(config_get_int("ps5","framegen",0),0,2);

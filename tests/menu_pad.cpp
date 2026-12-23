@@ -20,12 +20,12 @@ int main() {
         return p.poll(k,raw,face,t,true,blocked,true);
     };
     assert(!tick(0,1).game && !tick(649,1).game);
-    assert(hold_progress==650);
+    assert(!p.holding_chord && !p.consumed);
     assert(tick(650,0).game==1 && tick(690,0).game==1 && !tick(705,0).game);
     assert(tick(800,1).menu==1);
     auto held=tick(1450,1);
     assert(!held.game && held.menu==3);
-    assert(!hold_progress);
+    assert(p.holding_chord && p.consumed);
     assert(tick(1455,0).menu==3 && !tick(1460,0,true).menu);
     assert(!tick(1470,0).game);
     assert(!tick(1500,1).game && !tick(1550,3).game && !tick(1580,2).game);

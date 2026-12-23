@@ -1,21 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 此段在 PS5 Overlay::Impl 中编译，沿用手柄导航及法律声明。
-bool start_hint=true,hint_started=false,hint_done=false,compact_hud=false;
+bool compact_hud=false;
 int last_hud_pos=1;
-std::chrono::steady_clock::time_point hint_time{};
-void draw_hint(const FrameInfo& f,unsigned held) {
-    ImGui::SetNextWindowPos({f.extent.width*.5f,f.extent.height*.84f},ImGuiCond_Always,{.5f,1.f});
-    ImGui::SetNextWindowBgAlpha(.93f);
-    if (ImGui::Begin("##xc2_controls",nullptr,ImGuiWindowFlags_NoDecoration |
-            ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing |
-            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::TextColored({.95f,.84f,.58f,1.f},xc::ps5::hold_menu.load()
-            ? "长按触摸板打开 PS5 设置" : "同时按下触摸板 + Options 打开 PS5 设置");
-        if (held>=180) ImGui::ProgressBar(std::min(held/650.f,1.f),{300.f*ui_scale,6.f*ui_scale},"");
-        else ImGui::TextUnformatted("帧生成   /   帧率显示   /   手柄");
-    }
-    ImGui::End();
-}
 void draw_ps5_menu(const FrameInfo& f) {
     namespace fg=xc::ps5;
     float w=float(f.extent.width),h=float(f.extent.height);
@@ -115,7 +101,7 @@ void draw_ps5_menu(const FrameInfo& f) {
                 if (ok) fg::hold_menu=hold;
                 saved(ok);
             }
-            option("启动时提示设置入口","start_hint",start_hint);
+
             ImGui::TextUnformatted("备用入口    触摸板 + Options    或    L1 + R1 + Options");
             ImGui::TextUnformatted("短按触摸板打开地图（减号），Options 打开菜单（加号）。");
             ImGui::TextUnformatted("设置内固定 × 确认、○ 返回。战斗按游戏提示操作。");
