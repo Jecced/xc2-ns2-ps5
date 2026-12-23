@@ -9,7 +9,7 @@ def fields(line):
     return dict(re.findall(r"(\w+)=([^ ]+)", line))
 
 
-def measure(boot, performance):
+def measure(boot, performance, mode=2):
     samples = []
     for line in boot.splitlines():
         match = re.match(r"^\[\s*([0-9.]+) .*?\] xc2\.perf: (.*)", line)
@@ -41,8 +41,10 @@ def measure(boot, performance):
             valid, turns = int(row["cam_valid"]), int(row["cam_turn"])
             if valid < 20 or (start == 35 and turns) or (start == 50 and turns < valid * .9):
                 raise ValueError(f"{sec} 秒镜头与预设动作不符")
-            if sample["render"] != "2560x1440" or sample["out"] != "3840x2160" or sample["mode"] != "2":
-                raise ValueError("对照需要 1440p 内部渲染、4K 输出和小黄鸭")
+            if sample["render"] != "2560x1440" or sample["out"] != "3840x2160" or sample["mode"] != str(mode):
+                raise ValueError(f"对照需要 1440p 内部渲染、4K 输出和帧生成模式 {mode}")
+            if mode==0 and (float(sample["gen"]) or float(sample["rep"])):
+                raise ValueError("纯实帧对照中出现生成或重复帧")
             values.append(sample)
             details.append(row)
         if len(values) < 12:
@@ -60,8 +62,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("boot", type=Path)
     parser.add_argument("performance", type=Path)
+    parser.add_argument("--mode", type=int, choices=[0,1,2], default=2)
     args = parser.parse_args()
-    for result in measure(args.boot.read_text(encoding="utf-8"), args.performance.read_text(encoding="utf-8")):
+    for result in measure(args.boot.read_text(encoding="utf-8"), args.performance.read_text(encoding="utf-8"),args.mode):
         print(("{scene} {n} 个窗口，真实 {real:.2f}，生成 {gen:.2f}，重复 {rep:.2f}，输出 {total:.2f} FPS，"
                "滚动 P95 均值 {p95_us:.0f} µs，CPU 回放 {replay:.2f} ms，"
                "镜头最大间隔 {max_gap} µs，停更 {holds} 帧").format(**result))

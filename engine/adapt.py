@@ -339,6 +339,9 @@ bool scan(Node& dir, std::string& msg) {
     elif name == "nvn_hdr_ui.cpp":
         s = '#include "scene.hpp"\n' + s
         s = once(s, "hudless_want_every_frame(wanted ||", "hudless_want_every_frame(xc::ps5::want_scene.load() || wanted ||")
+    elif name == "frame_limiter.cpp" and path.parent.name=="gfx":
+        s = '#include "render_budget.hpp"\n' + once(s,"    const double fps = effective_fps();",
+            "    const double fps = xc::ps5::boundary.probe ? 0.0 : effective_fps();")
     elif name == "play.cpp" and path.parent.name == "play":
         head, tail = s.split("void frame_boundary_tick() {")
         tail = once(tail, "st.limiter.begin_frame_nohook();",
@@ -356,7 +359,7 @@ bool scan(Node& dir, std::string& msg) {
         s = once(s, "    c->v[0].f[0] = step / static_cast<float>(iv);",
                  """    auto& gate=xc::ps5::boundary;
     if (is_limiter) ++gate.polls;
-    if (lr==mb+0xb865bc) { gate.seconds+=step; ++gate.steps; }
+    if (lr==mb+0xb865bc) gate.sample(step);
     c->v[0].f[0] = xc::ps5::render_period(step,is_limiter,
         xc::ps5::render_margin_s.load(std::memory_order_relaxed),gate.release) / static_cast<float>(iv);""")
         s = once(s, "        nxrt::play::frame_boundary_tick();", """        bool field=false;
@@ -372,12 +375,26 @@ bool scan(Node& dir, std::string& msg) {
         if (handoff) {
             const auto now=uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(
                 std::chrono::steady_clock::now().time_since_epoch()).count());
+            static const auto epoch=now;
+            static const bool armed=std::getenv("XC2_FIELD_PROBE") &&
+                nxrt::config_get_bool("ps5","bench_enabled",false) &&
+                nxrt::config_get_bool("ps5","probe_uncap",false);
             if (!gate.start) gate.start=now;
             if (now-gate.start>=1000000000ull) {
-                NXLOG_I("xc2.clock","frames=%u external=%u polls=%u steps=%u ratio=%.4f",
-                    gate.frames,gate.handed,gate.polls,gate.steps,gate.seconds*1e9/(now-gate.start));
+                NXLOG_I("xc2.clock","frames=%u external=%u polls=%u steps=%u ratio=%.4f probe=%d",
+                    gate.frames,gate.handed,gate.polls,gate.steps,gate.seconds*1e9/(now-gate.start),int(armed));
                 gate={};
                 gate.start=now;
+            }
+            auto* outer=nxrt::play::limiter();
+            const auto ok=field && !xc::ps5::ui_paused.load() &&
+                !nxrt::frame_limiter_unpaced() && !nxrt::media::is_movie_playing();
+            gate.probe=xc::ps5::in_probe(armed,ok && outer &&
+                xc::ps5::margin_us(1,outer->effective_fps(),true),now-epoch);
+            static bool probing=false;
+            if (probing!=gate.probe) {
+                probing=gate.probe;
+                NXLOG_I("xc2.clock","uncap=%d",int(probing));
             }
         }
         nxrt::play::frame_boundary_tick();
