@@ -144,6 +144,9 @@ void draw_ps5_menu(const FrameInfo& f) {
         option("推荐传送地标","landmark_hint",fg::landmark_hint);
         ImGui::SameLine();
         ImGui::TextDisabled("在目标距离下方显示附近的传送点");
+        option("顶部导航提示","nav_banner",fg::nav_banner);
+        ImGui::SameLine();
+        ImGui::TextDisabled("显示进场、跨地图和导航模式提示");
         if (ImGui::Button("返回游戏",{-1,0})) visible.store(false,std::memory_order_release);
         }
         if (page==2) {

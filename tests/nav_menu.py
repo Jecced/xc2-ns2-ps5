@@ -25,6 +25,7 @@ assert all(item in callbacks for item in ("voice::draw(c)", "party::draw_overlay
 projection = between(nav, "struct Projected {", "uint32_t kind_color(")
 arrow = between(nav, "void draw_edge_arrow(", "// Every string the overlay")
 hint = between(nav, "    // 4. Collect skip-travel landmarks", "    // 4b.")
+banner = between(nav, "    // 4c.", "    // 5. Project and draw markers")
 loop = between(nav, "    // 5. Project and draw markers", "        // Draw subtle teal pin")
 
 program = r"""
@@ -33,6 +34,7 @@ program = r"""
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <initializer_list>
 #include <algorithm>
 #include <cmath>
@@ -52,7 +54,7 @@ bool ui_window_alive(Ctx*,uint64_t,unsigned kind) {
     return windows & (kind==0x5f?1:2);
 }
 struct Vec3 { float x,y,z; };
-namespace xc::ps5 { bool landmark_hint=false; }
+namespace xc::ps5 { bool landmark_hint=false,nav_banner=false; }
 struct LandmarkInfo { Vec3 pos; };
 int scans=0,names=0,hints=0;
 void collect_landmarks(uint64_t,std::vector<LandmarkInfo>& out) {
@@ -82,6 +84,31 @@ struct HudCanvas {
 };
 }
 void draw_toast(const nxrt::gfx::HudCanvas&,float) { ++toasts; }
+struct NavStrings {
+    const char *key_hint="", *custom="custom", *skip="skip", *nav="nav",
+               *status_full="full", *status_beacon="beacon";
+};
+NavStrings nav_strings() { return {}; }
+std::atomic<bool> g_debug{false};
+int banners=0,lookups=0;
+std::string tag;
+void draw_cross_map_banner(const nxrt::gfx::HudCanvas&,float,float,const char* label,
+                           const char*,const char*,const char*,const char*,uint32_t) {
+    ++banners;
+    tag=label;
+}
+template<class... Args> void resolve_cross_map_hint(Args...) { ++lookups; }
+void top(bool using_custom_pin,bool cross,int64_t cur_ms) {
+    nxrt::gfx::HudCanvas c;
+    const uint64_t mb=0;
+    float scale=2,s_vis_alpha=1;
+    uint32_t map_id=1;
+    std::string custom_pin_name="pin";
+    struct { bool valid; } offmap{cross};
+    std::vector<int> markers;
+    if (!cross) markers.push_back(1);
+""" + banner + """
+}
 void draw_beacon(const nxrt::gfx::HudCanvas& c,float x,float y,float,uint32_t,float dist,float,bool,const char* line) {
     assert(x>0 && x<c.width && y>0 && y<c.height && dist>0);
     if (line && *line) {
@@ -138,6 +165,25 @@ int main() {
     xc::ps5::landmark_hint=false;
     draw(false,138);
     assert(markers==8 && arrows==6 && scans==2 && names==2 && hints==2);
+    top(false,false,1000);
+    top(true,false,1010);
+    top(false,true,1020);
+    assert(!toasts && !banners && !lookups);
+    xc::ps5::nav_banner=true;
+    top(false,false,1030);
+    assert(banners==1 && tag=="nav");
+    top(true,false,1040);
+    assert(banners==2 && tag=="custom");
+    top(false,true,1050);
+    assert(banners==3 && tag=="skip" && lookups==1);
+    top(false,false,13000);
+    assert(banners==3);
+    xc::ps5::nav_banner=false;
+    g_debug=true;
+    top(false,true,14000);
+    assert(banners==3 && lookups==2);
+    g_debug=false;
+    xc::ps5::nav_banner=true;
     vp[12]=game_vp[12]=0;
     for (mode=1;mode<=2;mode++) {
         markers=toasts=probes=0;
@@ -164,4 +210,4 @@ with TemporaryDirectory() as d:
     subprocess.run(["c++", "-std=c++20", "-x", "c++", "-", "-o", "check"], cwd=d,
                    input=program, text=True, encoding="utf-8", check=True)
     subprocess.run(["./check"], cwd=d, check=True)
-print("导航检查通过，覆盖首次进场、屏外菱形、镜头回退、演出、菜单恢复和地标建议开关")
+print("导航检查通过，覆盖首次进场、屏外菱形、镜头回退、演出、菜单恢复、地标和顶部提示开关")

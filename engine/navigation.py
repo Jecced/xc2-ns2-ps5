@@ -8,6 +8,19 @@ def apply(s, once, section):
              "    const bool need_lm = ::xc::ps5::landmark_hint && !markers.empty() && markers[0].dist > 100.f;")
     s = once(s, "    if (!markers.empty() && markers[0].dist > 100.f && !landmarks.empty()) {",
              "    if (!landmarks.empty()) {")
+    # 顶部横幅与距离下方的地标提示分开控制。独立调试条仍可读取跨区地名。
+    s = once(s, "    draw_toast(c, scale);",
+             "    if (::xc::ps5::nav_banner) draw_toast(c, scale);")
+    s = once(s, "    if (using_custom_pin && s_vis_alpha > 0.02f) {", """    const bool show_banner = ::xc::ps5::nav_banner;
+    if (using_custom_pin && s_vis_alpha > 0.02f) {""")
+    s = once(s, "    } else if (markers.empty() && offmap.valid && s_vis_alpha > 0.02f) {",
+             """    } else if (markers.empty() && offmap.valid && s_vis_alpha > 0.02f &&
+               (show_banner || g_debug.load(std::memory_order_relaxed))) {""")
+    for label in ("lbl_custom", "lbl_skip"):
+        call = f"draw_cross_map_banner(c, scale, s_vis_alpha, {label},"
+        s = once(s, call, "if (show_banner) " + call)
+    s = once(s, "    } else if (s_vis_alpha > 0.02f && s_hint_start_ms > 0) {",
+             "    } else if (show_banner && s_vis_alpha > 0.02f && s_hint_start_ms > 0) {")
     # 主目标在镜头外也要保留菱形。方向箭头放在外侧，距离文字只画一次。
     s = section(s, '    char label[48];\n    const int idy =', '\n}\n\n// Every string the overlay', """
     draw_beacon(c, ex - dx * (sz * 3.f), ey - dy_s * (sz * (dy_s > 0.f ? 6.f : 3.f)),

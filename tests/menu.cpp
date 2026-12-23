@@ -134,6 +134,13 @@ int main(int argc,char** argv) {
     assert(xc::ps5::landmark_hint && ini.at("ps5.landmark_hint")=="true");
     writable=true;tap(press);
     assert(!xc::ps5::landmark_hint && ini.at("ps5.landmark_hint")=="false");
+    assert(!xc::ps5::nav_banner);
+    focus("顶部导航提示");tap(press);
+    assert(xc::ps5::nav_banner && ini.at("ps5.nav_banner")=="true" && !xc::ps5::landmark_hint);
+    writable=false;tap(press);
+    assert(xc::ps5::nav_banner && ini.at("ps5.nav_banner")=="true");
+    writable=true;tap(press);
+    assert(!xc::ps5::nav_banner && ini.at("ps5.nav_banner")=="false");
     auto prev=ImGuiKey_GamepadL1,next=ImGuiKey_GamepadR1;
     tap(next);assert(s.page==1);
     focus("时域重建");tap(press);tap(next);assert(s.page==1);
