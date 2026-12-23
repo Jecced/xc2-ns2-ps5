@@ -25,6 +25,16 @@ inline void apply_defaults() {
         if (!config_has(group,key)) config_set(group,key,value);
     };
     fallback("xc2","fps","60");
+    // 与增强版启动器的 3.0.1 配置保持一致。PS5 继续使用平台内存预算。
+    fallback("process","system_resource_size","100663296");
+    fallback("title","display_version","3.0.1");
+    fallback("ipc","stub_result","0");
+    fallback("nvn","quad_split","16");
+    fallback("nvn","earlyz_fs","auto");
+    fallback("nvn","earlyz_mask","1");
+    fallback("nvn","front_face_mode","2");
+    // 自动全量编译独立于 gpl。首屏优先，仍然加载着色器包并预热已记录的管线。
+    fallback("nvn","auto_prepare","false");
     // 上游为防止剧情回放异常使用英式英语。保留显式语言清单和地区设置。
     fallback("title","supported_languages","ja,en-GB,fr,de,it,es,zh-CN,zh-TW,ko,zh-Hans,zh-Hant");
     fallback("system","region","USA");

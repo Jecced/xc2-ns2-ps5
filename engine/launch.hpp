@@ -22,6 +22,9 @@ int main(int,char**) {
         }
     }
     if (setenv("NXRT_FS_ROMFS",paths.romfs.c_str(),1)!=0) return 6;
+    // 上游 3.0.1 的启动器负责设置这些开关。只在已核验七个模块的标题入口启用。
+    for (auto name : {"XC2_301_BOOTPARAM","XC2_301_VAMM","XC2_301_OPUS","XC2_301_AUDIO"})
+        if (setenv(name,"1",1)!=0) return 6;
     auto log=std::string(root)+"/logs/xc2_boot.log";
     char title[]="xc2ns2", exefs[]="--exefs", log_flag[]="--log";
     char* args[]={title,exefs,paths.exefs.data(),log_flag,log.data(),nullptr};
