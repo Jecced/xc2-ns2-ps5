@@ -162,6 +162,10 @@ bool scan(Node& dir, std::string& msg) {
         if (!m.file || !m.nx || !m.abi) return 2;""")
         s = s.replace("::GetSystemMetrics(SM_CXSCREEN)", "2560").replace("::GetSystemMetrics(SM_CYSCREEN)", "1440")
         s = section(s, "        // Paint the window background", "    } else {\n        const int hw", "")
+    elif name == "xc2_prompts.cpp":
+        # PS5 无手柄输入时自动模式仍显示 PS 提示。显式样式、已识别设备和旧 ABXY 选项优先。
+        anchor = "            if (pad_kind == 2) return kStylePlayStation;"
+        s = once(s, anchor, anchor + "\n            if (pad_kind < 0 && !label_abxy) return kStylePlayStation;")
     elif name == "xc2_native_res.cpp":
         s = '#include "metrics.hpp"\n' + s
         anchor = "                    if (d[0] != last_rw"
