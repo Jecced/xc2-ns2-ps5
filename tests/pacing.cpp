@@ -2,6 +2,7 @@
 #include <xc/pacing.hpp>
 #include "../engine/scene.hpp"
 #include "../engine/render_budget.hpp"
+#include "../engine/main_wait.hpp"
 #include "../engine/tone_cache.hpp"
 #include <cassert>
 #include <cstdio>
@@ -9,6 +10,12 @@
 using namespace xc;
 
 int main() {
+    assert(ps5::wait_ticks(0,8,true,2,-1)==8);
+    assert(ps5::wait_ticks(7,8,true,2,-1)==7);
+    assert(!ps5::wait_ticks(0,8,false,2,-1));
+    assert(!ps5::wait_ticks(0,8,true,1,-1));
+    assert(!ps5::wait_ticks(0,8,true,2,0));
+    assert(!ps5::wait_ticks(0,8,true,2,10000));
     constexpr float tick60=1.f/60;
     assert(ps5::margin_us(1200,59.94,true)==1200);
     assert(!ps5::margin_us(1200,60,false) && !ps5::margin_us(1200,30,true));

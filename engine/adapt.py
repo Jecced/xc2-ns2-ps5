@@ -51,6 +51,25 @@ def adapt(path, s):
         bool named = !want.empty()""")
     elif name == "svc_memory.cpp":
         s = physical.transaction(s, once)
+    elif name == "thread.cpp" and path.parent.name=="kernel":
+        s = '#include "main_wait.hpp"\n' + once(s,"    occ_tag_main(*t);","""    occ_tag_main(*t);
+    xc::ps5::field_main_id.store(t->id,std::memory_order_relaxed);""")
+    elif name == "kernel_sync.cpp":
+        s = '#include "main_wait.hpp"\n' + s
+        s = once(s,"    int64_t hz = 1, spin = 0,", "    int64_t field_spin = 0, hz = 1, spin = 0,")
+        s = once(s,'        v.stats_s = config_get_int("kernel", "wait_stats", 0);',"""        v.stats_s = config_get_int("kernel", "wait_stats", 0);
+        if (!config_has("kernel","spin_us")) {
+            const auto us=std::clamp<int64_t>(config_get_int("kernel","main_cv_us",8),0,12);
+            v.field_spin=us*v.hz/1000000;
+            NXLOG_I("xc2.pace","main_cv_us=%lld",static_cast<long long>(us));
+        }""")
+        # 复用上游释放全局锁、检查唤醒标记、重新获取锁与处理超时的完整路径。
+        s = once(s, "    const int64_t t0 = stats || wt.spin ? qpc_now() : 0;",
+                 """    const auto spin=xc::ps5::wait_ticks(wt.spin,wt.field_spin,
+        t.id!=0 && t.id==xc::ps5::field_main_id.load(std::memory_order_relaxed),kind,timeout_ns);
+    const int64_t t0 = stats || spin ? qpc_now() : 0;""")
+        s = once(s,"if (wt.spin && timeout_ns != 0)", "if (spin && timeout_ns != 0)")
+        s = once(s,"int64_t end = t0 + wt.spin;", "int64_t end = t0 + spin;")
     elif name == "nvn_objects.cpp":
         s = cache.pool(s, once)
     elif name == "nvn_replay_pbr_hdr.cpp":
