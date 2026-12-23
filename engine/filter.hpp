@@ -116,7 +116,9 @@ public:
             if (merged) {
                 // 两张原尺寸输入保留细字边缘。只放大生成的场景，最后按输出像素合成。
                 transfer(scene,general,surfaces[4].image,empty,general,extent,display);
-                transfer(surfaces[2].image,general,surfaces[5].image,empty,general,work,display);
+                // 放大与界面合成只写一遍输出图，省去整屏中间放大。
+                transition(cb,surfaces[2].image,general,general);
+                transition(cb,surfaces[5].image,empty,general);
                 composite.apply(cb,index,display);
             } else {
                 transition(cb,surfaces[index].image,sampled,general);

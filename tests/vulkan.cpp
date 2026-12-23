@@ -245,6 +245,14 @@ int main(int argc, char** argv) {
                 vkCmdClearColorImage(cb,*plain,VK_IMAGE_LAYOUT_GENERAL,&color,1,&range);
                 // 在最终图左上角叠加一块不参与运动估计的绿色标记。
                 auto* bytes=static_cast<u32*>(upload.ptr);
+                // 左侧灰阶条由场景与界面共享，必须来自生成图，覆盖边缘采样和非整数缩放。
+                for (unsigned y=0;y<h;y++)
+                    for (unsigned x=0;x<96;x++)
+                        bytes[1024+y*96+x]=0xff000000u+0x010101u*(20+2*x);
+                VkBufferImageCopy ramp{4096,0,0,{VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},{0,0,0},{96,h,1}};
+                vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,0,nullptr);
+                vkCmdCopyBufferToImage(cb,*upload,*plain,VK_IMAGE_LAYOUT_GENERAL,1,&ramp);
+                vkCmdCopyBufferToImage(cb,*upload,s[2].image,VK_IMAGE_LAYOUT_GENERAL,1,&ramp);
                 for (int j=0;j<32*32;++j) bytes[j]=0xff00ff00u;
                 bytes[4*32+4]=0xff0000ffu;
                 VkBufferImageCopy mark{0,0,0,{VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},{0,0,0},{32,32,1}};
@@ -271,6 +279,10 @@ int main(int argc, char** argv) {
                     assert(hud[0]<4 && hud[1]>251 && hud[2]<4);
                     const auto* dot=static_cast<const u8*>(readback.ptr)+(w*4+4)*4;
                     assert(dot[0]>251 && dot[1]<4 && dot[2]<4);
+                    for (int x : {0,16,41,80}) {
+                        auto gray=static_cast<const u8*>(readback.ptr)+(w*(h/2)+x)*4;
+                        for(int c=0;c<3;c++) assert(std::abs(int(gray[c])-(20+2*x))<=5);
+                    }
                     ++shown;
                 }
             }
