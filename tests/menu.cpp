@@ -182,5 +182,12 @@ int main(int argc,char** argv) {
     s.res_idx=xc::ps5::resolution_index();
     check(0,"2","2560","1440");
     assert(s.visible);
+    const auto original=ini;
+    for (int i=1;i<=920;++i) {
+        xc::ps5::probe_temporal();
+        int expected=i<180?1:i<450?2:i<630?0:i<900?2:1;
+        assert(xc::ps5::temporal_mode==expected && xc::ps5::anti_ghost==2);
+    }
+    assert(ini==original);
     ImGui::DestroyContext();
 }

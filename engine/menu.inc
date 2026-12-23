@@ -202,7 +202,10 @@ void draw_ps5_menu(const FrameInfo& f) {
                 nxrt::extras::set_settings(es);
                 save("upscale","mode",upscale_idx?"fsr1":"off");
             }
-            if (ImGui::SliderInt("FSR 锐化",&sharp_pct,0,100,"%d%%")) {
+            if (upscale_idx)
+                ImGui::TextDisabled(fg::clock_ms()-fg::spatial_last_ms.load()<1000
+                    ? "FSR 1 正在放大画面" : "FSR 1 待命，仅在需要放大时运行");
+            if (ImGui::SliderInt("FSR 1 锐化",&sharp_pct,0,100,"%d%%")) {
                 auto es=nxrt::extras::settings();
                 es.upscale.sharpness=sharp_pct/100.;
                 nxrt::extras::set_settings(es);

@@ -200,9 +200,35 @@ bool scan(Node& dir, std::string& msg) {
         s = '#include "temporal.hpp"\n' + s
         s = once(s, "    p.max_weight = f.max_weight", """    p.flags |= uint32_t(xc::ps5::anti_ghost.load()) << 8;
     p.max_weight = f.max_weight""")
+    elif name == "fsr1_spatial.cpp":
+        s = '#include "temporal.hpp"\n' + s
+        s = once(s, "    return rcas_img_.img.view;", """
+    xc::ps5::spatial_last_ms = xc::ps5::clock_ms();
+    if (frames_ == 1 || frames_ % 600 == 0)
+        NXLOG_I("xc2.spatial", "FSR1 dispatch input=%ux%u out=%ux%u", in_view.width, in_view.height, out.width, out.height);
+    return rcas_img_.img.view;""")
+    elif name == "output_pass.cpp":
+        s = once(s, "    if ((p.fsr1 || p.nis) && origin_ok", """
+    if (p.fsr1) {
+        static unsigned reports = 0;
+        if ((reports++ % 600) == 0)
+            NXLOG_I("xc2.spatial", "FSR1 requested src=%ux%u dst=%ux%u origin=%d",
+                     unsigned(cw), unsigned(ch), upw, uph, int(origin_ok));
+    }
+    if ((p.fsr1 || p.nis) && origin_ok""")
     elif name == "api_dlss_replay.cpp":
         s = '#include "scene.hpp"\n#include "temporal.hpp"\nextern "C" void fsr3_destroy();\n' + s
+        s = '#include <volk.h>\nextern "C" void xc_fsr_reserve(VkDevice, VkPhysicalDevice, VkExtent2D);\n' + s
         s = once(s, "    Upscaler u = s.upscaler;", """
+    static const bool probe = config_get_bool("ps5", "temporal_probe", false);
+    if (probe) xc::ps5::probe_temporal();
+    static bool first = true;
+    if (first) {
+        first = false;
+        if (xc::ps5::temporal_mode.load() != 2 && in_img.width == 2560 && in_img.height == 1440 &&
+            out_img.width == 2560 && out_img.height == 1440 && config_get_bool("ps5", "fsr_warm", true))
+            xc_fsr_reserve(device().device(), device().physical(), in_img);
+    }
     const bool changed = xc::ps5::temporal_dirty.exchange(false);
     if (changed) {
         ++g_upscaler_gen;
