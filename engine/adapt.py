@@ -101,6 +101,7 @@ def adapt(path, s):
         s = render.device(s, once)
     elif name == "vk_renderer.cpp":
         s = guard.guard(render.renderer(s, once), once)
+        s = pacing.renderer(s, once)
     elif name == "pbr_lighting.cpp":
         # 读取 sem_id 会用到第 45 个浮点，原缓冲区实际分配了 256 字节。
         s = once(s, "float out[32] = {};", "float out[64] = {};")

@@ -34,3 +34,39 @@ def sync(name, s, once):
         g->queue.push_back([keep, index, measured_slot] {
             xc::ps5::RenderSlotScope scope(measured_slot);
             auto release = on_exit""")
+
+
+def renderer(s, once):
+    s = once(s, '#include "present.hpp"', '#include "present.hpp"\n#include "pace_trace.hpp"')
+    s = once(s, "    xc::ps5::Present fg;", """    xc::ps5::Present fg;
+    xc::ps5::PaceTrace trace;""")
+    s = once(s, '    flight.stage="slot_fence";', """    flight.stage="slot_fence";
+    s.trace.begin();""")
+    s = once(s, "    if (slot.pending_capture) {", """    s.trace.mark(1);
+    if (slot.pending_capture) {""")
+    for stage, i in [("acquire", 2), ("record", 3)]:
+        key = f'    flight.stage="{stage}";'
+        s = once(s, key, key + f"\n    s.trace.mark({i});")
+    # 成功提交到送显之间只更新原子标记并准备栈上的参数。出错先解锁。
+    s = once(s, """        if (!skip_submit) {
+            std::lock_guard<std::mutex> lk(s.dev->queue_mutex());""", """        std::unique_lock<std::mutex> output_lock(s.dev->queue_mutex(),std::defer_lock);
+        if (!skip_submit) {
+            s.trace.mark(4);
+            output_lock.lock();
+            s.trace.mark(5);""")
+    submit = "            submit_r = vkQueueSubmit2(s.dev->queue(), 1, &si, slot.fence);"
+    s = once(s, submit, submit + """
+            s.trace.mark(6);
+            if (submit_r != VK_SUCCESS || s.headless) output_lock.unlock();""")
+    s = once(s, """                std::lock_guard<std::mutex> lk(s.dev->queue_mutex());
+                xc::ps5::flight.stage="present";""", """                xc::ps5::flight.stage="present";""")
+    s = once(s, """                fg.present(s);
+                pr = vkQueuePresentKHR(s.dev->queue(), &pi);""", """                fg.present(s);
+                s.trace.mark(7);
+                pr = vkQueuePresentKHR(s.dev->queue(), &pi);
+                output_lock.unlock();
+                s.trace.mark(8);""")
+    return once(s, "    if (!s.headless) fg.end();", """    if (!s.headless) {
+        s.trace.end(s.frame_number,s.cur_slot,s.cur_image,fg.base && !xc::ps5::repeat);
+        fg.end();
+    }""")
