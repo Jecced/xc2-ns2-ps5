@@ -32,6 +32,7 @@ inline uint64_t now() {
 
 class Present {
     MarginFeedback feedback;
+    bool fifo_ready=false;
     Filter filter;
     std::future<bool> loading;
     uint64_t retry_at{};
@@ -70,6 +71,8 @@ public:
         if (camera.jump(vp)) reset_requested=true;
     }
     void reset(VkDevice dev) {
+        fifo_stamp=0;
+        fifo_ready=false;
         feedback={};
         margin_limit_us=1500;
         want_scene=false;
@@ -100,6 +103,7 @@ public:
         slot_index=r.cur_slot;
         monitor.queued=0;
         monitor.hz=nxrt::platform::display_refresh_hz();
+        fifo_ready=fifo_output(monitor.hz,r.active==decltype(r.active)::Fifo,!method || adaptive);
         monitor.present_ms=r.st.gpu_ms_avg;
         monitor.width=r.extent.width;
         monitor.height=r.extent.height;
@@ -288,6 +292,7 @@ public:
         }
     }
     void end() {
+        fifo_stamp.store(fifo_ready && base && !repeat ? now() : 0,std::memory_order_relaxed);
         if (pending) {
             finish(base,sent,pair_wait);
             pending=false;

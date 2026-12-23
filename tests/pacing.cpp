@@ -17,6 +17,11 @@ int main() {
     assert(!ps5::wait_ticks(0,8,true,2,0));
     assert(!ps5::wait_ticks(0,8,true,2,10000));
     constexpr float tick60=1.f/60;
+    assert(ps5::fifo_output(59.94,true,true));
+    assert(!ps5::fifo_output(60,false,true) && !ps5::fifo_output(60,true,false));
+    assert(!ps5::fifo_output(119.88,true,true) && !ps5::fifo_output(50,true,true));
+    assert(!ps5::fresh_present(1,0) && !ps5::fresh_present(1,2));
+    assert(ps5::fresh_present(50000000,1) && !ps5::fresh_present(50000001,1));
     ps5::Boundary gate;
     gate.finish(true,1200);
     assert(!gate.release);

@@ -8,13 +8,23 @@ namespace xc::ps5 {
 // 只给 60 Hz 的内部渲染同步预留时间。游戏步长、外层限帧与显示刷新率不变。
 inline std::atomic<float> render_margin_s{};
 inline std::atomic<int> margin_limit_us{1500};
+// 仅成功交给 60 Hz FIFO 的基础帧可充当节拍来源。交换链失效或超时即恢复软件限速。
+inline std::atomic<uint64_t> fifo_stamp{};
+inline std::atomic<bool> fifo_clock{};
+inline bool fifo_output(double hz,bool fifo,bool adaptive_or_off) {
+    return fifo && adaptive_or_off && hz>=59.8 && hz<=60.01;
+}
+inline bool fresh_present(uint64_t now,uint64_t last) {
+    return last && now>=last && now-last<50000000ull;
+}
 // 仅在本次边界确实经过外层限帧后交接。其他线程、跳过边界和过场继续原等待。
 struct Boundary {
     bool paced=false, release=false, sampled=false, probe=false, continuous=false;
-    unsigned frames=0, handed=0, polls=0, steps=0;
+    bool fifo=false;
+    unsigned frames=0, handed=0, polls=0, steps=0, synced=0;
     double seconds=0;
     uint64_t start=0;
-    void begin() { paced=release=sampled=probe=continuous=false; }
+    void begin() { paced=release=sampled=probe=continuous=fifo=false; }
     bool fill_gap(bool main,bool driver) const {
         return continuous && main && !driver && !paced && !probe;
     }

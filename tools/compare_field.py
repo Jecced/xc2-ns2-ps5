@@ -9,6 +9,29 @@ def fields(line):
     return dict(re.findall(r"(\w+)=([^ ]+)", line))
 
 
+def check_clock(boot):
+    """核对两个游玩窗口的逐帧交接，不把加载和菜单计入速度估计。"""
+    clocks = []
+    for line in boot.splitlines():
+        match = re.match(r"^\[\s*([0-9.]+) .*?\] xc2\.clock: (frames=.*)", line)
+        if match:
+            clocks.append((float(match[1]), fields(match[2])))
+    if any(t >= u for (t, _), (u, _) in zip(clocks, clocks[1:])):
+        raise ValueError("时钟记录跨次启动或时间倒退")
+    for start, end in ((35, 48), (50, 63)):
+        rows = [(t, r) for t, r in clocks if start <= t < end]
+        if len(rows) < 12 or any(not 0.9 < u-t < 1.5 for (t, _), (u, _) in zip(rows, rows[1:])):
+            raise ValueError("时钟采样不足或不连续")
+        for t, r in rows:
+            if (r.get("probe") != "0" or int(r["frames"]) < 1 or
+                    any(r.get(k) != r["frames"] for k in ("steps", "external", "polls", "fifo"))):
+                raise ValueError(f"{t} 秒发现探针、漏记、重复轮询或未交接")
+        ratio = mean(float(r["ratio"]) for _, r in rows)
+        if not 0.98 <= ratio <= 1.02:
+            raise ValueError(f"{start} 秒窗口的步长比异常 {ratio:.4f}")
+        print(f"{start} 至 {end} 秒逐帧交接正常，平均步长比 {ratio:.4f}")
+
+
 def measure(boot, performance, mode=2):
     samples = []
     for line in boot.splitlines():
@@ -63,8 +86,12 @@ if __name__ == "__main__":
     parser.add_argument("boot", type=Path)
     parser.add_argument("performance", type=Path)
     parser.add_argument("--mode", type=int, choices=[0,1,2], default=2)
+    parser.add_argument("--check-clock", action="store_true", help="校验 FIFO 接管及游玩步长")
     args = parser.parse_args()
-    for result in measure(args.boot.read_text(encoding="utf-8"), args.performance.read_text(encoding="utf-8"),args.mode):
+    boot = args.boot.read_text(encoding="utf-8")
+    if args.check_clock:
+        check_clock(boot)
+    for result in measure(boot, args.performance.read_text(encoding="utf-8"), args.mode):
         print(("{scene} {n} 个窗口，真实 {real:.2f}，生成 {gen:.2f}，重复 {rep:.2f}，输出 {total:.2f} FPS，"
                "滚动 P95 均值 {p95_us:.0f} µs，CPU 回放 {replay:.2f} ms，"
                "镜头最大间隔 {max_gap} µs，停更 {holds} 帧").format(**result))
