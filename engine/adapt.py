@@ -340,6 +340,10 @@ bool scan(Node& dir, std::string& msg) {
         s = '#include "scene.hpp"\n' + s
         s = once(s, "hudless_want_every_frame(wanted ||", "hudless_want_every_frame(xc::ps5::want_scene.load() || wanted ||")
     elif name == "play.cpp" and path.parent.name == "play":
+        head, tail = s.split("void frame_boundary_tick() {")
+        tail = once(tail, "st.limiter.begin_frame_nohook();",
+                    "st.limiter.begin_frame_nohook(); xc::ps5::boundary.paced=true;")
+        s = '#include "render_budget.hpp"\n' + head + "void frame_boundary_tick() {" + tail
         s = '#include "target.hpp"\n#include "menu_pad.hpp"\n' + s
         key = "    c.prompt_confirm = st.pad_cfg_prompt_confirm.load(std::memory_order_relaxed);"
         s = once(s, key, key + "\n    xc::ps5::apply_layout(c,xc::ps5::layout.load());")
@@ -350,14 +354,31 @@ bool scan(Node& dir, std::string& msg) {
     elif name == "xc2_frame_rate.cpp":
         s = '#include "render_budget.hpp"\n#include "scene.hpp"\n#include "xc2_game_state.h"\n' + s
         s = once(s, "    c->v[0].f[0] = step / static_cast<float>(iv);",
-                 """    c->v[0].f[0] = xc::ps5::render_period(step,is_limiter,
-        xc::ps5::render_margin_s.load(std::memory_order_relaxed)) / static_cast<float>(iv);""")
+                 """    auto& gate=xc::ps5::boundary;
+    if (is_limiter) ++gate.polls;
+    if (lr==mb+0xb865bc) { gate.seconds+=step; ++gate.steps; }
+    c->v[0].f[0] = xc::ps5::render_period(step,is_limiter,
+        xc::ps5::render_margin_s.load(std::memory_order_relaxed),gate.release) / static_cast<float>(iv);""")
         s = once(s, "        nxrt::play::frame_boundary_tick();", """        bool field=false;
         if (xc2::game::main_base()) {
             auto state=xc2::game::field_state().block;
             field=state==xc2::game::FieldBlock::None;
             xc::ps5::note_scene(state==xc2::game::FieldBlock::GameStatePaused ||
                 state==xc2::game::FieldBlock::NoGameState,state==xc2::game::FieldBlock::Event);
+        }
+        auto& gate=xc::ps5::boundary;
+        gate.begin();
+        static const bool handoff=nxrt::config_get_bool("xc2","external_pacing",false);
+        if (handoff) {
+            const auto now=uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count());
+            if (!gate.start) gate.start=now;
+            if (now-gate.start>=1000000000ull) {
+                NXLOG_I("xc2.clock","frames=%u external=%u polls=%u steps=%u ratio=%.4f",
+                    gate.frames,gate.handed,gate.polls,gate.steps,gate.seconds*1e9/(now-gate.start));
+                gate={};
+                gate.start=now;
+            }
         }
         nxrt::play::frame_boundary_tick();
         static const auto budget=nxrt::config_get_int("xc2","render_margin_us",1200);
@@ -367,6 +388,9 @@ bool scan(Node& dir, std::string& msg) {
             !nxrt::frame_limiter_unpaced() && !nxrt::media::is_movie_playing();
         const int us=std::min(xc::ps5::margin_us(budget,limiter?limiter->effective_fps():0,playing),
             feedback ? xc::ps5::margin_limit_us.load(std::memory_order_relaxed) : 1500);
+        gate.finish(handoff,us);
+        ++gate.frames;
+        gate.handed+=gate.release;
         float prev=xc::ps5::render_margin_s.exchange(us*0.000001f,std::memory_order_relaxed);
         if ((prev>0)!=(us>0)) NXLOG_I("xc2.pace","field margin_us=%d",us);""")
         s = once(s, '(std::max)(1LL, nxrt::config_get_int', 'std::max<int64_t>(1, nxrt::config_get_int')

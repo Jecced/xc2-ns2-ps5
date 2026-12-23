@@ -8,6 +8,16 @@ namespace xc::ps5 {
 // 只给 60 Hz 的内部渲染同步预留时间。游戏步长、外层限帧与显示刷新率不变。
 inline std::atomic<float> render_margin_s{};
 inline std::atomic<int> margin_limit_us{1500};
+// 仅在本次边界确实经过外层限帧后交接。其他线程、跳过边界和过场继续原等待。
+struct Boundary {
+    bool paced=false, release=false;
+    unsigned frames=0, handed=0, polls=0, steps=0;
+    double seconds=0;
+    uint64_t start=0;
+    void begin() { paced=release=false; }
+    void finish(bool enabled,int margin) { release=enabled && paced && margin>0; }
+};
+inline thread_local Boundary boundary;
 // 送显线程每秒更新一次。主线程只在帧边界读取上限，不改变补帧器的刷新周期。
 struct MarginFeedback {
     int cap=1200;
@@ -27,7 +37,8 @@ inline int margin_us(int64_t requested, double outer_hz, bool playing) {
     if (!playing || !(outer_hz>=59.8 && outer_hz<=60.01)) return 0;
     return int(std::clamp<int64_t>(requested,0,1500));
 }
-inline float render_period(float step,bool limiter,float margin) {
-    return limiter && step>0.01666f && step<0.01668f ? step-margin : step;
+inline float render_period(float step,bool limiter,float margin,bool release=false) {
+    if (!limiter || !(step>0.01666f && step<0.01668f)) return step;
+    return release ? 0.f : step-margin;
 }
 }
