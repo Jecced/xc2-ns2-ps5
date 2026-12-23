@@ -1,8 +1,23 @@
 # xc2-ns2-ps5
 
-基于 xc2-ns2-recomp 的 PS5 运行时移植。直接编译上游 XC2 增强版的 nxrt、NVN、启动器和专用模块，配合 XC3 PS5 平台代码与 Savage Wind 的通用渲染组件。PS5 11.60 已完成四轮无窗口组件自测，详见[验收目标](ACCEPTANCE.md)和[验证记录](VALIDATION.md)。完整游戏还未启动，仓库不提供游戏文件、个人模块、密钥或安装包。与任天堂、MONOLITHSOFT 和索尼无隶属关系。
+基于 xc2-ns2-recomp 的 PS5 运行时移植。直接编译上游 XC2 增强版的 nxrt、NVN、启动器和专用模块，配合 XC3 PS5 平台代码与 Savage Wind 的通用渲染组件。PS5 11.60 已完成四轮无窗口组件自测，详见[验收目标](ACCEPTANCE.md)和[验证记录](VALIDATION.md)。完整标题的验证进展单独记录。仓库不提供游戏文件、个人模块、密钥或安装包。与任天堂、MONOLITHSOFT 和索尼无隶属关系。
 
 [开发计划与版本识别](PLAN.md) · [第 1–29 批迁移对照](PORTS.md) · [来源与依赖](SOURCES.md) · [测试报告](VALIDATION.md)
+
+## 第三十至三十二批
+
+完成下方引擎构建后，可用自备的增强版 3.0.1 Program 1 与预加载缓存核验个人构建。所有输出放在仓库外的新目录。测试环境为 Linux、Python 3.13、capstone 5.0.9、lz4 4.4.5、pyelftools 0.33 和 zstandard 0.26.0。需要 Git、patch、PS5_PAYLOAD_SDK 和引擎所用工具链。
+
+先将 `XC_EXEFS` 指向 Program 1 的 exefs 目录，`XC_CACHE` 指向含 spirv.preload.pack 与 spirv/results.tsv 的 shader_cache 目录。`SW_SOURCE` 指向 Savage Wind 本地参考源码，`RADV_ARCHIVE` 指向固定版本静态库，`TITLE_BUILD` 指向含 obj/app_crt.o 和 stubs 的控制台构建目录。沿用引擎构建中的 `work`，激活上述 Python 环境后执行。
+
+```bash
+private=$(mktemp -d "$HOME/xc2-build-XXXXXXXX")
+python3 -B engine/lift_modules.py ../xc2-ps5-references/xc2-ns2-recomp "$XC_EXEFS" "$private/modules" --jobs 8
+export XC_CONFIG="$private/modules/tool/third_party/fefw-recomp/recomp/games/xc2ns2/config.py"
+bash engine/link_title.sh "$work" "$private/modules" "$private/title"
+```
+
+输出的 xc2.elf 是用于检查的本地链接文件，仍需平台打包。不要发布个人模块、缓存、游戏数据、生成的代码或成品。
 
 ## 第二十至二十九批
 
