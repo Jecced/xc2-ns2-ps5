@@ -22,13 +22,18 @@ def build(args):
     inc = source / "tool/third_party/fefw-recomp/recomp/include"
     flags = module_flags(inc) + ["-fno-autolink", "-mllvm", "-disable-vp"]
     if args.generate:
+        if args.thinlto:
+            raise ValueError("同一份非 LTO 训练数据用于两组反馈构建")
         flags += ["-fprofile-generate"]
         mode = "generate"
     else:
         profile = args.use.resolve(strict=True)
         flags += [f"-fprofile-use={profile}", "-Werror=profile-instr-out-of-date"]
         with profile.open("rb") as stream:
-            mode = "use " + hashlib.file_digest(stream, "sha256").hexdigest()
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        mode = ("thin " if args.thinlto else "use ") + digest
+        if args.thinlto:
+            flags += ["-flto=thin"]
     inputs = []
     for mod in MODULES:
         files = list((source / "lift" / mod).glob("*.cpp"))
@@ -66,6 +71,7 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--jobs", type=int, default=12)
+    parser.add_argument("--thinlto", action="store_true", help="反馈构建生成 ThinLTO 位码库")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--generate", action="store_true")
     group.add_argument("--use", type=Path)

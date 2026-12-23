@@ -54,7 +54,16 @@ checks=()
 mode=baseline
 if [[ -f $private/optimization.txt ]]; then
     read -r mode digest < "$private/optimization.txt"
-    [[ $mode == generate || ( $mode == use && $digest =~ ^[0-9a-f]{64}$ ) ]] || exit 2
+    [[ $mode == generate || ( $mode =~ ^(use|thin)$ && $digest =~ ^[0-9a-f]{64}$ ) ]] || exit 2
+fi
+if [[ $mode == thin ]]; then
+    jobs=${XC_LTO_JOBS:-8}
+    [[ $jobs =~ ^[1-9][0-9]?$ && $jobs -le 64 ]] || {
+        echo 'XC_LTO_JOBS 须为 1 至 64' >&2
+        exit 2
+    }
+    # 同一构建的对照与正式链接可以复用后端产物，缓存不跨反馈库共享。
+    extra+=(--lto-O2 "--thinlto-jobs=$jobs" "--thinlto-cache-dir=$private/thin-cache")
 fi
 if [[ $mode == generate || -n ${XC_BENCH_DIR:-} ]]; then
     [[ ${XC_BENCH_DIR:-} =~ ^pre-[0-9]+-[0-9]+$ && ${XC_BENCH_KEYS:-} =~ ^[A-Z0-9@+.,\ ]+$ ]] || {

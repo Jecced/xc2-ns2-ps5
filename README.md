@@ -76,6 +76,16 @@ bash engine/link_title.sh "$work" "$private/pgo" "$private/pgo-title"
 
 对照测试在链接原版、反馈版时传入相同的两个 `XC_BENCH_*` 环境变量，使用不同的输出目录。确认载入相同场景后分开比较静止与转镜头的真实帧。正式链接时去掉两个环境变量，恢复原配置和存档路径。检查工具会拒绝正式程序中残留的自动操作入口或训练节。
 
+### 在同一份 PGO 数据上启用 ThinLTO
+
+仅对七个模块生成 LLVM 位码。运行时、图形驱动和平台库保持原构建。LLD 在该组库目录的 `thin-cache` 下缓存后端结果，便于重复链接。训练阶段不加 `--thinlto`。
+
+```bash
+python3 -B engine/optimize_modules.py "$private/modules" "$private/pgo-thin" \
+  --use "$private/field.profdata" --thinlto --jobs 12
+XC_LTO_JOBS=8 bash engine/link_title.sh "$work" "$private/pgo-thin" "$private/thin-title"
+```
+
 ## 第二十至二十九批
 
 本轮已完成本地组件验证和独立复编。`005` 是无窗口自测程序，尚未在 PS5 上运行。前四轮回执对应旧版本。

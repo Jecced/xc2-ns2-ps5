@@ -29,6 +29,11 @@ test ! -e probe.profraw.tmp
 llvm-profdata-19 merge probe.profraw -o probe.profdata
 llvm-profdata-19 show --all-functions --counts probe.profdata | grep -F 'Block counts: [17, 1]'
 clang++-19 "${common[@]}" -fprofile-use=probe.profdata -Werror=profile-instr-out-of-date -c sample.cpp
+clang++-19 "${common[@]}" -fprofile-use=probe.profdata -Werror=profile-instr-out-of-date -flto=thin -c sample.cpp -o thin.o
+echo 'extern int foo(int); int main() { return foo(0) != -9 || foo(17) != 17; }' > smoke.cpp
+clang++-19 -fuse-ld=lld-19 -Wl,--lto-O2,--thinlto-jobs=2,--thinlto-cache-dir=cache smoke.cpp thin.o -o smoke
+./smoke
+test -n "$(find cache -name 'llvmcache-*' -print -quit)"
 head -c 100 probe.profraw > broken.profraw
 if llvm-profdata-19 merge broken.profraw -o broken.profdata 2>/dev/null; then exit 1; fi
-echo 'PGO 快照及反馈编译通过'
+echo 'PGO 快照、反馈编译与 ThinLTO 链接通过'
