@@ -6,14 +6,20 @@
 struct Unit { int64_t phys; uint16_t mask; };
 int main() {
     xc::ps5::IdleFsr policy;
-    for(int i=0;i<600;++i) assert(!policy.release(1,6500,0));
-    assert(!policy.release(2,6500,0));
-    for(int i=0;i<179;++i) assert(!policy.release(0,6500,0));
-    assert(!policy.release(1,6000,0));
-    assert(policy.release(1,6144,0));
+    for(int i=0;i<600;++i) assert(!policy.release(1,5887,0));
+    assert(policy.release(1,5888,0));
     assert(!policy.release(1,6500,0));
+    for(int i=0;i<600;++i) assert(!policy.release(2,6500,0));
+    for(int i=0;i<179;++i) assert(!policy.release(0,6271,0));
+    assert(policy.release(1,6000,0));
+    assert(!policy.release(1,6500,0));
+    assert(!policy.release(2,6500,0));
+    assert(policy.release(0,6272,0));
     assert(!policy.release(2,6500,1));
-    assert(policy.release(0,6500,1));
+    assert(policy.release(0,4000,1));
+    xc::ps5::track_commit(6300);
+    xc::ps5::track_commit(5000);
+    assert(xc::ps5::vamm_mib==5000 && xc::ps5::vamm_peak_mib==6300);
     for (int fail : {0, 2, 3, 5}) {
         std::map<uint64_t,Unit> units{{1,{41,4}},{4,{42,8}}};
         int outstanding=0;

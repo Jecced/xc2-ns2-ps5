@@ -259,7 +259,8 @@ bool scan(Node& dir, std::string& msg) {
         // 只在渲染线程执行，避免在来宾内存锁下等待图形队列。
         std::lock_guard<std::mutex> lk(device().queue_mutex());
         fsr3_destroy();
-        NXLOG_I("xc2.memory", "release idle FSR context vamm=%u MiB",xc::ps5::vamm_mib.load());
+        NXLOG_I("xc2.memory", "release idle FSR context vamm=%u MiB failures=%u",
+            xc::ps5::vamm_mib.load(),xc::ps5::dmem_failures.load());
     }
     Upscaler u = mode == 2 ? Upscaler::Fsr3 : mode == 0 ? Upscaler::Bilinear : Upscaler::Taau;""")
         s = once(s, "\n    p.out_color = n.sdk[0].img.view;", """
@@ -273,6 +274,9 @@ bool scan(Node& dir, std::string& msg) {
         s = once(s, "    tf.max_weight = s.max_weight;", """    tf.max_weight = s.max_weight;
     auto report = [&](int actual) {
         const int old = xc::ps5::temporal_active.exchange(actual);
+        if (old != actual || n.evals % 600 == 0)
+            NXLOG_I("xc2.memory", "vamm=%u MiB peak=%u MiB failures=%u",
+                xc::ps5::vamm_mib.load(),xc::ps5::vamm_peak_mib.load(),xc::ps5::dmem_failures.load());
         if (old != actual || changed || n.evals % 600 == 0)
             NXLOG_I("xc2.temporal", "request=%d active=%d level=%d input=%ux%u out=%ux%u inverted=%d",
                 mode, actual, xc::ps5::anti_ghost.load(), in_img.width, in_img.height,
@@ -365,7 +369,7 @@ bool scan(Node& dir, std::string& msg) {
     };
     const bool ok = xc::ps5::commit_units(g_vamm_units,u0,u1,kVammUnit,allocate,undo,
         [&](uint64_t u) { return vamm_mask(u, addr, end); });
-    xc::ps5::vamm_mib = unsigned(g_vamm_units.size() >> 4);
+    xc::ps5::track_commit(unsigned(g_vamm_units.size() >> 4));
     return ok;
 """)
         s = s[:a] + fn + s[b:]

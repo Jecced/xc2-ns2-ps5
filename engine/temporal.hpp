@@ -7,17 +7,22 @@ namespace xc::ps5 {
 // 0 只做空间采样，1 内置 TAAU，2 FidelityFX。初始化发生在创建设备前。
 inline std::atomic<int> temporal_mode{1}, anti_ghost{2}, temporal_active{-1};
 inline std::atomic<bool> temporal_dirty{false};
-inline std::atomic<unsigned> vamm_mib{},dmem_failures{};
-// 来宾提交达到 6 GiB 是本机的保守回收阈值，不等同于 PS5 总显存。
-// 刚启动时保留预热成果，短暂切换也保留上下文。分配失败时优先释放闲置上下文。
+inline std::atomic<unsigned> vamm_mib{},vamm_peak_mib{},dmem_failures{};
+// 仅提交路径在 VAMM 锁内更新峰值，渲染线程只读。数值不包含驱动和渲染资源。
+inline void track_commit(unsigned mib) {
+    vamm_mib.store(mib,std::memory_order_relaxed);
+    if (mib>vamm_peak_mib.load(std::memory_order_relaxed))
+        vamm_peak_mib.store(mib,std::memory_order_relaxed);
+}
+// 实机在 6568 MiB 时曾申请失败。给大批量加载留出余量，未使用过的预热上下文也能回收。
 struct IdleFsr {
-    bool used=false,released=false;
+    bool released=false;
     unsigned inactive=0,last_failures=0;
     bool release(int mode,unsigned mib,unsigned failures) {
-        if (mode==2) { used=true; released=false; inactive=0; return false; }
+        if (mode==2) { released=false; inactive=0; return false; }
         if (released) return false;
         if (inactive<180) ++inactive;
-        if (failures==last_failures && (!used || mib<6144 || inactive<180)) return false;
+        if (failures==last_failures && mib<6272 && (mib<5888 || inactive<180)) return false;
         last_failures=failures;
         released=true;
         return true;
