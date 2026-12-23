@@ -14,6 +14,7 @@ import guard
 import package_port
 import assists
 import navigation
+import physical
 
 
 def once(text, old, new):
@@ -48,6 +49,8 @@ def adapt(path, s):
             from="PS5 default";
         }
         bool named = !want.empty()""")
+    elif name == "svc_memory.cpp":
+        s = physical.transaction(s, once)
     elif name == "nvn_pipeline.cpp":
         s = cache.pipeline(s, once, section)
     elif name == "nvn_prewarm.cpp":
