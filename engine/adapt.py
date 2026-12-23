@@ -217,6 +217,25 @@ bool scan(Node& dir, std::string& msg) {
     }
     if ((p.fsr1 || p.nis) && origin_ok""")
     elif name == "api_dlss_replay.cpp":
+        s = once(s, "constexpr size_t kCacheMax = 20;", "constexpr size_t kCacheMax = 4;")
+        s = once(s, "        device().destroy_image(n.cache.front().img);", """
+        gfx::Image old = n.cache.front().img;
+        gpu::defer_destroy([old]() mutable { device().destroy_image(old); });""")
+        s = once(s, "    // the built-in upscaler\n", """
+    // PS5 帧生成使用独立的呈现路径。切回内置算法后释放 SDK 专用的四张纹理。
+    if (mode != 2 && n.sdk[0].img) {
+        for (Img& image : n.sdk) retire(image);
+        n.sdk_valid = false;
+        NXLOG_I("xc2.memory", "retire FSR inputs and output");
+    }
+    // the built-in upscaler
+""")
+        s = once(s, "            blit_out(f, n.sdk[3].img, out, ro);", """
+            if (h.img[0].img || h.img[1].img) {
+                for (Img& image : h.img) retire(image);
+                NXLOG_I("xc2.memory", "retire TAAU history");
+            }
+            blit_out(f, n.sdk[3].img, out, ro);""")
         s = '#include "scene.hpp"\n#include "temporal.hpp"\nextern "C" void fsr3_destroy();\n' + s
         s = '#include <volk.h>\nextern "C" void xc_fsr_reserve(VkDevice, VkPhysicalDevice, VkExtent2D);\n' + s
         s = once(s, "    Upscaler u = s.upscaler;", """
@@ -235,6 +254,13 @@ bool scan(Node& dir, std::string& msg) {
         xc::ps5::reset_requested = true;
     }
     const int mode = xc::ps5::temporal_mode.load();
+    static xc::ps5::IdleFsr idle;
+    if (idle.release(mode,xc::ps5::vamm_mib.load(),xc::ps5::dmem_failures.load())) {
+        // 只在渲染线程执行，避免在来宾内存锁下等待图形队列。
+        std::lock_guard<std::mutex> lk(device().queue_mutex());
+        fsr3_destroy();
+        NXLOG_I("xc2.memory", "release idle FSR context vamm=%u MiB",xc::ps5::vamm_mib.load());
+    }
     Upscaler u = mode == 2 ? Upscaler::Fsr3 : mode == 0 ? Upscaler::Bilinear : Upscaler::Taau;""")
         s = once(s, "\n    p.out_color = n.sdk[0].img.view;", """
     if (!(e.net->flags & kDlssFlagDepthInverted)) p.depth_ratio[0] *= -1.0f;

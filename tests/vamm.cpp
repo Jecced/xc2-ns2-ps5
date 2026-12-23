@@ -1,9 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../engine/vamm_commit.hpp"
+#include "../engine/temporal.hpp"
 #include <cassert>
 #include <map>
 struct Unit { int64_t phys; uint16_t mask; };
 int main() {
+    xc::ps5::IdleFsr policy;
+    for(int i=0;i<600;++i) assert(!policy.release(1,6500,0));
+    assert(!policy.release(2,6500,0));
+    for(int i=0;i<179;++i) assert(!policy.release(0,6500,0));
+    assert(!policy.release(1,6000,0));
+    assert(policy.release(1,6144,0));
+    assert(!policy.release(1,6500,0));
+    assert(!policy.release(2,6500,1));
+    assert(policy.release(0,6500,1));
     for (int fail : {0, 2, 3, 5}) {
         std::map<uint64_t,Unit> units{{1,{41,4}},{4,{42,8}}};
         int outstanding=0;
