@@ -2,6 +2,7 @@
 #pragma once
 #include "pack.hpp"
 #include <memory>
+#include <atomic>
 
 namespace xc::pack {
 class BootCache;
@@ -16,6 +17,9 @@ public:
     ~Reader();
     // 在程序模块就绪后调用一次。任何正式压缩读取都会抢占预热。
     bool warm(const Entry& e,uint64_t limit,bool resume=false);
+    // 在游戏线程启动前扫描一个完整条目。只有主归档保留稀疏解码窗口。
+    bool scan(const Entry& e,bool main,std::atomic<uint64_t>& progress,
+              const std::atomic<unsigned>& stop);
     uint64_t warmed() const;
     bool read(const Entry& e,uint64_t pos,void* out,size_t len);
     bool grouped(const Entry& e,uint64_t pos,void* out,size_t len,BootCache* cache=nullptr,

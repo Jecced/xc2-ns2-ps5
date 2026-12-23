@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "pack.hpp"
+#include <atomic>
 namespace xc::pack {
 // 在创建来宾线程前挂载一次。表和描述符保持到进程退出。
 bool mount(const std::string& path);
@@ -11,6 +12,24 @@ std::string addon(uint64_t id);
 const Tree* image(const std::string& path);
 bool module(const std::string& name,std::vector<uint8_t>& out);
 bool warm_archive(bool later=false);
+inline std::atomic<bool> preparing{};
+struct IndexPlan {
+    struct Job { const Entry* file; const char* label; bool main; };
+    std::vector<Job> jobs;
+    uint64_t total=0;
+    unsigned reused=0;
+    std::atomic<unsigned> current{},stop{};
+    std::array<std::atomic<uint64_t>,10> progress{};
+    uint64_t scanned() const {
+        uint64_t bytes=0;
+        for (auto& v:progress) bytes+=v.load(std::memory_order_relaxed);
+        return bytes;
+    }
+    std::atomic<bool> finished{};
+    bool ok=false;
+    IndexPlan();
+    void run() noexcept;
+};
 const char* start_cache();
 bool load_audio_pages();
 unsigned audio_page_hits();

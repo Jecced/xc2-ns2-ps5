@@ -80,6 +80,34 @@ bool load_audio_pages() {
     return state().audio.load(catalog(),source()+".audio-v2.cache");
 }
 unsigned audio_page_hits() { return state().audio.hits(); }
+IndexPlan::IndexPlan() {
+    if (!state().hot) return;
+    for (auto& [id,tree]:catalog().images) for (auto& [name,e]:tree) {
+        if (!e.blocks) continue;
+        if (e.blocks->bytes()==e.size) { ++reused; continue; }
+        bool main=!id && name=="bf2.ard";
+        const char* label=main?"主世界":name.ends_with(".ard")?"追加内容":
+            name.starts_with("sound/music")?"背景音乐":
+            name=="sound/se.pck" || name=="sound/system.pck"?"环境音效":"角色语音";
+        jobs.push_back({&e,label,main});
+        total+=e.size;
+    }
+}
+void IndexPlan::run() noexcept {
+    try {
+        for (size_t i=0;i<jobs.size();++i) {
+            const auto& j=jobs[i];
+            auto& lane=j.main?state().reader->main:state().reader->other;
+            current=static_cast<unsigned>(i);
+            if (stop || !lane.scan(*j.file,j.main,progress[i],stop)) break;
+            // 独立读回刚发布的块表。写盘失败时不把内存进度误报为已持久化。
+            NupIndex check(*j.file,source());
+            if (check.bytes()!=j.file->size) break;
+            if (i+1==jobs.size()) ok=true;
+        }
+    } catch (...) { ok=false; }
+    finished=true;
+}
 unsigned note_slow() { return ++state().slow; }
 std::string read_stats() {
     auto& s=state();
@@ -117,6 +145,7 @@ bool warm_archive(bool later) {
     // 增强版首次访问约在 3830 MiB，允许读取器在此前台请求到达时提前让出。
     if (!active()) return false;
     auto& e=catalog().images.at(0).at("bf2.ard");
+    if (warmed()==e.size) return false;
     // 命中时从缓存供给标题画面，后台利用空闲时间继续建立完整主归档的进程内定位表。
     const bool resume=state().cache.ready();
     // 只有完整块索引和两层持久缓存均可用时才把后台解码移到标题出画之后。

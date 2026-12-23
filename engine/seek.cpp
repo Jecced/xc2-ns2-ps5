@@ -264,7 +264,7 @@ struct Stream {
         return true;
     }
     bool read(U pos,uint8_t* dst,size_t len,const std::atomic<unsigned>* interrupt=nullptr,
-              bool sparse=false) {
+              bool sparse=false,std::atomic<U>* scanProgress=nullptr) {
         U spacing=span;
         if (sparse) {
             // 覆盖整个压缩流，同时把额外内存限制在 256 MiB 内。
@@ -272,6 +272,7 @@ struct Stream {
             while (file.size/spacing>Journal::memoryLimit/std::max<U>(1,header.windowSize))
                 spacing*=2;
         }
+        if (scanProgress && !sparse) spacing=UINT64_MAX;
         auto it=journal.by_file.find(file.offset);
         const Point* p=nullptr;
         if (it!=journal.by_file.end()) {
@@ -290,6 +291,7 @@ struct Stream {
             while (last<=pos) {
                 if (interrupt && interrupt->load(std::memory_order_relaxed)) return true;
                 if (!step(ahead.get(),spacing)) return false;
+                if (scanProgress) scanProgress->store(last,std::memory_order_relaxed);
             }
             auto n=std::min<U>(last-pos,len);
             std::memcpy(dst,output.data()+(pos-first),n);
@@ -341,6 +343,16 @@ Reader::Reader(int fd,const std::string& scratch,U budget,unsigned streams,U fas
     p->limit=std::clamp(streams,1u,6u);
 }
 Reader::~Reader()=default;
+bool Reader::scan(const Entry& e,bool main,std::atomic<U>& progress,const std::atomic<unsigned>& stop) {
+    if (!e.blocks || e.codec!=1 || !e.size || p->worker.joinable()) return false;
+    std::lock_guard lock(p->guard);
+    Stream s(p->fd,e,p->journal);
+    uint8_t ignored{};
+    if (!s.init() || !s.read(e.size-1,&ignored,1,&stop,main,&progress) || stop.load() ||
+        !s.ended || s.last!=e.size || e.blocks->bytes()!=e.size) return false;
+    if (main) p->progress=e.size;
+    return true;
+}
 bool Reader::warm(const Entry& e,U limit,bool resume) {
     if (e.codec!=1 || limit<32*MiB || e.size<limit || p->worker.joinable()) return false;
     auto* state=p.get();
