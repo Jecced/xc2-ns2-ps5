@@ -14,6 +14,7 @@ import tempfile
 from check_title import profile, require
 from module_input import module_input
 from stage import SOURCES
+import assist_sites
 
 
 def stage(repo, dest):
@@ -59,6 +60,8 @@ def compile_modules(repo, exefs, out, jobs, sdk):
     for mod, base in modules:
         target = out / "lift" / mod
         sites = out / "tool/xc2/sites" / f"sites-{mod}.txt"
+        if mod == "main":
+            assist_sites.prepare(exefs / mod, sites, base)
         args = [sys.executable, "-B", "-m", "nxrecomp", "lift", exefs / mod, target,
                 "--game", "xc2ns2", "--name", mod, "--base", hex(base), "--jobs", str(jobs)]
         if sites.is_file():
@@ -70,6 +73,8 @@ def compile_modules(repo, exefs, out, jobs, sdk):
             sp.run(args, cwd=compiler, stdout=f, stderr=sp.STDOUT, check=True)
         text = log.read_text(encoding="utf-8")
         require(re.findall(r"not translated\s+(\d+)", text) == ["0"], f"请检查 {log}")
+        if mod == "main":
+            assist_sites.verify(target, base)
         print(text.rstrip().splitlines()[-1], flush=True)
         objects = out / "obj" / mod
         objects.mkdir(parents=True)
