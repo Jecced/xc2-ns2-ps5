@@ -24,6 +24,11 @@ int main() {
     assert(locate(root).exefs.empty());
     layout(p1);
     assert(locate(root).exefs==(p1/"exefs").string());
+    assert(xc::host::select_input(root,root).exefs==(p1/"exefs").string());
+    std::ofstream(root/"input.nup").put('x');
+    assert(xc::host::select_input(root,root).exefs.empty());
+    std::ofstream(root/"input.nup")<<std::string(128,'x');
+    assert(xc::host::select_input(root,root).romfs==(root/"input.nup").string());
     std::ofstream(p1/"exefs/main").close();
     assert(locate(root).exefs.empty());
     fs::remove_all(root);

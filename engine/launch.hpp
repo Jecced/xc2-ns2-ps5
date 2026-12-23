@@ -21,7 +21,7 @@ int xc2_registered_main(int argc,char** argv);
 int main(int,char**) {
     auto root=xc3n2_ps5_writable_root();
     if (!root || !*root) return 4;
-    auto paths=xc::host::locate(xc::host::directory("/app0/game") ? "/app0" : root);
+    auto paths=xc::host::select_input(root,"/app0");
     if (paths.exefs.empty()) {
         std::fprintf(stderr,"XC2: missing Program 1 ExeFS or RomFS\n");
         return 4;

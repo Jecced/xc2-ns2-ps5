@@ -11,6 +11,7 @@ import ps5_device
 import cache
 import saves
 import guard
+import package_port
 
 
 def once(text, old, new):
@@ -268,7 +269,7 @@ int xc3n2_vamm_contains(uint64_t addr) {""")
         s = s.replace("xc3n2-ps5", "xc2-ns2-ps5").replace("xc3n2.ini", "xc2ns2.ini")
         s = s.replace('"xc3n2"', '"xc2ns2"').replace("Xenoblade Chronicles 3", "Xenoblade Chronicles 2")
         s = s.replace("xc3n2_boot.log", "xc2ns2_boot.log")
-    return s
+    return package_port.apply(path, s, once, section)
 
 
 def prepare(source, output):

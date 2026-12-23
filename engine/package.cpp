@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "package.hpp"
+#include "seek.hpp"
+#include <cstdio>
+#include <fcntl.h>
+#include <unistd.h>
+
+namespace xc::pack {
+namespace {
+struct State {
+    int fd=-1;
+    std::string path;
+    Index index;
+    std::unique_ptr<Reader> reader;
+    ~State() { if (fd>=0) close(fd); }
+};
+State& state() { static State s; return s; }
+}
+bool active() { return state().fd>=0; }
+const std::string& source() { return state().path; }
+const Index& catalog() { return state().index; }
+bool mount(const std::string& path) {
+    if (active()) return source()==path;
+    int fd=open(path.c_str(),O_RDONLY);
+    if (fd<0) return false;
+    auto& s=state();
+    if (!parse(fd,s.index)) { close(fd); return false; }
+    s.path=path;
+    s.reader=std::make_unique<Reader>(fd,path+".seek-"+std::to_string(getpid()));
+    s.fd=fd;
+    return true;
+}
+std::string addon(uint64_t id) {
+    char suffix[24];
+    std::snprintf(suffix,sizeof suffix,"#%016llx",static_cast<unsigned long long>(id));
+    return source()+suffix;
+}
+const Tree* image(const std::string& path) {
+    if (!active()) return nullptr;
+    for (const auto& [id,tree]:catalog().images)
+        if ((id?addon(id):source())==path) return &tree;
+    return nullptr;
+}
+bool module(const std::string& name,std::vector<uint8_t>& out) {
+    const auto& files=catalog().modules;
+    auto i=files.find(name);
+    if (i==files.end() || i->second.size>128u<<20) return false;
+    out.resize(i->second.size);
+    return state().reader->read(i->second,0,out.data(),out.size());
+}
+bool read(const Tree& tree,const std::string& name,uint64_t offset,void* out,size_t n) {
+    auto i=tree.find(name);
+    return i!=tree.end() && state().reader->read(i->second,offset,out,n);
+}
+uint64_t history() { return active()?state().reader->scratch_bytes():0; }
+}

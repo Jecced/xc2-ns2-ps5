@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <cerrno>
 #include <string>
 #include <sys/stat.h>
 
@@ -23,5 +24,16 @@ inline Paths locate(const std::string& root) {
     for (auto file:{"rtld","main","subsdk0","subsdk1","subsdk2","subsdk3","sdk"})
         if (!valid_module(p.exefs+"/"+file)) return {};
     return p;
+}
+// 原包优先，存在但损坏时禁止静默切换到旧目录。
+inline Paths select_input(const std::string& root,const std::string& app) {
+    const auto path=root+"/input.nup";
+    struct stat s{};
+    if (stat(path.c_str(),&s)==0) {
+        if (!S_ISREG(s.st_mode) || s.st_size<128) return {};
+        return {path,path};
+    }
+    if (errno!=ENOENT) return {};
+    return locate(directory(app+"/game")?app:root);
 }
 }
