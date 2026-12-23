@@ -1,12 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <xc/pacing.hpp>
 #include "../engine/scene.hpp"
+#include "../engine/tone_cache.hpp"
 #include <cassert>
 #include <cstdio>
 #include <initializer_list>
 using namespace xc;
 
 int main() {
+    ps5::ToneCache tones;
+    int probes=0;
+    auto detect=[&] { ++probes; return ps5::ToneMatch{false,true}; };
+    assert(tones.lookup(2,"first",0,detect).xc2);
+    assert(!tones.lookup(2,"first",0,detect).generic && probes==1);
+    assert(tones.lookup(1026,"other",0,detect).xc2 && probes==2);
+    assert(tones.lookup(2,"first",0,detect).xc2 && probes==3);
+    assert(tones.lookup(2,"first",1,detect).xc2 && probes==4);
+    assert(tones.lookup(2,"",0,detect).xc2 && tones.lookup(2,"",0,detect).xc2 && probes==6);
     ps5::Camera camera;
     float vp[16]{};
     vp[11]=1;

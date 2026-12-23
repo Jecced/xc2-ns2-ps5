@@ -54,6 +54,15 @@ def adapt(path, s):
     elif name == "nvn_objects.cpp":
         s = cache.pool(s, once)
     elif name == "nvn_replay_pbr_hdr.cpp":
+        s = '#include "tone_cache.hpp"\n' + s
+        s = once(s, """    const bool is_generic_tm = fs && ncolor > 0 && target && extras::hdr_is_tonemap(fs->spirv, fs->hash);
+    const bool is_xc2_tm = fs && ncolor > 0 && target && extras::hdr_is_xc2_tonemap(fs->spirv, fs->hash);""", """    if (!fs || !ncolor || !target) return;
+    static xc::ps5::ToneCache tone_cache;
+    const auto [is_generic_tm,is_xc2_tm] = tone_cache.lookup(
+        reinterpret_cast<uintptr_t>(fs)>>4,fs->hash,fs->gen,[&] {
+            return xc::ps5::ToneMatch{extras::hdr_is_tonemap(fs->spirv,fs->hash),
+                                      extras::hdr_is_xc2_tonemap(fs->spirv,fs->hash)};
+        });""")
         # 同一 G-buffer 通道内通常复用深度纹理，保持已有强引用，避免逐次绘制先增再减。
         s = once(s, "        g_scene_depth = replay_host_depth_tex_ref();",
                  "        if (g_scene_depth.get() != depth_tex) g_scene_depth = replay_host_depth_tex_ref();")
