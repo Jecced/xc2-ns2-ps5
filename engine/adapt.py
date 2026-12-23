@@ -72,6 +72,8 @@ def adapt(path, s):
         s = once(s,"int64_t end = t0 + wt.spin;", "int64_t end = t0 + spin;")
     elif name == "nvn_objects.cpp":
         s = cache.pool(s, once)
+    elif name == "nvn_gpu_pool.cpp":
+        s = cache.memory_log(s, once)
     elif name == "nvn_replay_pbr_hdr.cpp":
         s = '#include "tone_cache.hpp"\n' + s
         s = once(s, """    const bool is_generic_tm = fs && ncolor > 0 && target && extras::hdr_is_tonemap(fs->spirv, fs->hash);

@@ -3,6 +3,10 @@
 
 def device(s, once):
     s = '#include "options.hpp"\n' + s
+    # PS5 共用内存。缩小默认池增长粒度，保留独立分配和纹理专用池。
+    s = once(s, "    aci.physicalDevice = physical_;", """
+    aci.preferredLargeHeapBlockSize = 64ull << 20;
+    aci.physicalDevice = physical_;""")
     s = once(s, "bool rba2 = false;", """bool rba2 = false;
     VkPhysicalDeviceRobustness2FeaturesEXT fg2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT};""")
     s = once(s, "if (x_prb && has_dext(VK_EXT_ROBUSTNESS_2_EXTENSION_NAME))",

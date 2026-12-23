@@ -1,6 +1,16 @@
 """把 PS5 版本化缓存接到 NVN 的实际加载、保存和预热路径。"""
 
 
+def memory_log(s, once):
+    return once(s, "    const VramLiveInfo vi = vram_live_info_impl();", """
+    const VramLiveInfo vi = vram_live_info_impl();
+    const auto mem=device().memory_stats();
+    const auto textures=device().stream_texture_pool_stats();
+    NXLOG_I(kTag, "VMA stats blocks=%llu allocations=%llu used_mib=%llu stream_mib=%llu",
+        (unsigned long long)mem.blocks,(unsigned long long)mem.allocations,
+        (unsigned long long)(mem.bytes>>20),(unsigned long long)(textures.bytes>>20));""")
+
+
 def pool(s, once):
     # PS5 对每个独立的 thread_local 都要执行一次 __emutls_get_address。
     # 合并同一线程的版本号和表，保留上游的注册锁、失效检查和地址界限。
