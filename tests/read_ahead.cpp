@@ -108,5 +108,28 @@ int main() {
         assert(r.history()==0);
     }
     std::puts("四类独立读取器并发读回通过");
+    {
+        Reader pages(11,"");
+        auto compare=[&](size_t pos,size_t len){
+            std::vector<uint8_t> v(len);
+            assert(pages.grouped(e,pos,v.data(),len));
+            for (size_t j=0;j<len;j++) assert(v[j]==sample(pos+j));
+        };
+        std::thread a(compare,4,48),b(compare,52,48);
+        a.join(); b.join();
+        assert(pages.page_hits()==1);
+        compare(65530,80);
+        compare(65538,8192);
+        assert(pages.page_hits()==3);
+        compare(total-10,10);
+        assert(!pages.grouped(e,total,&byte,1));
+        Entry flat{frame.size(),origin,frame.size(),0,1};
+        assert(pages.grouped(flat,0,&byte,1) && byte==frame[0]);
+        assert(pages.grouped(flat,flat.size-1,&byte,1) && byte==frame.back());
+        for (size_t j=0;j<12;++j) compare(j*65536,1);
+        compare(0,512);
+        compare(32768,20000);
+    }
+    std::puts("并发小读合并、跨页、末页、淘汰与大读旁路通过");
     std::puts("长跳读、跨块、回读、预取失败后重试及截断拒绝通过");
 }

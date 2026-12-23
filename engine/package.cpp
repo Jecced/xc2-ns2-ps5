@@ -57,7 +57,7 @@ bool read(const Tree& tree,const std::string& name,uint64_t offset,void* out,siz
     auto& s=state();
     if (e.codec && s.cache.get(e,offset,out,n)) return true;
     auto& reader=s.reader->select(&tree!=&s.index.images.at(0),name);
-    if (!reader.read(e,offset,out,n)) return false;
+    if (!reader.grouped(e,offset,out,n)) return false;
     if (e.codec) s.cache.remember(e,offset,out,n);
     return true;
 }
@@ -66,9 +66,12 @@ const char* start_cache() {
 }
 std::string finish_cache() {
     auto a=state().cache.finish();
+    auto& r=*state().reader;
+    const auto reused=r.main.page_hits()+r.audio.page_hits()+r.addon.page_hits()+r.other.page_hits();
     return "records="+std::to_string(a.records)+" bytes="+std::to_string(a.bytes)+
            " hits="+std::to_string(a.hits)+" misses="+std::to_string(a.misses)+
-           " bad="+std::to_string(a.bad)+" saved="+std::to_string(a.saved);
+           " bad="+std::to_string(a.bad)+" saved="+std::to_string(a.saved)+
+           " page_hits="+std::to_string(reused);
 }
 uint64_t history() { return active()?state().reader->history():0; }
 bool warm_archive() {

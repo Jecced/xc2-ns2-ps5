@@ -15,6 +15,8 @@ public:
     bool warm(const Entry& e,uint64_t limit);
     uint64_t warmed() const;
     bool read(const Entry& e,uint64_t pos,void* out,size_t len);
+    bool grouped(const Entry& e,uint64_t pos,void* out,size_t len);
+    uint64_t page_hits() const;
     uint64_t scratch_bytes() const;
 };
 }

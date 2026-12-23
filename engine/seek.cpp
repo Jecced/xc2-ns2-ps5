@@ -268,6 +268,14 @@ struct Stream {
 };
 }
 struct Reader::Impl {
+    struct Page {
+        Entry entry;
+        U start;
+        Bytes data;
+    };
+    std::mutex pages_guard;
+    std::list<Page> pages;
+    std::atomic<U> hits{};
     int fd;
     unsigned limit=6;
     std::mutex guard;
@@ -316,6 +324,40 @@ bool Reader::warm(const Entry& e,U limit) {
     } catch (...) { return false; }
 }
 uint64_t Reader::warmed() const { return p->progress.load(); }
+uint64_t Reader::page_hits() const { return p->hits.load(); }
+bool Reader::grouped(const Entry& e,U pos,void* out,size_t len) {
+    if (pos>e.size || len>e.size-pos || (!out && len)) return false;
+    if (!len || len>16384) return read(e,pos,out,len);
+    // 同组相邻小读合并为一次 64 KiB 读取。持锁填充，避免并发触发重复解码。
+    constexpr size_t page=64*1024;
+    auto* dst=static_cast<uint8_t*>(out);
+    std::lock_guard lock(p->pages_guard);
+    auto& pages=p->pages;
+    while (len) {
+        U start=pos-pos%page;
+        auto it=std::find_if(pages.begin(),pages.end(),[&](const auto& v){
+            const auto& a=v.entry;
+            return v.start==start && a.offset==e.offset && a.size==e.size && a.stored==e.stored &&
+                   a.tag==e.tag && a.codec==e.codec;
+        });
+        if (it==pages.end()) {
+            size_t n=std::min<U>(page,e.size-start);
+            Impl::Page next{e,start,Bytes(n)};
+            if (!read(e,start,next.data.data(),n)) return false;
+            if (pages.size()==8) pages.pop_back();
+            pages.push_front(std::move(next));
+        } else {
+            pages.splice(pages.begin(),pages,it);
+            ++p->hits;
+        }
+        auto& bytes=pages.front().data;
+        auto at=static_cast<size_t>(pos-start);
+        auto n=std::min(len,bytes.size()-at);
+        std::memcpy(dst,bytes.data()+at,n);
+        pos+=n; dst+=n; len-=n;
+    }
+    return true;
+}
 uint64_t Reader::scratch_bytes() const {
     std::lock_guard lock(p->guard);
     return p->journal.end;
