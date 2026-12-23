@@ -12,6 +12,9 @@ def patch(source, anchor, replacement):
 
 
 def adapt(s):
+    s = patch(s, "    float wsum = 0.0, wmax = 0.0;", """
+    float centreDepth = best_z;
+    float wsum = 0.0, wmax = 0.0;""")
     anchor = "    float total = min(hw + wmax, pc.max_weight);"
     return patch(s, anchor, r"""
     uint level = (pc.flags >> 8) & 3u;
@@ -21,6 +24,22 @@ def adapt(s):
         float moving = smoothstep(1.0, 16.0, length(displacement));
         float cap = level == 1u ? 4.0 : (level == 2u ? 2.0 : 1.0);
         hw = mix(hw, min(hw, wmax * cap), moving);
+        // 前景与背景交界处，最近深度的速度未必适合当前像素。
+        // 判断相对深度差，不依赖深度轴方向。静态同色边缘不额外减权。
+        vec3 hY = ycocg(hist);
+        vec3 cY = ycocg(cur);
+        float mismatch = smoothstep(0.025, 0.20, length(hY - cY));
+        float zScale = max(1e-5, min(abs(centreDepth), abs(best_z)));
+        float edge = smoothstep(0.015, 0.18, abs(centreDepth - best_z) / zScale);
+        float different = 0.0;
+        if ((pc.flags & kMotionOut) == 0u && any(notEqual(best, region(ic)))) {
+            ivec2 center = aux(pc.mv_base, pc.mv_ratio, region(ic));
+            vec2 own = texelFetch(u_motion, center, 0).rg * pc.mv_scale + pc.mv_offset;
+            different = smoothstep(0.6, 5.0, length(own * vec2(2560,1440) - displacement));
+        }
+        float reject = max(different, max(edge, moving) * mismatch);
+        float strength = level == 1u ? 0.55 : (level == 2u ? 0.85 : 1.0);
+        hw *= 1.0 - strength * reject;
     }
 """ + anchor)
 
