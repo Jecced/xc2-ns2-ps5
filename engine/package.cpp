@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "package.hpp"
 #include "seek.hpp"
+#include "boot_cache.hpp"
 #include <cstdio>
 #include <fcntl.h>
 #include <unistd.h>
@@ -11,6 +12,7 @@ struct State {
     int fd=-1;
     std::string path;
     Index index;
+    BootCache cache;
     std::unique_ptr<Reader> reader;
     ~State() { reader.reset(); if (fd>=0) close(fd); }
 };
@@ -50,7 +52,22 @@ bool module(const std::string& name,std::vector<uint8_t>& out) {
 }
 bool read(const Tree& tree,const std::string& name,uint64_t offset,void* out,size_t n) {
     auto i=tree.find(name);
-    return i!=tree.end() && state().reader->read(i->second,offset,out,n);
+    if (i==tree.end()) return false;
+    auto& e=i->second;
+    auto& s=state();
+    if (e.codec && s.cache.get(e,offset,out,n)) return true;
+    if (!s.reader->read(e,offset,out,n)) return false;
+    if (e.codec) s.cache.remember(e,offset,out,n);
+    return true;
+}
+const char* start_cache() {
+    return state().cache.start(source()+".boot-v1.cache",catalog().archive_id);
+}
+std::string finish_cache() {
+    auto a=state().cache.finish();
+    return "records="+std::to_string(a.records)+" bytes="+std::to_string(a.bytes)+
+           " hits="+std::to_string(a.hits)+" misses="+std::to_string(a.misses)+
+           " bad="+std::to_string(a.bad)+" saved="+std::to_string(a.saved);
 }
 uint64_t history() { return active()?state().reader->scratch_bytes():0; }
 bool warm_archive() {

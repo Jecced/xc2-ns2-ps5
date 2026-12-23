@@ -10,6 +10,7 @@ namespace xc::pack {
 struct Entry {
     uint64_t size, offset, stored;
     unsigned codec;
+    uint64_t tag=0; // 目录中内容摘要的前 64 位，辅助区分各资源版本。
 };
 using Tree = std::map<std::string,Entry>;
 struct Index {

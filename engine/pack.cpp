@@ -43,7 +43,7 @@ struct Table {
                 if (!walk(k,tree,prefix+s+"/",depth+1)) return false;
                 continue;
             }
-            Entry e{u64(p+8),u64(p+16),u64(p+24),p[64]};
+            Entry e{u64(p+8),u64(p+16),u64(p+24),p[64],u64(p+32)};
             if (seen[k]++ || e.codec>1 || e.size>64ull<<30 || e.offset>limit ||
                 e.stored>limit-e.offset || (e.stored && e.offset<data) ||
                 (!e.codec && e.size!=e.stored) || (e.codec && !e.stored) ||

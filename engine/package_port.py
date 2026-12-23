@@ -4,6 +4,11 @@
 def apply(path, s, once, section):
     name = path.name
     if name == "xc2_boot.cpp":
+        anchor = '                xc2::prompts::tick();'
+        s = once(s, anchor, anchor + '''
+                static unsigned boot_ticks=0;
+                if (xc::pack::active() && boot_ticks<900 && ++boot_ticks==900)
+                    NXLOG_I("package","startup cache %s",xc::pack::finish_cache().c_str());''')
         anchor = '    const uint64_t main_base = module_base("main");'
         s = once(s, anchor, anchor + '''
     if (xc::pack::active() && nxrt::config_get_bool("fs","archive_warmup",true) && xc::pack::warm_archive())
@@ -13,6 +18,8 @@ def apply(path, s, once, section):
     if (exefs.ends_with(".nup")) {
         if (!xc::pack::mount(exefs)) die("invalid XC2 Program 1 package");
         const auto& cat=xc::pack::catalog();
+        if (nxrt::config_get_bool("fs","startup_cache",true))
+            NXLOG_I("package","startup cache %s",xc::pack::start_cache());
         NXLOG_I("package","NUP direct: modules=%zu images=%zu base=%zu no directory fallback",
                 cat.modules.size(),cat.images.size(),cat.images.at(0).size());
     } else if (nxrt::config_get_bool("fs","require_nup",false)) die("input.nup required");''')

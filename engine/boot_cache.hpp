@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// 只记录启动期的实际读取区间。不保存路径、解码器状态、程序模块或存档。
+#pragma once
+#include "pack.hpp"
+#include "common/xxhash.h"
+#include <atomic>
+#include <cerrno>
+#include <cstdio>
+#include <fcntl.h>
+#include <mutex>
+#include <sys/stat.h>
+#include <tuple>
+#include <utility>
+#include <unistd.h>
+
+namespace xc::pack {
+class BootCache {
+    using U=uint64_t;
+    using Id=std::array<uint8_t,64>;
+    using Key=std::tuple<U,U,U,U>;
+    static constexpr U magic=0x31434f4f42324358ull;
+    static constexpr U limit=192ull<<20, maxRows=32768;
+    struct Header { U format,bytes,count,checksum; Id id; };
+    struct Row {
+        U source,tag,pos,len,slot,hash;
+        Key key() const { return {source,tag,pos,len}; }
+    };
+    std::string file,tmp;
+    Id id{};
+    std::map<Key,Row> index;
+    std::mutex guard;
+    int fd=-1;
+    U used=0;
+    bool recording=false;
+    std::atomic<bool> accepting{};
+    std::atomic<U> hits{},misses{},bad{};
+    bool put(U at,const void* ptr,size_t n) {
+        auto b=static_cast<const uint8_t*>(ptr);
+        while (n) {
+            ssize_t r=pwrite(fd,b,n,at);
+            if (r<0 && errno==EINTR) continue;
+            if (r<=0) return false;
+            at+=r; b+=r; n-=r;
+        }
+        return true;
+    }
+    bool restore() {
+        Header h{};
+        struct stat st{};
+        if (fd<0 || fstat(fd,&st) || !S_ISREG(st.st_mode) || !fetch(fd,0,&h,sizeof h) ||
+            h.format!=magic || h.id!=id || !h.count || h.count>maxRows || h.bytes>limit ||
+            U(st.st_size)!=sizeof h+h.bytes+h.count*sizeof(Row)) return false;
+        std::vector<Row> rows(h.count);
+        const auto n=rows.size()*sizeof(Row);
+        if (!fetch(fd,sizeof h+h.bytes,rows.data(),n) ||
+            XXH64(rows.data(),n,magic)!=h.checksum) return false;
+        for (auto& r:rows) {
+            if (!r.len || r.slot>h.bytes || r.len>h.bytes-r.slot ||
+                !index.emplace(r.key(),r).second) return false;
+        }
+        used=h.bytes;
+        return true;
+    }
+public:
+    struct Stats { U records,bytes,hits,misses,bad; bool saved; };
+    ~BootCache() { if (fd>=0) close(fd); }
+    // 挂载时调用一次。只在临时文件完整写入后才替换旧缓存。
+    const char* start(const std::string& path,const Id& identity) {
+        file=path; id=identity;
+        fd=open(file.c_str(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+        if (restore()) { accepting=true; return "ready"; }
+        if (fd>=0) close(fd);
+        index.clear();
+        tmp=file+".partial";
+        // 若上次异常退出，只移除本缓存的临时目录项，不跟随链接。
+        if (unlink(tmp.c_str()) && errno!=ENOENT) { fd=-1; return "disabled"; }
+        fd=open(tmp.c_str(),O_RDWR|O_CREAT|O_EXCL,0600);
+        if (fd<0) return "disabled";
+        recording=true;
+        accepting=true;
+        return "recording";
+    }
+    bool ready() const { return accepting && !recording; }
+    bool get(const Entry& e,U pos,void* out,size_t len) {
+        if (!ready() || !e.tag || !len || !out || pos>e.size || len>e.size-pos) return false;
+        // 已发布的索引不可变，允许多线程同时读。
+        const auto& rows=std::as_const(index);
+        auto it=rows.find({e.offset,e.tag,pos,len});
+        if (it==rows.end()) { ++misses; return false; }
+        auto& r=it->second;
+        if (!fetch(fd,sizeof(Header)+r.slot,out,len) || XXH64(out,len,e.tag^pos)!=r.hash) {
+            ++bad;
+            if (accepting.exchange(false)) unlink(file.c_str());
+            return false;
+        }
+        ++hits;
+        return true;
+    }
+    void remember(const Entry& e,U pos,const void* data,size_t n) {
+        if (!recording || !accepting || !e.tag || !n || !data || pos>e.size || n>e.size-pos) return;
+        std::lock_guard lock(guard);
+        if (!accepting || index.size()>=maxRows || n>limit-used) return;
+        Row r{e.offset,e.tag,pos,n,used,0};
+        if (index.count(r.key())) return;
+        r.hash=XXH64(data,n,e.tag^pos);
+        if (!put(sizeof(Header)+used,data,n)) { accepting=false; return; }
+        index.emplace(r.key(),r);
+        used+=n;
+    }
+    Stats finish() {
+        std::lock_guard lock(guard);
+        bool saved=false;
+        if (recording && accepting.exchange(false) && !index.empty()) {
+            std::vector<Row> rows;
+            rows.reserve(index.size());
+            for (auto& pair:index) rows.push_back(pair.second);
+            const auto n=rows.size()*sizeof(Row);
+            Header h{magic,used,rows.size(),XXH64(rows.data(),n,magic),id};
+            saved=put(sizeof h+used,rows.data(),n) && put(0,&h,sizeof h) &&
+                  !std::rename(tmp.c_str(),file.c_str());
+        }
+        return {index.size(),used,hits.load(),misses.load(),bad.load(),saved};
+    }
+};
+}
