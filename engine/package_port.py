@@ -20,6 +20,17 @@ def apply(path, s, once, section):
             if (!xc::pack::module(g.file,bytes)) die("NUP module read failed: %s",g.file);
             m=nxrt::module_load_nso_memory(bytes.data(),bytes.size(),lo,&err);
         } else m=nxrt::module_load_nso_file(path.c_str(),lo,&err);'''.lstrip())
+    elif name in ("xc2_nav_mesh.cpp", "xc2_toon_grad.cpp"):
+        # 这两处使用流迭代器、末尾定位和 64 位绝对定位，不经过游戏文件服务。
+        patterns = ("f(arh_path,", "ard(arh.ard_path,", "ard(ard_path,") if name == "xc2_nav_mesh.cpp" else (
+            "f(path,", "f(ard_path,", "(ard,")
+        for token in patterns:
+            s = once(s, "std::ifstream" + ("" if token.startswith("(") else " ") + token,
+                     "xc::pack::ArchiveInput" + ("" if token.startswith("(") else " ") + token)
+        return '#include "archive_input.hpp"\n' + s
+    elif name == "xc2_nav_overlay.cpp":
+        s = once(s, 'const std::string romfs = nxrt::config_get_str("fs", "romfs", "game/romfs");',
+                 'const std::string romfs = xc::pack::active() ? xc::pack::source() : nxrt::config_get_str("fs", "romfs", "game/romfs");')
     elif name == "xc3n2_stubs_ps5.cpp":
         anchor = "    for (const char *r : kRoots) {"
         return once(s, anchor, '''    for (const char *r : kRoots) {
