@@ -188,7 +188,9 @@ bool scan(Node& dir, std::string& msg) {
         s = '#include "scene.hpp"\n' + s
         s = once(s, "hudless_want_every_frame(wanted ||", "hudless_want_every_frame(xc::ps5::want_scene.load() || wanted ||")
     elif name == "play.cpp" and path.parent.name == "play":
-        s = '#include "target.hpp"\n' + s
+        s = '#include "target.hpp"\n#include "menu_pad.hpp"\n' + s
+        key = "    c.prompt_confirm = st.pad_cfg_prompt_confirm.load(std::memory_order_relaxed);"
+        s = once(s, key, key + "\n    xc::ps5::apply_layout(c,xc::ps5::layout.load());")
         anchor = "    st.vib[hand][0].store(v.amp_low);"
         s = once(s, anchor, """    if (v.amp_low>=st.vib[1-hand][0].load()) xc::ps5::low_hz=v.freq_low;
     if (v.amp_high>=st.vib[1-hand][1].load()) xc::ps5::high_hz=v.freq_high;

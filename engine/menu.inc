@@ -96,6 +96,19 @@ void draw_ps5_menu(const FrameInfo& f) {
         ImGui::TextDisabled("屏幕显示与文件日志独立。关闭显示不会停止记录日志。");
         if (ImGui::Button("返回游戏",{-1,0})) visible.store(false,std::memory_order_release);
         if (ImGui::CollapsingHeader("手柄与快捷键")) {
+            const char* layouts[]={"自动（沿用原配置）","PS5 位置  × 确认","任天堂位置  ○ 确认，PS 图标","任天堂位置  ○ 确认，ABXY 图标"};
+            int layout=fg::layout.load();
+            if (ImGui::Combo("游戏按键布局",&layout,layouts,4)) {
+                bool ok=config_write("ps5","button_layout",std::to_string(layout));
+                if (ok) fg::layout=layout;
+                saved(ok);
+            }
+            if (fg::layout.load()>=2) {
+                ImGui::TextColored(gold,"游戏内   ○ = A    × = B    △ = X    □ = Y");
+            } else if (fg::layout.load()==1) {
+                ImGui::TextColored(gold,"非战斗   × = A    ○ = B    △ = X    □ = Y");
+            }
+            ImGui::TextUnformatted("L1 / R1 对应 L / R，L2 / R2 对应 ZL / ZR。");
             bool hold=fg::hold_menu.load();
             if (ImGui::Checkbox("长按触摸板打开设置",&hold)) {
                 bool ok=config_write("ps5","hold_menu",hold?"true":"false");
@@ -104,7 +117,7 @@ void draw_ps5_menu(const FrameInfo& f) {
             }
             option("启动时提示设置入口","start_hint",start_hint);
             ImGui::TextUnformatted("备用入口    触摸板 + Options    或    L1 + R1 + Options");
-            ImGui::TextUnformatted("触摸板短按对应减号，Options 对应加号。");
+            ImGui::TextUnformatted("短按触摸板打开地图（减号），Options 打开菜单（加号）。");
             ImGui::TextUnformatted("设置内固定 × 确认、○ 返回。战斗按游戏提示操作。");
             int vibration=fg::strength.load();
             if (ImGui::SliderInt("手柄振动",&vibration,0,100,"%d%%")) {
@@ -113,6 +126,16 @@ void draw_ps5_menu(const FrameInfo& f) {
             }
             if (vibration_dirty && !ImGui::IsItemActive()) flush_sliders();
             if (ImGui::Button("测试振动")) fg::pulse=true;
+        }
+        if (ImGui::CollapsingHeader("游戏辅助")) {
+            auto assist=[&](const char* label,const char* key) {
+                bool value=config_get_bool("xc2",key,false);
+                if (ImGui::Checkbox(label,&value)) save("xc2",key,value?"true":"false");
+            };
+            assist("即时切换队伍领袖","party_switch");
+            ImGui::TextDisabled("按住 L1，□ / ○ 切换御刃者，探索时 × / △ 切换异刃。");
+            assist("光焰同屏","dual_aegis");
+            ImGui::TextDisabled("仅在符合剧情和队伍条件的探索场景生效。");
         }
         if (ImGui::CollapsingHeader("画面与游戏帧率")) {
             ImGui::TextDisabled("内部分辨率和游戏帧率在重启游戏后生效。");

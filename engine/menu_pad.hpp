@@ -7,6 +7,15 @@ namespace xc::ps5 {
 inline std::atomic<bool> hold_menu{true};
 inline std::atomic<bool> pad_seen{};
 inline std::atomic<unsigned> hold_progress{};
+// 保留旧配置、PS 图标叉键确认、PS 图标圆圈确认、任天堂原图标。
+inline std::atomic<int> layout{};
+template<class Config>
+void apply_layout(Config& c,int choice) {
+    if (choice<1 || choice>3) return;
+    c.label_abxy=false;
+    c.prompt_style=choice==3?0:2;
+    c.prompt_confirm=choice==1?0:1;
+}
 
 struct PadKeys {
     uint64_t minus,plus,l,r,a,b;

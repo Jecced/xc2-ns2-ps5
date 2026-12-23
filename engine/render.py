@@ -88,6 +88,7 @@ def menu(s, once, section):
         xc::ps5::monitor.logging=config_get_bool("ps5","debug_log",false);
         s.show_frametime=config_get_bool("ps5","show_frametime",true);
         xc::ps5::hold_menu=config_get_bool("ps5","hold_menu",true);
+        xc::ps5::layout=std::clamp<int64_t>(config_get_int("ps5","button_layout",0),0,3);
         s.start_hint=config_get_bool("ps5","start_hint",true);
         s.compact_hud=config_get_bool("ps5","compact_hud",false);
         if (s.hud_pos) s.last_hud_pos=s.hud_pos;

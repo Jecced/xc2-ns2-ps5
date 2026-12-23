@@ -4,6 +4,16 @@
 
 int main() {
     using namespace xc::ps5;
+    struct Config { bool label_abxy; int prompt_style,prompt_confirm; };
+    Config cfg{true,4,0};
+    apply_layout(cfg,0);
+    assert(cfg.label_abxy && cfg.prompt_style==4);
+    apply_layout(cfg,1);
+    assert(!cfg.label_abxy && cfg.prompt_style==2 && !cfg.prompt_confirm);
+    apply_layout(cfg,2);
+    assert(!cfg.label_abxy && cfg.prompt_style==2 && cfg.prompt_confirm==1);
+    apply_layout(cfg,3);
+    assert(!cfg.label_abxy && cfg.prompt_style==0 && cfg.prompt_confirm==1);
     constexpr PadKeys k{1,2,4,8,16,32};
     MenuPad p;
     auto tick=[&](uint64_t t, uint64_t raw, bool blocked=false, unsigned face=0) {
