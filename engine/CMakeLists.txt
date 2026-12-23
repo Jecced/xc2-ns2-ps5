@@ -17,6 +17,8 @@ if(NOT n EQUAL 32)
   message(FATAL_ERROR "XC2 组件清单变化 ${n}")
 endif()
 file(GLOB zstd "${T}/zstd/lib/common/*.c" "${T}/zstd/lib/compress/*.c" "${T}/zstd/lib/decompress/*.c")
+# 大型单帧解码是启动关键路径，仅覆盖读包和 Zstd 的体积优化选项。
+set_property(SOURCE seek.cpp ${zstd} APPEND PROPERTY COMPILE_OPTIONS -O3)
 # 使用上游模块表接口，私有模块由最终宿主注册。
 set_source_files_properties("${U}/xc2/src/xc2_boot.cpp" PROPERTIES COMPILE_DEFINITIONS XC2_RT_DLL=1)
 # audren 的断言带有 __FILE__，避免本机构建根目录进入目标文件。

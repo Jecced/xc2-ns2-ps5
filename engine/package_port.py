@@ -148,9 +148,9 @@ def apply(path, s, once, section):
             if (ms>=100) {
                 static std::atomic<unsigned> slow{};
                 if (slow.fetch_add(1)<24)
-                    NXLOG_I("package","slow read %s offset=%llu MiB size=%llu KiB time=%llu ms warmed=%llu MiB",
+                    NXLOG_I("package","slow read %s offset=%llu MiB size=%llu bytes time=%llu ms warmed=%llu MiB",
                         key=="/bf2.ard"?"main":key.ends_with(".ard")?"addon":key.ends_with(".pck")?"audio":"other",
-                        (unsigned long long)(ofs>>20),(unsigned long long)(n>>10),(unsigned long long)ms,
+                        (unsigned long long)(ofs>>20),(unsigned long long)n,(unsigned long long)ms,
                         (unsigned long long)(xc::pack::warmed()>>20));
             }
             static std::atomic<bool> reported{false};

@@ -54,7 +54,8 @@ bool read(const Tree& tree,const std::string& name,uint64_t offset,void* out,siz
 }
 uint64_t history() { return active()?state().reader->scratch_bytes():0; }
 bool warm_archive() {
-    return active() && state().reader->warm(catalog().images.at(0).at("bf2.ard"),3ull<<30);
+    // 增强版首次访问约在 3830 MiB，允许读取器在此前台请求到达时提前让出。
+    return active() && state().reader->warm(catalog().images.at(0).at("bf2.ard"),3840ull<<20);
 }
 uint64_t warmed() { return active()?state().reader->warmed():0; }
 }
