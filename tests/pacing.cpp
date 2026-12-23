@@ -44,6 +44,14 @@ int main() {
     assert(gate.release);
     gate.begin();
     assert(!gate.probe && !gate.release);
+    assert(!gate.fill_gap(true,false));
+    gate.continuous=true;
+    assert(gate.fill_gap(true,false));
+    assert(!gate.fill_gap(false,false) && !gate.fill_gap(true,true));
+    gate.paced=true;
+    assert(!gate.fill_gap(true,false));
+    gate.begin();
+    assert(!gate.continuous);
     ps5::MarginFeedback feedback;
     assert(feedback.update(true,0,0,0.5)==1200);
     assert(feedback.update(true,0,0,0.5)==1250);

@@ -346,6 +346,17 @@ bool scan(Node& dir, std::string& msg) {
         head, tail = s.split("void frame_boundary_tick() {")
         tail = once(tail, "st.limiter.begin_frame_nohook();",
                     "st.limiter.begin_frame_nohook(); xc::ps5::boundary.paced=true;")
+        # 提前提交时两个主循环边界之间可能还没有送显。只补时钟，不重复入队。
+        tail = once(tail, "    if (!extras::pace_boundary_due()) return;", """    if (!extras::pace_boundary_due()) {
+        auto& gate=xc::ps5::boundary;
+        auto* ll=extras::lowlat();
+        if (gate.fill_gap(extras::pace_in_main(),ll && ll->paces_frames())) {
+            st.limiter.begin_frame_nohook();
+            extras::pace_boundary_done();
+            gate.paced=true;
+        }
+        return;
+    }""")
         s = '#include "render_budget.hpp"\n' + head + "void frame_boundary_tick() {" + tail
         s = '#include "target.hpp"\n#include "menu_pad.hpp"\n' + s
         key = "    c.prompt_confirm = st.pad_cfg_prompt_confirm.load(std::memory_order_relaxed);"
@@ -389,6 +400,9 @@ bool scan(Node& dir, std::string& msg) {
             auto* outer=nxrt::play::limiter();
             const auto ok=field && !xc::ps5::ui_paused.load() &&
                 !nxrt::frame_limiter_unpaced() && !nxrt::media::is_movie_playing();
+            static const bool continuous=nxrt::config_get_bool("xc2","continuous_pacing",false);
+            gate.continuous=continuous && ok && outer &&
+                xc::ps5::margin_us(1,outer->effective_fps(),true);
             gate.probe=xc::ps5::in_probe(armed,ok && outer &&
                 xc::ps5::margin_us(1,outer->effective_fps(),true),now-epoch);
             static bool probing=false;

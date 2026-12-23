@@ -10,11 +10,14 @@ inline std::atomic<float> render_margin_s{};
 inline std::atomic<int> margin_limit_us{1500};
 // 仅在本次边界确实经过外层限帧后交接。其他线程、跳过边界和过场继续原等待。
 struct Boundary {
-    bool paced=false, release=false, sampled=false, probe=false;
+    bool paced=false, release=false, sampled=false, probe=false, continuous=false;
     unsigned frames=0, handed=0, polls=0, steps=0;
     double seconds=0;
     uint64_t start=0;
-    void begin() { paced=release=sampled=probe=false; }
+    void begin() { paced=release=sampled=probe=continuous=false; }
+    bool fill_gap(bool main,bool driver) const {
+        return continuous && main && !driver && !paced && !probe;
+    }
     void finish(bool enabled,int margin) { release=enabled && (paced || probe) && margin>0; }
     void sample(float step) {
         if (!sampled) { sampled=true; seconds+=step; ++steps; }
