@@ -8,6 +8,15 @@
 int main() {
     namespace fs=std::filesystem;
     using namespace xc::ps5;
+    SnapshotSchedule schedule;
+    assert(schedule.due(false,false,1));
+    assert(!schedule.due(true,false,1));
+    assert(schedule.due(true,true,1));
+    assert(!schedule.due(true,false,32));
+    assert(schedule.due(true,false,33));
+    for (int i=0;i<4;i++) assert(!schedule.due(true,false,34));
+    assert(schedule.due(true,false,34));
+    assert(schedule.due(false,false,34));
     auto root=fs::temp_directory_path()/("xc-pipe-"+std::to_string(getpid()));
     assert(fs::create_directory(root));
     auto path=root/"pipeline";

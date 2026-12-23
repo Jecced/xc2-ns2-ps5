@@ -49,6 +49,7 @@ xc::ps5::PipelineKey xc_key;''')
     std::memcpy(xc_key.header.uuid.data(),props.pipelineCacheUUID,VK_UUID_SIZE);
     std::unique_ptr<uint8_t[]> bytes;
     auto data=xc_key.restore(g_cache_path.c_str(),bytes);
+    xc::ps5::snapshot_ready=false;
 """)
     s = once(s, """        vkCreatePipelineCache(vkdev(), &ci, nullptr, &g_cache);
     } else if (!data.empty()) {""", """        g_cache=VK_NULL_HANDLE;
@@ -58,6 +59,7 @@ xc::ps5::PipelineKey xc_key;''')
         } else xc::ps5::cache_status="驱动拒绝，重建";
         g_cache_big.store(false);
     } else if (!data.empty()) {
+        xc::ps5::snapshot_ready=true;
         xc::ps5::cache_status="载入成功";""")
     return section(s, "    NXFT(\"pipe.cache.save\");", "\n}\n\n}  // namespace", """
     NXFT("pipe.cache.save");
@@ -88,16 +90,33 @@ xc::ps5::PipelineKey xc_key;''')
     }
     // 慢速校验和落盘不占用管线编译锁。失败时保留旧文件并允许下次保存。
     if (key.persist(path.c_str(),{data.get(),n})==xc::WriteResult::failed) {
+        xc::ps5::snapshot_ready=false;
         g_new_since_save.fetch_add(3000);
         g_cache_dirty.store(true);
         xc::ps5::cache_status="写入失败";
         return;
     }
     g_cache_big.store(n>=(64u<<20));
+    xc::ps5::snapshot_ready=true;
     xc::ps5::cache_status="已保存";""")
 
 
 def prewarm(s, once):
+    s = '#include "pipeline.hpp"\n' + s
+    s = once(s, '    uint64_t logged = 0;', '''    uint64_t logged = 0;
+    xc::ps5::SnapshotSchedule snapshots;''')
+    s = once(s, '            next_cache_save = now_tp + std::chrono::seconds(30);', '''
+            next_cache_save = now_tp + std::chrono::seconds(30);
+            if (!snapshots.due(xc::ps5::snapshot_ready.load(),xc::ps5::game_paused.load(),g_stats.recorded)) {
+                if (snapshots.skipped==1) NXLOG_I(kTag,"snapshot postponed recorded=%llu",
+                    static_cast<unsigned long long>(g_stats.recorded));
+                continue;
+            }''')
+    s = once(s, '            pipeline_cache_save();', '''
+            auto t0=std::chrono::steady_clock::now();
+            pipeline_cache_save();
+            NXLOG_I(kTag,"snapshot elapsed_ms=%.2f",std::chrono::duration<double,std::milli>(
+                std::chrono::steady_clock::now()-t0).count());''')
     s = once(s, '        load_file();', '''        g_path += ".xc2-v1";
         load_file();''')
     s = once(s, 'std::clamp<int64_t>(hw / 6, 1, 4)',

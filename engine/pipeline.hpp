@@ -14,6 +14,21 @@ struct PipelineHeader {
 };
 static_assert(sizeof(PipelineHeader)==32);
 inline constexpr size_t cache_limit=512u<<20;
+inline std::atomic<bool> snapshot_ready{};
+// 预热旧管线也会标脏。已有有效快照时，小批变化留到暂停或下一次合批。
+struct SnapshotSchedule {
+    uint64_t recorded{};
+    unsigned skipped{};
+    bool due(bool ready,bool paused,uint64_t total) {
+        if (ready && !paused && total>=recorded && total-recorded<32 && skipped<4) {
+            ++skipped;
+            return false;
+        }
+        recorded=total;
+        skipped=0;
+        return true;
+    }
+};
 struct PipelineKey {
     PipelineHeader header{};
     uint32_t driver{};
