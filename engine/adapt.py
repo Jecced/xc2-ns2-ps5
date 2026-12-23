@@ -310,6 +310,41 @@ bool scan(Node& dir, std::string& msg) {
         s = once(s, "0x4000000000ULL - a", "xc2_vamm_end() - a")
         s = s.replace("inside PS5 W3 [160, 256) GiB", "in the reserved guest window")
     elif name == "xc3n2_memory_ps5.cpp":
+        s = '#include "vamm_commit.hpp"\n#include "temporal.hpp"\n' + s
+        a = s.index("int xc3n2_vamm_commit(")
+        b = s.index("int xc3n2_vamm_decommit(", a)
+        fn = s[a:b]
+        fn = section(fn, "    for (uint64_t u = u0;", "        int64_t phys = 0;", """
+    if (!size) return 1;
+    auto allocate = [&](uint64_t u) -> bool {
+""")
+        fn = once(fn, "            size_t avail = 0;", """            ++xc::ps5::dmem_failures;
+            size_t avail = 0;""")
+        fn = section(fn, "        g_vamm_units.emplace(", "#else", """
+        g_vamm_units.emplace(u, VammUnit{phys, 0});
+        return true;
+    };
+    auto undo = [&](uint64_t u, int64_t phys) {
+        if (sceKernelMunmap(reinterpret_cast<void *>(static_cast<uintptr_t>(u)), kVammUnit) != 0) {
+            NXLOG_E("vamm", "rollback unmap failed");
+            vamm_ready = false;
+            return false;
+        }
+        const int rc = sceKernelReleaseDirectMemory(phys, kVammUnit);
+        if (rc != 0 || !vamm_reserve_unit_locked(u)) {
+            NXLOG_E("vamm", "rollback release/reserve failed rc=%d", rc);
+            vamm_ready = false;
+        }
+        return true;
+    };
+    const bool ok = xc::ps5::commit_units(g_vamm_units,u0,u1,kVammUnit,allocate,undo,
+        [&](uint64_t u) { return vamm_mask(u, addr, end); });
+    xc::ps5::vamm_mib = unsigned(g_vamm_units.size() >> 4);
+    return ok;
+""")
+        s = s[:a] + fn + s[b:]
+        s = once(s, "            g_vamm_units.erase(it);",
+                 "            g_vamm_units.erase(it);\n            xc::ps5::vamm_mib = unsigned(g_vamm_units.size() >> 4);")
         # 增强版会预留两个 60 GiB 的区间。只允许在成功预留的地址内提交物理内存。
         s = once(s, "kVammEnd   = 0x4000000000ULL;", "kVammEnd   = kVammBase + nxrt::mem::kAliasSize;")
         s = once(s, "kVammBase  = 0x2800000000ULL;", "kVammBase  = 0x4800000000ULL;")
