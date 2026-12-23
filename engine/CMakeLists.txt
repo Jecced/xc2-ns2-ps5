@@ -19,6 +19,16 @@ endif()
 file(GLOB zstd "${T}/zstd/lib/common/*.c" "${T}/zstd/lib/compress/*.c" "${T}/zstd/lib/decompress/*.c")
 # 大型单帧解码是启动关键路径，仅覆盖读包和 Zstd 的体积优化选项。
 set_property(SOURCE seek.cpp ${zstd} APPEND PROPERTY COMPILE_OPTIONS -O3)
+# 实机每帧约一万条 NVN 指令。仅为录制、回放和资源查找覆盖 -Os，保留原浮点语义。
+set(nvn_hot "")
+foreach(unit IN ITEMS api_cmdbuf api_cmd_work api_cmd_state api_vertex nvn_cmd_handles
+    nvn_loader nvn_register nvn_objects nvn_gpu nvn_gpu_pool nvn_gpu_texture nvn_replay
+    nvn_pipeline nvn_texture_registry nvn_texup nvn_present)
+  list(APPEND nvn_hot "${E}/src/gfx/nvn/${unit}.cpp")
+endforeach()
+set_property(SOURCE ${nvn_hot} APPEND PROPERTY COMPILE_OPTIONS -O3 -mtune=znver2)
+set_property(SOURCE "${E}/src/gfx/nvn/nvn_pipeline.cpp" APPEND PROPERTY COMPILE_OPTIONS -msse4.2)
+set_property(SOURCE "${E}/src/core/dispatch.cpp" APPEND PROPERTY COMPILE_OPTIONS -O3 -mtune=znver2)
 # 使用上游模块表接口，私有模块由最终宿主注册。
 set_source_files_properties("${U}/xc2/src/xc2_boot.cpp" PROPERTIES COMPILE_DEFINITIONS XC2_RT_DLL=1)
 # audren 的断言带有 __FILE__，避免本机构建根目录进入目标文件。

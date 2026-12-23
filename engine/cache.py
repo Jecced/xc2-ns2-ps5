@@ -2,7 +2,27 @@
 
 
 def pipeline(s, once, section):
-    s = '#include "pipeline.hpp"\n' + s
+    s = '#include <nmmintrin.h>\n#include "pipeline.hpp"\n' + s
+    # 只选择本进程的查找桶，命中后仍逐字节比较整份状态。磁盘键格式不变。
+    s = section(s, "// Word by word:", "\n}\n", """
+uint64_t GraphicsKey::hash() const {
+    static_assert(sizeof(GraphicsKey)%8==0);
+    const auto* bytes=reinterpret_cast<const uint8_t*>(this);
+    constexpr size_t half=(sizeof(GraphicsKey)/16)*8;
+    uint64_t a=0, b=1;
+    for (size_t pos=0;pos<half;pos+=8) {
+        uint64_t x,y;
+        std::memcpy(&x,bytes+pos,8);
+        std::memcpy(&y,bytes+pos+half,8);
+        a=_mm_crc32_u64(a,x);
+        b=_mm_crc32_u64(b,y);
+    }
+    if constexpr (sizeof(GraphicsKey)%16) {
+        uint64_t tail;
+        std::memcpy(&tail,bytes+half*2,8);
+        b=_mm_crc32_u64(b,tail);
+    }
+    return (a<<32) | (b ^ (a*0x9e3779b1u & 0xffffffffu));""")
     s = once(s, 'std::string g_cache_path;', '''std::string g_cache_path;
 xc::ps5::PipelineKey xc_key;''')
     s = section(s, "    std::vector<char> data;\n    if (!g_cache_path.empty())", "    g_cache_big.store", """
