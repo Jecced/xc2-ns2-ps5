@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 const auto& m=xc::ps5::monitor;
+if (compact_hud) {
+    ImGui::TextColored(gold,"实帧 %.1f   生成 %.1f   输出 %.1f FPS",m.real,m.gen,m.out);
+} else {
 ImGui::TextColored(gold,"Real %.1f   Gen %.1f   Rep %.1f   Out %.1f",m.real,m.gen,m.rep,m.out);
 uint64_t dims=xc::ps5::render_extent.load();
 if (dims) ImGui::Text("渲染 %u x %u   输出 %u x %u   %.2f Hz",unsigned(dims>>32),unsigned(dims),f.extent.width,f.extent.height,m.hz);
@@ -13,3 +16,4 @@ if (show_frametime) {
     ImGui::Text("队列 %u   跳过 %u   %s",m.queued,m.deferred,m.reason);
 }
 if (backlog>0) ImGui::TextColored(gold,"着色器待编译 %d",backlog);
+}

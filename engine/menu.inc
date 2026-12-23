@@ -1,10 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 此段在 PS5 Overlay::Impl 中编译，沿用手柄导航及法律声明。
+bool start_hint=true,hint_started=false,hint_done=false,compact_hud=false;
+int last_hud_pos=1;
+std::chrono::steady_clock::time_point hint_time{};
+void draw_hint(const FrameInfo& f,unsigned held) {
+    ImGui::SetNextWindowPos({f.extent.width*.5f,f.extent.height*.84f},ImGuiCond_Always,{.5f,1.f});
+    ImGui::SetNextWindowBgAlpha(.93f);
+    if (ImGui::Begin("##xc2_controls",nullptr,ImGuiWindowFlags_NoDecoration |
+            ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing |
+            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextColored({.95f,.84f,.58f,1.f},xc::ps5::hold_menu.load()
+            ? "长按触摸板打开 PS5 设置" : "同时按下触摸板 + Options 打开 PS5 设置");
+        if (held>=180) ImGui::ProgressBar(std::min(held/650.f,1.f),{300.f*ui_scale,6.f*ui_scale},"");
+        else ImGui::TextUnformatted("帧生成   /   帧率显示   /   手柄");
+    }
+    ImGui::End();
+}
 void draw_ps5_menu(const FrameInfo& f) {
     namespace fg=xc::ps5;
     float w=float(f.extent.width),h=float(f.extent.height);
     ImGui::SetNextWindowPos({w*.5f,h*.5f},ImGuiCond_Always,{.5f,.5f});
-    ImGui::SetNextWindowSize({std::min(w*.93f,730.f*ui_scale),std::min(h*.89f,780.f*ui_scale)},ImGuiCond_Always);
+    ImGui::SetNextWindowSize({std::min(w*.93f,760.f*ui_scale),std::min(h*.92f,810.f*ui_scale)},ImGuiCond_Always);
     if (ImGui::Begin("异度之刃 2   /   PS5 设置",nullptr,ImGuiWindowFlags_NoResize |
             ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove)) {
         auto saved=[&](bool ok,bool restart=false) {
@@ -14,71 +30,136 @@ void draw_ps5_menu(const FrameInfo& f) {
             saved(config_write(group,key,value),restart);
         };
         auto option=[&](const char* label,const char* key,bool& v) {
-            if (ImGui::Checkbox(label,&v)) save("ps5",key,v?"true":"false");
+            if (ImGui::Checkbox(label,&v)) {
+                bool ok=config_write("ps5",key,v?"true":"false");
+                if (!ok) v=!v;
+                saved(ok);
+            }
         };
         ensure_legal_notice();
+        const ImVec4 gold(.95f,.84f,.58f,1.f);
+        ImGui::TextColored(gold,"方向键 / 左摇杆 选择     × 确认     ○ 返回");
         ImGui::TextDisabled("PS5 Port  |  %s",legal_notice.credit_url);
-        if (!status_msg.empty()) ImGui::TextUnformatted(status_msg.c_str());
-        ImGui::SeparatorText("画面与性能");
-        const char* dims[]={"1440p (2560 x 1440)","4K (3840 x 2160)","自动"};
-        int selected=res_idx;
-        if (ImGui::Combo("内部分辨率",&selected,dims,3)) {
-            bool ok=fg::save_resolution(selected);
-            if (ok) res_idx=selected;
-            saved(ok,true);
+        ImGui::SameLine();
+        ImGui::TextUnformatted(status_msg.empty()?"更改后自动保存":status_msg.c_str());
+        ImGui::SeparatorText("帧生成");
+        const char* methods[]={"关闭##fg","MihawkGen","小黄鸭 LSFG"};
+        for (int i=0;i<3;i++) {
+            if (i) ImGui::SameLine(0,30*ui_scale);
+            if (ImGui::RadioButton(methods[i],fg::method==i) && fg::method!=i) {
+                bool ok=config_write("ps5","framegen",std::to_string(i));
+                if (ok) fg::method=i;
+                saved(ok);
+            }
+            if (fg::method==i) ImGui::SetItemDefaultFocus();
         }
-        const char* rates[]={"30 FPS","60 FPS","默认"};
-        if (ImGui::Combo("游戏帧率",&fps_idx,rates,3))
-            save("xc2","fps",fps_idx==2?"0":fps_idx?"60":"30",true);
-        const char* methods[]={"关闭","MihawkGen","小黄鸭 LSFG Performance"};
-        if (ImGui::Combo("帧生成",&fg::method,methods,3)) save("ps5","framegen",std::to_string(fg::method));
+        ImGui::BeginDisabled(!fg::method);
         option("自适应补至 60 帧","adaptive",fg::adaptive);
         ImGui::SameLine();
-        option("低延迟插帧","low_latency",fg::low_latency);
+        option("低延迟","low_latency",fg::low_latency);
+        ImGui::SameLine();
         option("界面分离","split_hud",fg::split_hud);
-        ImGui::Text("插帧状态  %s   |   P99 %.1f ms",fg::status,fg::monitor.times.summarize().p99_us/1000.);
-        const char* scales[]={"关闭","FSR 1"};
-        if (ImGui::Combo("空间放大",&upscale_idx,scales,2)) {
-            auto es=nxrt::extras::settings();
-            es.upscale.mode=upscale_idx?nxrt::extras::UpscaleMode::Fsr1:nxrt::extras::UpscaleMode::Off;
-            nxrt::extras::set_settings(es);
-            save("upscale","mode",upscale_idx?"fsr1":"off");
+        ImGui::EndDisabled();
+        if (!fg::method) ImGui::TextDisabled("选择算法即可开启。关闭时只使用游戏真实帧。");
+        else {
+            ImGui::Text("状态  %s    设置中暂停补帧，返回游戏后生效",fg::status);
+            ImGui::TextDisabled("%s",fg::adaptive?"实帧不足时按需补帧，已达目标时生成数可以为零。":"固定倍帧模式，建议搭配游戏 30 FPS。");
         }
-        if (ImGui::SliderInt("FSR 锐化",&sharp_pct,0,100,"%d%%")) {
-            auto es=nxrt::extras::settings();
-            es.upscale.sharpness=sharp_pct/100.;
-            nxrt::extras::set_settings(es);
-            sharp_dirty=true;
+        ImGui::SeparatorText("屏幕性能信息");
+        const char* views[]={"关闭##hud","精简帧率","详细调试"};
+        const int mode=!hud_pos ? 0 : compact_hud ? 1 : 2;
+        for (int i=0;i<3;i++) {
+            if (i) ImGui::SameLine(0,30*ui_scale);
+            if (ImGui::RadioButton(views[i],mode==i) && mode!=i) {
+                const int pos=i?last_hud_pos:0;
+                const bool compact=i?i==1:compact_hud;
+                bool ok=config_write_keys("ps5",{{"fps_hud_pos",std::to_string(pos)},
+                                                 {"compact_hud",compact?"true":"false"}});
+                if (ok) { hud_pos=pos; compact_hud=compact; }
+                saved(ok);
+            }
         }
-        if (sharp_dirty && !ImGui::IsItemActive()) flush_sliders();
-        ImGui::SeparatorText("性能监控");
-        const char* positions[]={"关闭","左上","顶部居中","右上","左下","右下"};
-        if (ImGui::Combo("帧率显示位置",&hud_pos,positions,6)) save("ps5","fps_hud_pos",std::to_string(hud_pos));
-        option("显示帧时间","show_frametime",show_frametime);
-        ImGui::SeparatorText("启动和诊断");
-        if (ImGui::Checkbox("启动时预热着色器",&boot_warm))
-            save("nvn","prewarm_boot",boot_warm?"true":"false",true);
-        ImGui::Text("管线缓存  %s",fg::cache_status.load());
-        option("调试日志","debug_log",fg::monitor.logging);
-        if (fg::monitor.logging && fg::log_failed) ImGui::TextUnformatted("日志写入失败");
-        ImGui::SeparatorText("声音与语言");
-        if (ImGui::SliderInt("主音量",&audio_vol,0,100,"%d%%")) {
-            nxrt::audio::set_master_volume(audio_vol*.01f);
-            volume_dirty=true;
+        if (hud_pos) {
+            const char* positions[]={"左上","顶部居中","右上","左下","右下"};
+            int pos=hud_pos-1;
+            ImGui::SetNextItemWidth(185.f*ui_scale);
+            if (ImGui::Combo("显示位置",&pos,positions,5)) {
+                bool ok=config_write("ps5","fps_hud_pos",std::to_string(pos+1));
+                if (ok) last_hud_pos=hud_pos=pos+1;
+                saved(ok);
+            }
+            if (!compact_hud) {
+                ImGui::SameLine();
+                option("显示帧时间","show_frametime",show_frametime);
+            }
         }
-        if (volume_dirty && !ImGui::IsItemActive()) flush_sliders();
-        int vibration=fg::strength.load();
-        if (ImGui::SliderInt("手柄振动",&vibration,0,100,"%d%%")) {
-            fg::strength=vibration;
-            vibration_dirty=true;
-        }
-        if (vibration_dirty && !ImGui::IsItemActive()) flush_sliders();
-        if (ImGui::Button("测试振动")) fg::pulse=true;
-        const char* langs[]={"自动","西班牙语（拉美）","西班牙语（西班牙）","英语（美国）","英语（英国）",
-                             "法语","德语","意大利语","日语","韩语","简体中文","繁体中文"};
-        if (ImGui::Combo("游戏语言",&lang_idx,langs,12)) save("system","language",language_keys[lang_idx],true);
-        ImGui::Separator();
+        ImGui::TextDisabled("屏幕显示与文件日志独立。关闭显示不会停止记录日志。");
         if (ImGui::Button("返回游戏",{-1,0})) visible.store(false,std::memory_order_release);
+        if (ImGui::CollapsingHeader("手柄与快捷键")) {
+            bool hold=fg::hold_menu.load();
+            if (ImGui::Checkbox("长按触摸板打开设置",&hold)) {
+                bool ok=config_write("ps5","hold_menu",hold?"true":"false");
+                if (ok) fg::hold_menu=hold;
+                saved(ok);
+            }
+            option("启动时提示设置入口","start_hint",start_hint);
+            ImGui::TextUnformatted("备用入口    触摸板 + Options    或    L1 + R1 + Options");
+            ImGui::TextUnformatted("触摸板短按对应减号，Options 对应加号。");
+            ImGui::TextUnformatted("设置内固定 × 确认、○ 返回。战斗按游戏提示操作。");
+            int vibration=fg::strength.load();
+            if (ImGui::SliderInt("手柄振动",&vibration,0,100,"%d%%")) {
+                fg::strength=vibration;
+                vibration_dirty=true;
+            }
+            if (vibration_dirty && !ImGui::IsItemActive()) flush_sliders();
+            if (ImGui::Button("测试振动")) fg::pulse=true;
+        }
+        if (ImGui::CollapsingHeader("画面与游戏帧率")) {
+            ImGui::TextDisabled("内部分辨率和游戏帧率在重启游戏后生效。");
+            const char* dims[]={"1440p (2560 x 1440)","4K (3840 x 2160)","自动"};
+            int selected=res_idx;
+            if (ImGui::Combo("内部分辨率",&selected,dims,3)) {
+                bool ok=fg::save_resolution(selected);
+                if (ok) res_idx=selected;
+                saved(ok,true);
+            }
+            const char* rates[]={"30 FPS","60 FPS","默认"};
+            if (ImGui::Combo("游戏帧率",&fps_idx,rates,3))
+                save("xc2","fps",fps_idx==2?"0":fps_idx?"60":"30",true);
+            const char* scales[]={"关闭","FSR 1"};
+            if (ImGui::Combo("空间放大",&upscale_idx,scales,2)) {
+                auto es=nxrt::extras::settings();
+                es.upscale.mode=upscale_idx?nxrt::extras::UpscaleMode::Fsr1:nxrt::extras::UpscaleMode::Off;
+                nxrt::extras::set_settings(es);
+                save("upscale","mode",upscale_idx?"fsr1":"off");
+            }
+            if (ImGui::SliderInt("FSR 锐化",&sharp_pct,0,100,"%d%%")) {
+                auto es=nxrt::extras::settings();
+                es.upscale.sharpness=sharp_pct/100.;
+                nxrt::extras::set_settings(es);
+                sharp_dirty=true;
+            }
+            if (sharp_dirty && !ImGui::IsItemActive()) flush_sliders();
+        }
+        if (ImGui::CollapsingHeader("启动与调试日志")) {
+            ImGui::Text("P99 %.1f ms",fg::monitor.times.summarize().p99_us/1000.);
+            if (ImGui::Checkbox("启动时预热着色器",&boot_warm))
+                save("nvn","prewarm_boot",boot_warm?"true":"false",true);
+            ImGui::Text("管线缓存  %s",fg::cache_status.load());
+            option("写入性能日志文件","debug_log",fg::monitor.logging);
+            if (fg::monitor.logging && fg::log_failed) ImGui::TextUnformatted("日志写入失败");
+        }
+        if (ImGui::CollapsingHeader("声音与语言")) {
+            if (ImGui::SliderInt("主音量",&audio_vol,0,100,"%d%%")) {
+                nxrt::audio::set_master_volume(audio_vol*.01f);
+                volume_dirty=true;
+            }
+            if (volume_dirty && !ImGui::IsItemActive()) flush_sliders();
+            const char* langs[]={"自动","西班牙语（拉美）","西班牙语（西班牙）","英语（美国）","英语（英国）",
+                                 "法语","德语","意大利语","日语","韩语","简体中文","繁体中文"};
+            if (ImGui::Combo("游戏语言",&lang_idx,langs,12)) save("system","language",language_keys[lang_idx],true);
+        }
+        ImGui::Separator();
         if (ImGui::Button("退出到 PS5 桌面",{-1,0})) ImGui::OpenPopup("退出游戏");
         if (ImGui::BeginPopupModal("退出游戏",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
             ImGui::TextUnformatted("未保存的进度会丢失。确认退出吗？");

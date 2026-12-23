@@ -11,7 +11,7 @@ if hashlib.sha256(source.read_bytes()).hexdigest() != "a3041811a78c361b1de50f953
     raise ValueError("请使用已核验的 Google Fonts Noto Sans SC 字体")
 engine = Path(__file__).resolve().parent
 text = "".join(p.read_text(encoding="utf-8") for p in engine.iterdir() if p.suffix in (".hpp", ".inc", ".py"))
-codes = set(range(32, 127)) | {ord(c) for c in text if ord(c) >= 0x3000}
+codes = set(range(32, 127)) | {ord(c) for c in text if ord(c) >= 0x3000 or c in "×○□△"}
 font = TTFont(source, recalcTimestamp=False)
 instantiateVariableFont(font, {"wght": 450}, inplace=True)
 opts = subset.Options()

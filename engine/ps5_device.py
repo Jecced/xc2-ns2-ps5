@@ -2,8 +2,10 @@
 
 
 def live_controls(s, once):
-    s = '#include "menu_pad.hpp"\n#include <chrono>\n' + s
-    s = once(s, "    unsigned shots = 0;", "    xc::ps5::MenuPad menu_pad;\n    unsigned shots = 0;")
+    s = '#include "menu_pad.hpp"\n#include <chrono>\n#include <mutex>\n' + s
+    s = once(s, "        nxrt::hid::ManualInputSource::poll(out);",
+             "        std::lock_guard lock(poll_mutex);\n        nxrt::hid::ManualInputSource::poll(out);")
+    s = once(s, "    unsigned shots = 0;", "    std::mutex poll_mutex;\n    xc::ps5::MenuPad menu_pad;\n    unsigned shots = 0;")
     s = once(s, "    uint8_t phys_face = 0;", "    bool pad_read=false;\n    uint8_t phys_face = 0;")
     poll = "            if (!nxrt::platform::gamepad_poll(list[i].id, &raw)) continue;"
     s = once(s, poll, poll + "\n            pad_read=true;")

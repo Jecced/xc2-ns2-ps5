@@ -5,6 +5,8 @@
 
 namespace xc::ps5 {
 inline std::atomic<bool> hold_menu{true};
+inline std::atomic<bool> pad_seen{};
+inline std::atomic<unsigned> hold_progress{};
 
 struct PadKeys {
     uint64_t minus,plus,l,r,a,b;
@@ -18,7 +20,8 @@ struct MenuPad {
     // 保持到主线程确认或超时。短按松开时向游戏发送一次足够长的 Minus。
     Output poll(PadKeys k, uint64_t raw, unsigned face, uint64_t ms,
                 bool connected, bool blocked, bool enabled) {
-        if (!connected) { *this={}; return {}; }
+        if (!connected) { *this={}; hold_progress=0; return {}; }
+        if (!pad_seen.load()) pad_seen=true;
         bool touch=raw&k.minus;
         if (touch && !touching) {
             start=ms;
@@ -35,6 +38,8 @@ struct MenuPad {
             chord_until=ms+120;
         }
         if (!touch && (blocked || ms>=chord_until)) holding_chord=false;
+        if (touch && defer && !consumed) hold_progress=unsigned(ms-start)+1;
+        else if (hold_progress.load()) hold_progress=0;
         if (!touch && touching && defer && !consumed) tap_until=ms+55;
         touching=touch;
         if (blocked || combo || holding_chord) block=raw;
