@@ -18,10 +18,19 @@ class PaceTrace {
     std::unique_ptr<Row[]> rows;
     unsigned count=0;
     bool initialized=false;
-    uint64_t stamp[9]{}, origin=0, previous=0;
+    uint64_t stamp[16]{}, origin=0, previous=0;
+    struct Group { uint64_t frames=0, sum[9]{}; };
+    Group profile[4]{};
     double uploads=0;
     uint64_t us(unsigned i) const { return (stamp[i]-stamp[i-1])/1000; }
     void dump() {
+        for (unsigned i=0;i<4;i++) {
+            const auto& g=profile[i];
+            if (!g.frames) continue;
+            auto mean=[&](unsigned j){return (unsigned long long)(g.sum[j]/g.frames/1000);};
+            NXLOG_I("xc2.stage","mod=%u n=%llu record=%llu overlay=%llu fg=%llu finish=%llu endcmd=%llu build=%llu latency=%llu poll=%llu gap=%llu",
+                i,(unsigned long long)g.frames,mean(0),mean(1),mean(2),mean(3),mean(4),mean(5),mean(6),mean(7),mean(8));
+        }
         NXLOG_I("xc2.trace","end_us=%llu count=%u", (unsigned long long)((now()-origin)/1000),count);
         for (unsigned i=0;i<count;++i) {
             const auto& r=rows[i];
@@ -53,6 +62,14 @@ public:
         const auto total=nxrt::hitch_phase_total_ms(nxrt::kHpRenderUpload);
         const auto guest=rendering_slot;
         if (previous && t>previous) {
+            if (t-origin>=26000000000ull) {
+                auto& g=profile[unsigned(frame%31==0)+2*unsigned(frame%60==0)];
+                ++g.frames;
+                g.sum[0]+=stamp[9]-stamp[3];
+                for (unsigned j=1;j<=6;j++) g.sum[j]+=stamp[9+j]-stamp[8+j];
+                g.sum[7]+=stamp[4]-stamp[15];
+                g.sum[8]+=stamp[0]-previous;
+            }
             rows[count++]={frame,(t-origin)/1000,(t-previous)/1000,guest.index,slot,image,
                 guest.wait_us,us(1),us(3),us(5),us(6),us(7),us(8),
                 total>=uploads ? uint64_t((total-uploads)*1000.0) : 0};

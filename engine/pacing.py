@@ -47,6 +47,11 @@ def renderer(s, once):
     for stage, i in [("acquire", 2), ("record", 3)]:
         key = f'    flight.stage="{stage}";'
         s = once(s, key, key + f"\n    s.trace.mark({i});")
+    for i, key in enumerate(("    if (s.overlay) {", "    s.info.scene_depth_view = VK_NULL_HANDLE;",
+                             "    const bool capturing = s.cap_pending.load", "    vkEndCommandBuffer(slot.cmd);",
+                             "    VkSemaphoreSubmitInfo waits[4] = {};", "    uint64_t present_id = 0;",
+                             "    VkResult submit_r = VK_ERROR_DEVICE_LOST;"), 9):
+        s = once(s, key, f"    s.trace.mark({i});\n" + key)
     # 成功提交到送显之间只更新原子标记并准备栈上的参数。出错先解锁。
     s = once(s, """        if (!skip_submit) {
             std::lock_guard<std::mutex> lk(s.dev->queue_mutex());""", """        std::unique_lock<std::mutex> output_lock(s.dev->queue_mutex(),std::defer_lock);
