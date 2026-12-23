@@ -2,6 +2,11 @@
 
 
 def overlay(ps5, nx, once):
+    ps5 = '#include "package.hpp"\n' + ps5
+    ps5 = once(ps5, '    const bool show_hud = (s.hud_pos > 0);',
+               '    const bool show_hud = (s.hud_pos > 0) && !xc::pack::preparing.load();')
+    ps5 = once(ps5, '    att.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;',
+               '    att.loadOp = xc::pack::preparing.load() ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;')
     # 启动署名沿用原文字与时长，作为底部居中的一行文字，不创建右下角浮窗。
     start = ps5.index("        const float pad = 24.0f * ui_scale;", ps5.index("    void draw_boot_toast("))
     end = ps5.index("    void update_scale(", start)

@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <imgui.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace xc::loading {
+struct View {
+    const char* label;
+    unsigned number,count;
+    double done,total,seconds;
+    bool complete,failed;
+};
+
+// 独立矢量绘制，不依赖正在扫描的游戏资源。所有坐标基于 1920 × 1080。
+inline void draw(ImDrawList& d,ImFont* font,float width,float height,const View& v) {
+    using C=ImU32;
+    const float s=std::min(width/1920.f,height/1080.f);
+    const float t=static_cast<float>(v.seconds);
+    const auto pt=[&](float x,float y){return ImVec2(width*.5f+(x-960)*s,height*.5f+(y-540)*s);};
+    auto rect=[&](float x,float y,float a,float b,C c){d.AddRectFilled(pt(x,y),pt(a,b),c);};
+    auto grad=[&](float y,float h,C a,C b){
+        d.AddRectFilledMultiColor(pt(-5,y),pt(1925,h),a,a,b,b);
+    };
+    auto line=[&](float x,float y,float a,float b,C c,float w=1.5f){
+        d.AddLine(pt(x,y),pt(a,b),c,std::max(1.f,w*s));
+    };
+    auto tri=[&](float x,float y,float a,float b,float u,float z,C c){
+        d.AddTriangleFilled(pt(x,y),pt(a,b),pt(u,z),c);
+    };
+    auto dot=[&](float x,float y,float r,C c,int n=16){d.AddCircleFilled(pt(x,y),s*r,c,n);};
+    auto star=[&](float x,float y,float r,C c){
+        tri(x,y-r,x-r*.17f,y,x+r*.17f,y,c); tri(x,y+r,x-r*.17f,y,x+r*.17f,y,c);
+        tri(x-r*.7f,y,x,y-r*.18f,x,y+r*.18f,c); tri(x+r*.7f,y,x,y-r*.18f,x,y+r*.18f,c);
+    };
+    auto text=[&](float x,float y,float h,C c,const char* m,bool right=false){
+        auto at=pt(x,y);
+        if (right) at.x-=font->CalcTextSizeA(s*h,1e6f,0,m).x;
+        d.AddText(font,s*h,at,c,m);
+    };
+    unsigned seed=4038;
+    auto rand01=[&](){seed=1664525u*seed+1013904223u;return (seed>>8)/16777216.f;};
+    constexpr C gold=IM_COL32(255,215,145,255),white=IM_COL32(245,249,245,255);
+    d.AddRectFilled({0,0},{width,height},IM_COL32(6,20,36,255));
+    grad(-2,360,IM_COL32(7,21,49,255),IM_COL32(42,104,144,255));
+    grad(359,570,IM_COL32(42,104,144,255),IM_COL32(247,165,127,255));
+    grad(569,1082,IM_COL32(247,165,127,255),IM_COL32(7,20,36,255));
+    for (int i=0;i<175;i++) {
+        float x=rand01()*1920,y=rand01()*380,r=rand01();
+        int a=int((.58f+.35f*std::sin(t*.9f+i))*180);
+        dot(x,y,1+r*1.3f,IM_COL32(216,247,255,a),6);
+        if (i%16==0) star(x,y,5+5*r,IM_COL32(255,235,195,a));
+    }
+    // 天体光晕和星轨。
+    const float sun=1245;
+    for (int i=22;i>=0;--i) dot(sun,393,157+i*13,IM_COL32(255,177,106,7),96);
+    dot(sun,393,154,IM_COL32(255,233,177,255),96);
+    for (float r:{192.f,306.f}) d.AddCircle(pt(sun,393),r*s,IM_COL32(255,238,187,86),128,1.3f*s);
+    star(sun,87,16,gold);
+    star(sun-192,393,9,gold);
+    for (int i=0;i<26;++i) {
+        float x=std::fmod(rand01()*2400+t*(2+i%4),2400.f)-380;
+        float y=315+rand01()*230,w=40+rand01()*330;
+        tri(x,y,x+w,y-2,x+w*.35f,y-2-rand01()*7,IM_COL32(255,203,160,79));
+    }
+    // 远峰与多层云海。
+    auto mountain=[&](float x,float y,float w,C c) {
+        tri(x-w,y+260,x,y,x+w*.72f,y+260,c);
+        tri(x-.6f*w,y+225,x-.38f*w,y+61,x+.1f*w,y+220,c);
+        tri(x,y,x+w*.15f,y+120,x+w*.09f,y+95,IM_COL32(255,210,153,73));
+    };
+    for(int i=0;i<17;i++) mountain(i*128,444+rand01()*95,126+rand01()*130,IM_COL32(135,123,143,255));
+    auto clouds=[&](float y,float amp,C c,float drift) {
+        for(int i=-2;i<27;++i) {
+            float x=i*84+drift*std::sin(t*.07f+i*.29f);
+            float top=y+std::sin(i*.7f)*amp-rand01()*amp;
+            d.AddEllipseFilled(pt(x,top),ImVec2((84+rand01()*60)*s,(29+rand01()*30)*s),c,0,24);
+            rect(x-48,top,x+48,y+amp+100,c);
+        }
+    };
+    clouds(588,18,IM_COL32(238,180,156,255),18);
+    clouds(630,32,IM_COL32(198,154,159,255),22);
+    clouds(690,49,IM_COL32(116,125,155,255),24);
+    auto island=[&](float x,float y,float w,C c,C side){
+        float h=w*.54f;
+        tri(x-w*.55f,y,x+w*.48f,y,x-w*.04f,y+h,c);
+        for (int j=0;j<21;j++) {
+            float u=(j-10)*.045f;
+            float top=y-w*(.02f+rand01()*.045f);
+            float tip=y+h*(1-std::abs(u)*1.8f)*(.55f+rand01()*.8f);
+            tri(x+(u-.07f)*w,top,x+(u+.05f)*w,top+3,x+u*w,tip,j%4==0?side:c);
+            line(x+(u-.07f)*w,top,x+(u+.05f)*w,top+3,IM_COL32(250,198,124,165),1.6f);
+        }
+        for (int j=0;j<14;j++) {
+            float a=x+(rand01()-.5f)*w*.77f,b=y-w*(.06f+rand01()*.17f);
+            tri(a-w*.025f,y,a,b,a+w*.025f,y,c);
+        }
+    };
+    island(814,433+std::sin(.3f*t)*3,137,IM_COL32(64,83,115,255),IM_COL32(80,90,120,255));
+    island(284,359+std::sin(.24f*t)*5,311,IM_COL32(33,67,97,255),IM_COL32(42,78,105,255));
+    island(541,324+std::sin(.38f*t)*4,77,IM_COL32(43,83,114,255),IM_COL32(64,94,123,255));
+    // 右侧岛屿上的拱门、石柱与瀑布。
+    const C rock=IM_COL32(17,48,70,255),shade=IM_COL32(13,36,60,255);
+    const float y=471+4*std::sin(.25f*t);
+    for(int i=0;i<8;i++) {
+        float a=1424+36*i,b=y-45-std::abs(3-i)*17-rand01()*30;
+        rect(a,b,a+17,y,rock);
+        rect(a-3,b,a+21,b+6,rock);
+        line(a,b,a,y-34,IM_COL32(244,178,109,170),2);
+    }
+    for (int i=0;i<2;++i) {
+        float a=1512+i*118;
+        rect(a,y-154,a+25,y,rock);
+        rect(a-6,y-162,a+31,y-146,rock);
+        rect(a-3,y-136,a+28,y-131,rock);
+        line(a,y-143,a,y-35,gold,2);
+    }
+    d.PathArcTo(pt(1583,y-157),59*s,3.141593f,6.283186f,48);
+    d.PathStroke(rock,22*s);
+    star(1583,y-157,20,gold);
+    island(1561,y,454,rock,shade);
+    for (int i=0;i<9;i++) {
+        float a=1452+i*2.7f;
+        float p=y-7+(i%3)*3,q=p+203+35*std::sin(i+t);
+        d.AddRectFilledMultiColor(pt(a,p),pt(a+2.9f,q),IM_COL32(118,222,216,118),
+            IM_COL32(118,222,216,118),0,0);
+    }
+    for (int i=0;i<8;i++) {
+        float x=939+i*30+t*2,h=345-i*13+17*std::sin(i*1.5f),a=6+rand01()*6;
+        float flap=std::sin(t*1.5f+i)*4;
+        line(x-a,h-4-flap,x,h,rock,2); line(x,h,x+a,h-5-flap,rock,2);
+    }
+    clouds(762,45,IM_COL32(60,92,124,255),27);
+    clouds(816,55,IM_COL32(29,61,90,255),29);
+    grad(520,808,IM_COL32(7,23,42,0),IM_COL32(7,23,42,236));
+    grad(807,1082,IM_COL32(7,23,42,250),IM_COL32(4,14,30,255));
+    // 标题和进度共用安全区，两端留出电视过扫描余量。
+    star(151,113,24,gold);
+    line(174,113,205,113,gold);
+    text(225,91,39,white,"异度之刃 2");
+    float fraction=v.complete?1.f:float(std::clamp(v.done/std::max(1.,v.total),0.,.9999));
+    const char* state=v.failed?"继续加载游戏":v.complete?"资源索引已就绪":"正在建立资源索引";
+    text(144,760,55,white,state);
+    char str[128];
+    std::snprintf(str,sizeof str,"%u%%",unsigned(fraction*100));
+    if (!v.failed) text(1776,747,73,gold,str,true);
+    rect(144,864,1776,869,IM_COL32(103,143,160,132));
+    float edge=144+1632*fraction;
+    if (edge>144) {
+        d.AddRectFilledMultiColor(pt(144,864),pt(edge,869),IM_COL32(81,209,211,255),
+            gold,gold,IM_COL32(81,209,211,255));
+    }
+    dot(edge,866,14,IM_COL32(255,216,129,46));
+    star(edge,866,16+2*std::sin(3*t),gold);
+    std::snprintf(str,sizeof str,"%s    %02u / %02u",v.label,v.number,v.count);
+    text(144,901,34,IM_COL32(184,216,228,255),v.failed?"索引未完成，下次启动继续":str);
+    std::snprintf(str,sizeof str,"%.2f  /  %.2f GB",v.done/1e9,v.total/1e9);
+    text(1776,901,34,IM_COL32(184,216,228,255),str,true);
+}
+}

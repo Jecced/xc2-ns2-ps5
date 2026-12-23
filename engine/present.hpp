@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "options.hpp"
+#include "package.hpp"
 #include "render_budget.hpp"
 #include "filter.hpp"
 #include "nxrt/platform.h"
@@ -107,7 +108,7 @@ public:
         monitor.present_ms=r.st.gpu_ms_avg;
         monitor.width=r.extent.width;
         monitor.height=r.extent.height;
-        if (r.headless || r.dev->device_lost()) return;
+        if (r.headless || r.dev->device_lost() || xc::pack::preparing.load()) return;
         static bool checked_models=false;
         if (!checked_models && monitor.logging) {
             checked_models=true;
@@ -292,6 +293,7 @@ public:
         }
     }
     void end() {
+        if (xc::pack::preparing.load()) return;
         fifo_stamp.store(fifo_ready && base && !repeat ? now() : 0,std::memory_order_relaxed);
         if (pending) {
             finish(base,sent,pair_wait);

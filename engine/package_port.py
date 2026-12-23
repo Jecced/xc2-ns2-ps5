@@ -4,6 +4,11 @@
 def apply(path, s, once, section):
     name = path.name
     if name == "xc2_boot.cpp":
+        s = '#include "index_screen.hpp"\n' + s
+        anchor = '        nxrt::play::start(po);'
+        s = once(s, anchor, anchor + '''
+        if (!headless && exefs.ends_with(".nup") && nxrt::config_get_bool("fs","full_index",true))
+            xc::loading::prepare(*gfx_renderer);''')
         anchor = '                xc2::prompts::tick();'
         s = once(s, anchor, anchor + '''
                 static unsigned boot_ticks=0;
