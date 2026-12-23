@@ -78,6 +78,17 @@ public:
     U bytes() const { std::lock_guard lock(guard); return covered; }
     U hits() const { return directCount.load(); }
     U copied() const { return directBytes.load(); }
+    // 仅完全由原文或重复字节组成的定位窗口能够直接从原包还原。
+    bool recoverable(U pos,U len) const {
+        std::lock_guard lock(guard);
+        if (!len || pos>=covered || len>covered-pos) return false;
+        auto it=std::upper_bound(rows.begin(),rows.end(),pos,
+            [](U at,const Row& row){return at<row.start;});
+        if (it==rows.begin()) return false;
+        for (--it;it!=rows.end() && it->start<pos+len;++it)
+            if (it->kind==2) return false;
+        return true;
+    }
     // 先核对完整逻辑区间，再释放索引锁做 I/O。混合压缩区间整体回退。
     bool direct(int fd,U pos,void* out,size_t len,bool foreground=true) {
         if (!len || !out || pos>size || len>size-pos) return false;

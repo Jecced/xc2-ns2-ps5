@@ -21,6 +21,7 @@ public:
     bool scan(const Entry& e,bool main,std::atomic<uint64_t>& progress,
               const std::atomic<unsigned>& stop);
     uint64_t warmed() const;
+    uint64_t referenced_history() const;
     bool read(const Entry& e,uint64_t pos,void* out,size_t len);
     bool grouped(const Entry& e,uint64_t pos,void* out,size_t len,BootCache* cache=nullptr,
                  NupPages* hot=nullptr);

@@ -4,6 +4,7 @@
 #include "seek.hpp"
 #include <cassert>
 #include <chrono>
+#include <cstdlib>
 #include <random>
 #include <thread>
 using namespace xc::pack;
@@ -36,5 +37,20 @@ int main(int argc,char** argv) {
     std::printf("direct=%llu/64\n",(unsigned long long)e.blocks->hits());
     assert(e.blocks->hits() && check(15070358704ull,48));
     assert(check(12270946032ull,524288) && check(12272518896ull,524288));
+    if (std::getenv("XC_TEST_HISTORY")) {
+        Reader r(fd,tmp+".history",0,1);
+        assert(r.warm(e,e.size,true));
+        for (int i=0;i<18000 && r.warmed()!=e.size;++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        assert(r.warmed()==e.size && r.referenced_history()>0 && !r.scratch_bytes());
+        std::vector<uint8_t> a(131071),b(a.size());
+        // 倒序跨过每个稀疏定位点，强制解码器重载窗口，不走原文快路径。
+        for (uint64_t k=e.size>>27;k;k--) {
+            uint64_t pos=(k<<27)+262144;
+            if (pos+a.size()>e.size) continue;
+            assert(r.read(e,pos,a.data(),a.size()) && fetch(flat,pos,b.data(),b.size()) && a==b);
+        }
+        std::printf("referenced=%llu MiB\n",(unsigned long long)(r.referenced_history()>>20));
+    }
     close(fd); close(flat);
 }

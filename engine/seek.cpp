@@ -111,6 +111,7 @@ struct Tables {
 };
 struct Point {
     U input,output,slot;
+    bool from_package{};
     Tables tables;
     Bytes memory;
 };
@@ -121,6 +122,7 @@ struct Journal {
     U end=0;
     // 后台只建立稀疏内存定位点。前台实际访问的区间仍按 16 MiB 补充细定位点。
     U memory=0,fastHistory=0;
+    std::atomic<U> referenced{};
     static constexpr U memoryLimit=256*MiB;
     unsigned checkpoints=0;
     std::map<U,std::map<U,Point>> by_file;
@@ -200,7 +202,10 @@ struct Stream {
             return resume(0,nullptr);
         }
         cursor=p->input; last=p->output; first=last-header.windowSize;
-        if (!p->memory.empty()) {
+        if (p->from_package) {
+            if (!file.blocks || !file.blocks->direct(fd,first,output.data(),header.windowSize,false) ||
+                XXH64(output.data(),header.windowSize,file.tag)!=p->slot) return false;
+        } else if (!p->memory.empty()) {
             if (p->memory.size()!=header.windowSize) return false;
             std::memcpy(output.data(),p->memory.data(),header.windowSize);
         } else if (!fetch(journal.fd,p->slot,output.data(),header.windowSize)) return false;
@@ -249,12 +254,19 @@ struct Stream {
                 Bytes saved;
                 // 音频首批定位点优先保留在内存，避免播放期间同步写入大块历史窗口。
                 const U budget=spacing>span?Journal::memoryLimit:journal.fastHistory;
-                if (journal.memory+header.windowSize<=budget) {
+                const bool direct=spacing>span && file.blocks &&
+                    file.blocks->recoverable(last-header.windowSize,header.windowSize);
+                if (direct) {
+                    // 只存校验值。回读失败时绝不把错误字节送进解码器。
+                    slot=XXH64(src,header.windowSize,file.tag);
+                    journal.referenced+=header.windowSize;
+                } else if (journal.memory+header.windowSize<=budget) {
                     saved.assign(src,src+header.windowSize);
                     journal.memory+=saved.size();
                 } else if (spacing>span || !journal.append(src,header.windowSize)) return true;
                 ++journal.checkpoints;
                 Point& p=points[last];
+                p.from_package=direct;
                 p.memory=std::move(saved);
                 p.input=cursor; p.output=last; p.slot=slot;
                 p.tables.save(*ctx);
@@ -388,6 +400,7 @@ bool Reader::warm(const Entry& e,U limit,bool resume) {
     } catch (...) { return false; }
 }
 uint64_t Reader::warmed() const { return p->progress.load(); }
+uint64_t Reader::referenced_history() const { return p->journal.referenced.load(); }
 uint64_t Reader::page_hits() const { return p->hits.load(); }
 std::string Reader::chunk_stats() const { return p->blocked.stats(); }
 bool Reader::grouped(const Entry& e,U pos,void* out,size_t len,BootCache* cache,NupPages* hot) {

@@ -17,6 +17,8 @@ int main(int argc,char** argv) {
     m.note(3,9,3,1);
     m.note(6,13,4,2);
     assert(m.publish() && NupIndex(e,base).bytes()==10);
+    assert(m.recoverable(0,6) && m.recoverable(1,4) && !m.recoverable(0,7));
+    assert(!m.recoverable(9,2) && !m.recoverable(7,UINT64_MAX));
     int data=open(base.c_str(),O_RDWR|O_CREAT|O_EXCL,0600);
     assert(data>=0 && cache_write(data,0,"---abc---x",10));
     char buf[6]{};
