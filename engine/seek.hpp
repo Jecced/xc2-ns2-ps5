@@ -11,6 +11,9 @@ public:
     // 输入描述符由调用者管理。临时文件只存放稀疏的历史窗口。
     Reader(int fd,const std::string& scratch);
     ~Reader();
+    // 在程序模块就绪后调用一次。任何正式压缩读取都会抢占预热。
+    bool warm(const Entry& e,uint64_t limit);
+    uint64_t warmed() const;
     bool read(const Entry& e,uint64_t pos,void* out,size_t len);
     uint64_t scratch_bytes() const;
 };

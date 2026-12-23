@@ -4,6 +4,10 @@
 def apply(path, s, once, section):
     name = path.name
     if name == "xc2_boot.cpp":
+        anchor = '    const uint64_t main_base = module_base("main");'
+        s = once(s, anchor, anchor + '''
+    if (xc::pack::active() && nxrt::config_get_bool("fs","archive_warmup",true) && xc::pack::warm_archive())
+        NXLOG_I("package","background archive warmup started");''')
         anchor = '    if (!nxrt::init(opt)) die("runtime start-up failed (address-space layout)");'
         s = once(s, anchor, anchor + '''
     if (exefs.ends_with(".nup")) {
@@ -118,6 +122,7 @@ def apply(path, s, once, section):
     } else {
         const std::filesystem::path dir_path = aoc_path_from_str(dir);''')
     elif name == "fs_romfs.cpp":
+        s = '#include <chrono>\n' + s
         # 沿用上游目录排序和镜像合成，文件路径保持相对，只有实际读取时才解释压缩跨度。
         s = once(s, "struct Layout {", "struct Layout {\n    const xc::pack::Tree* package=nullptr;")
         s = once(s, "    const bool packaged = nup::is_nup(host_dir);", '''
@@ -136,7 +141,18 @@ def apply(path, s, once, section):
         if (l.package) {
             const mem::ww::OsWriteScope ws(out,n);
             const auto& key=l.files[idx].path;
+            const auto begin=std::chrono::steady_clock::now();
             const bool ok=xc::pack::read(*l.package,key.substr(1),ofs,out,n);
+            const auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now()-begin).count();
+            if (ms>=100) {
+                static std::atomic<unsigned> slow{};
+                if (slow.fetch_add(1)<24)
+                    NXLOG_I("package","slow read %s offset=%llu MiB size=%llu KiB time=%llu ms warmed=%llu MiB",
+                        key=="/bf2.ard"?"main":key.ends_with(".ard")?"addon":key.ends_with(".pck")?"audio":"other",
+                        (unsigned long long)(ofs>>20),(unsigned long long)(n>>10),(unsigned long long)ms,
+                        (unsigned long long)(xc::pack::warmed()>>20));
+            }
             static std::atomic<bool> reported{false};
             if (ok && !reported.exchange(true)) NXLOG_I("package","first RomFS read from NUP");
             if (!ok) NXLOG_E("package","read failed %s at %llu",key.c_str(),(unsigned long long)ofs);

@@ -2,6 +2,7 @@
 // 固定版 Zstd 的单帧随机读取。检查点只在当前进程有效，绝不反序列化外部解码器状态。
 #include "seek.hpp"
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <condition_variable>
 #include <cstring>
@@ -237,7 +238,7 @@ struct Stream {
         }
         return true;
     }
-    bool read(U pos,uint8_t* dst,size_t len) {
+    bool read(U pos,uint8_t* dst,size_t len,const std::atomic<bool>* interrupt=nullptr) {
         auto it=journal.by_file.find(file.offset);
         const Point* p=nullptr;
         if (it!=journal.by_file.end()) {
@@ -253,7 +254,10 @@ struct Stream {
             if (!ahead->start(input,file.offset+end,file.stored-end)) ahead.reset();
         }
         while (len) {
-            while (last<=pos) if (!step(ahead.get())) return false;
+            while (last<=pos) {
+                if (interrupt && interrupt->load(std::memory_order_relaxed)) return true;
+                if (!step(ahead.get())) return false;
+            }
             auto n=std::min<U>(last-pos,len);
             std::memcpy(dst,output.data()+(pos-first),n);
             pos+=n; dst+=n; len-=n;
@@ -268,11 +272,47 @@ struct Reader::Impl {
     std::mutex guard;
     Journal journal;
     std::list<Stream> streams;
+    std::atomic<bool> interrupt{};
+    std::atomic<U> progress{};
+    std::thread worker;
+    ~Impl() {
+        interrupt=true;
+        if (worker.joinable()) worker.join();
+    }
 };
 Reader::Reader(int fd,const std::string& scratch):p(std::make_unique<Impl>()) {
     p->fd=fd; p->journal.name=scratch;
 }
 Reader::~Reader()=default;
+bool Reader::warm(const Entry& e,U limit) {
+    if (e.codec!=1 || limit<32*MiB || e.size<limit || p->worker.joinable()) return false;
+    auto* state=p.get();
+    state->interrupt=false;
+    try {
+        state->worker=std::thread([state,e,limit]{
+            std::lock_guard lock(state->guard);
+            if (state->interrupt) return;
+            // 预热沿用相同的流与定位表，不另开文件，也不导出解码数据。
+            auto& pool=state->streams;
+            if (std::any_of(pool.begin(),pool.end(),[&](auto& i){return i.file.offset==e.offset;})) return;
+            if (pool.size()>=6) pool.pop_back();
+            try {
+                pool.emplace_front(state->fd,e,state->journal);
+                auto& s=pool.front();
+                uint8_t ignored{};
+                if (s.init() && s.read(limit-1,&ignored,1,&state->interrupt)) {
+                    state->progress=s.last;
+                    return;
+                }
+            } catch (...) {
+                // 内存不足时放弃预热，前台仍走普通读取。
+            }
+            if (!pool.empty() && pool.front().file.offset==e.offset) pool.pop_front();
+        });
+        return true;
+    } catch (...) { return false; }
+}
+uint64_t Reader::warmed() const { return p->progress.load(); }
 uint64_t Reader::scratch_bytes() const {
     std::lock_guard lock(p->guard);
     return p->journal.end;
@@ -282,6 +322,7 @@ bool Reader::read(const Entry& e,U pos,void* out,size_t len) {
     if (!len) return true;
     if (!e.codec) return fetch(p->fd,e.offset+pos,out,len);
     if (e.codec!=1) return false;
+    if (!p->interrupt.load(std::memory_order_relaxed)) p->interrupt=true;
     std::lock_guard lock(p->guard);
     auto& pool=p->streams;
     auto it=std::find_if(pool.begin(),pool.end(),[&](auto& i){

@@ -12,7 +12,7 @@ struct State {
     std::string path;
     Index index;
     std::unique_ptr<Reader> reader;
-    ~State() { if (fd>=0) close(fd); }
+    ~State() { reader.reset(); if (fd>=0) close(fd); }
 };
 State& state() { static State s; return s; }
 }
@@ -53,4 +53,8 @@ bool read(const Tree& tree,const std::string& name,uint64_t offset,void* out,siz
     return i!=tree.end() && state().reader->read(i->second,offset,out,n);
 }
 uint64_t history() { return active()?state().reader->scratch_bytes():0; }
+bool warm_archive() {
+    return active() && state().reader->warm(catalog().images.at(0).at("bf2.ard"),3ull<<30);
+}
+uint64_t warmed() { return active()?state().reader->warmed():0; }
 }

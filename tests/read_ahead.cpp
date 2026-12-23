@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cassert>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <thread>
@@ -66,5 +67,26 @@ int main() {
     e.stored-=1;
     assert(!reader.read(e,total-1,&byte,1));
     assert(reader.scratch_bytes()==0);
+    e.stored+=1;
+    {
+        Reader warm(11,"");
+        assert(!warm.warm(e,total+1));
+        assert(warm.warm(e,40*MiB));
+        assert(!warm.warm(e,40*MiB));
+        for (int i=0;i<5000 && !warm.warmed();++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        assert(warm.warmed()>=40*MiB);
+        for (size_t pos:{42*MiB+17,MiB-9,total-1})
+            assert(warm.read(e,pos,&byte,1) && byte==sample(pos));
+    }
+    for (int i=0;i<10;++i) {
+        Reader warm(11,"");
+        assert(warm.warm(e,64*MiB));
+        if (i%2) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(i));
+            assert(warm.read(e,MiB+7,&byte,1) && byte==sample(MiB+7));
+        }
+    }
+    std::puts("后台预热完成、前台抢占、回读与提前退出通过");
     std::puts("长跳读、跨块、回读、预取失败后重试及截断拒绝通过");
 }
