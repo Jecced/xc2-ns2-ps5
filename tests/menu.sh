@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# 使用构建目录中固定版本的 ImGui，验证控制器导航及设置写入。
+set -euo pipefail
+work=$(realpath "${1:?指定引擎工作目录}")
+ui="$work/port/ps5base/third_party/imgui"
+cd "$(dirname "$0")/.."
+bin=$(mktemp -d "$work/menu-test-XXXXXXXX")
+trap 'rm -f -- "$bin/menu"; rmdir -- "$bin"' EXIT
+c++ -std=c++20 -I"$ui" tests/menu.cpp "$ui"/{imgui,imgui_widgets,imgui_draw,imgui_tables}.cpp -o "$bin/menu"
+"$bin/menu" engine/menu.ttf
+python3 tests/prompts.py "$work"
+python3 tests/assists.py "$work"

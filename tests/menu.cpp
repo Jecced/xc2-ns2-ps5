@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// 使用 PS5 同版本 ImGui 和实际菜单代码，无图形设备、无游戏数据。
+#include "../engine/menu_pad.hpp"
+#include "../engine/runtime_entries.hpp"
+#include <imgui.h>
+#include <imgui_internal.h>
+#include <algorithm>
+#include <cassert>
+#include <chrono>
+#include <map>
+#include <string>
+#include <unistd.h>
+
+namespace xc::ps5 {
+int method{};
+bool adaptive=true,low_latency=true,split_hud=true,log_failed{};
+std::atomic<int> strength{100};
+std::atomic<bool> pulse{};
+const char* status="关闭";
+std::atomic<const char*> cache_status{"测试"};
+struct { bool logging{}; struct Times {
+    double p99_us{};
+    Times summarize() { return {}; }
+} times; } monitor;
+struct { void close() { std::abort(); } } reporter;
+bool save_resolution(int) {return true;}
+}
+namespace nxrt {
+namespace cheats {
+std::vector<RuntimeEntry> runtime_entries(){return {};}
+bool set_running(std::size_t,const RuntimeEntry&){return false;}
+}
+namespace extras {
+enum class UpscaleMode {Off,Fsr1};
+struct Settings { struct { UpscaleMode mode; double sharpness; } upscale; };
+Settings settings(){return {};}
+void set_settings(Settings){}
+}
+namespace audio { void set_master_volume(float){} }
+namespace nvn::be::gpu { void pipeline_cache_save(){} }
+void log_flush(){}
+}
+void sceSystemServiceLoadExec(const char*,void*) { std::abort(); }
+std::map<std::string,std::string> ini;
+bool writable=true;
+bool config_write(const char* g,const char* k,const std::string& value) {
+    if (writable) ini[std::string(g)+"."+k]=value;
+    return writable;
+}
+bool config_write_keys(const char* g,const std::map<std::string,std::string>& values) {
+    for (auto& [k,v]:values) if (!config_write(g,k.c_str(),v)) return false;
+    return true;
+}
+bool config_get_bool(const char* g,const char* k,bool) {return ini[std::string(g)+"."+k]=="true";}
+struct FrameInfo { struct {unsigned width,height;} extent; };
+struct OverlayTest {
+    float ui_scale=1;
+    std::atomic<bool> visible{true};
+    int hud_pos=1,res_idx{},fps_idx{},audio_vol{},upscale_idx{},sharp_pct{},lang_idx{};
+    bool show_frametime=true;
+    std::string status_msg;
+    struct {const char* credit_url="github.com/Cloudiny";} legal_notice;
+    void ensure_legal_notice(){}
+#include "../engine/menu.inc"
+};
+int main(int argc,char** argv) {
+    assert(argc==2);
+    ImGui::CreateContext();
+    auto& io=ImGui::GetIO();
+    io.IniFilename=io.LogFilename=nullptr;
+    io.ConfigFlags|=ImGuiConfigFlags_NavEnableGamepad;
+    io.BackendFlags|=ImGuiBackendFlags_HasGamepad;
+    io.ConfigNavCursorVisibleAlways=true;
+    io.Fonts->AddFontFromFileTTF(argv[1],18);
+    unsigned char* pixels{};
+    int w,h;
+    io.Fonts->GetTexDataAsRGBA32(&pixels,&w,&h);
+    assert(pixels);
+    OverlayTest s;
+    auto frame=[&] {
+        io.DisplaySize={1920,1080};
+        ImGui::NewFrame();
+        s.draw_ps5_menu({{1920,1080}});
+        ImGui::Render();
+        assert(ImGui::GetDrawData()->TotalVtxCount>0);
+    };
+    auto tap=[&](ImGuiKey key) {
+        io.AddKeyEvent(key,true);frame();
+        io.AddKeyEvent(key,false);frame();frame();
+    };
+    auto right=ImGuiKey_GamepadDpadRight, left=ImGuiKey_GamepadDpadLeft;
+    auto down=ImGuiKey_GamepadDpadDown, press=ImGuiKey_GamepadFaceDown;
+    frame();frame();frame();
+    tap(right);tap(press);
+    assert(xc::ps5::method==1 && ini.at("ps5.framegen")=="1");
+    tap(right);tap(press);
+    assert(xc::ps5::method==2 && ini.at("ps5.framegen")=="2");
+    tap(left);tap(left);tap(press);
+    assert(!xc::ps5::method);
+    tap(down);tap(press);
+    assert(!s.hud_pos && ini.at("ps5.fps_hud_pos")=="0");
+    tap(right);tap(press);
+    assert(s.hud_pos==1 && s.compact_hud && ini.at("ps5.compact_hud")=="true");
+    tap(right);tap(press);
+    assert(!s.compact_hud && s.hud_pos==1);
+    writable=false;
+    tap(left);tap(press);
+    assert(!s.compact_hud && s.hud_pos==1 && ini.at("ps5.compact_hud")=="false");
+    writable=true;
+    auto focus=[&](const char* label) {
+        auto* window=ImGui::FindWindowByName("异度之刃 2   /   PS5 设置");
+        assert(window);
+        for (int i=0;i<16 && GImGui->NavId!=window->GetID(label);++i) tap(down);
+        assert(GImGui->NavId==window->GetID(label));
+    };
+    focus("手柄与快捷键");tap(press);
+    focus("游戏按键布局");tap(press);tap(down);tap(down);tap(press);
+    assert(xc::ps5::layout==2 && ini.at("ps5.button_layout")=="2");
+    focus("游戏辅助");tap(press);
+    focus("即时切换队伍领袖");tap(press);
+    assert(ini.at("xc2.party_switch")=="true");
+    tap(down);tap(press);
+    assert(ini.at("xc2.dual_aegis")=="true");
+    assert(s.visible);
+    ImGui::DestroyContext();
+}
