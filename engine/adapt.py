@@ -289,7 +289,7 @@ def prepare(source, output):
     for p in source.rglob("*"):
         if not p.is_file() or p.suffix not in (".h", ".cpp"): continue
         if p.is_relative_to(source / "ps5base/third_party"): continue
-        if not any(k in p.parts for k in ("src", "ps5", "dav1d")): continue
+        if p.name != "tex_patch.h" and not any(k in p.parts for k in ("src", "ps5", "dav1d")): continue
         original = p.read_text(encoding="utf-8", errors="surrogateescape")
         updated = adapt(p, original)
         dst = output / p.relative_to(source)

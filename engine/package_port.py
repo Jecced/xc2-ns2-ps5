@@ -20,6 +20,54 @@ def apply(path, s, once, section):
             if (!xc::pack::module(g.file,bytes)) die("NUP module read failed: %s",g.file);
             m=nxrt::module_load_nso_memory(bytes.data(),bytes.size(),lo,&err);
         } else m=nxrt::module_load_nso_file(path.c_str(),lo,&err);'''.lstrip())
+    elif name == "tex_patch.h":
+        s = once(s, "namespace nxrt::gfx {", "namespace xc::prompt { struct Signature; }\nnamespace nxrt::gfx {")
+        return once(s, "struct TexContentMatch {", """struct TexContentMatch {
+    const xc::prompt::Signature* fingerprint = nullptr;""")
+    elif name == "nvn_tex_patch.cpp":
+        s = once(s, "if (!m.data || !m.size) return out;",
+                 "if ((!m.data && !m.fingerprint) || !m.size) return out;")
+        s = once(s, "std::memcmp(t->mem, m.data, m.size) == 0",
+                 "(m.fingerprint ? m.fingerprint->matches(t->mem, m.size) : std::memcmp(t->mem, m.data, m.size) == 0)")
+        return '#include "prompt_cache.hpp"\n' + s
+    elif name == "xc2_prompts.cpp":
+        s = once(s, "struct PromptState {", """struct PromptState {
+    xc::prompt::Features features{};
+    bool cached=false;""")
+        s = once(s, "    ++s.sig_attempts;", """    ++s.sig_attempts;
+    static_assert(kSingleAtlasCount==4 && kPushSlotCount==8);
+    const bool packaged=xc::pack::active();
+    const auto cache=packaged ? xc::pack::source()+".prompts-v1.cache" : std::string{};
+    if (packaged && s.sig_attempts==1) {
+        if (xc::prompt::load(cache,xc::pack::catalog().archive_id,s.features)) {
+            for (auto& sig:s.sigs) sig.loaded=true;
+            s.push_sigs_loaded=s.cached=true;
+            NXLOG_I(kTag, "prompt cache hit: 5 atlases, 12 signatures");
+            return;
+        }
+        NXLOG_I(kTag, "prompt cache miss: reading original atlases");
+    }""")
+        s = once(s, "    if (ok > 0 || s.sig_attempts >= 5) {", """    if (packaged && ok==kSingleAtlasCount+1) {
+        for (int i=0;i<kSingleAtlasCount;++i) {
+            const auto& v=s.sigs[i].prefix;
+            s.features[i]=xc::prompt::identify(v.data(),v.size());
+        }
+        for (int i=0;i<kPushSlotCount;++i) {
+            const auto& v=s.push_prefix[i];
+            s.features[kSingleAtlasCount+i]=xc::prompt::identify(v.data(),v.size());
+        }
+        if (xc::prompt::save(cache,xc::pack::catalog().archive_id,s.features))
+            NXLOG_I(kTag, "prompt cache saved: 12 signatures");
+        else NXLOG_W(kTag, "prompt cache unavailable, using original atlas prefixes");
+    }
+    if (ok > 0 || s.sig_attempts >= 5) {""")
+        s = once(s, "            m.size = s.sigs[k].prefix.size();", """            m.size = s.sigs[k].match_bytes;
+            if (s.cached) m.fingerprint=&s.features[k];""")
+        s = once(s, "                m.size = s.push_prefix[slot].size();", """                m.size = xc::prompt::push_length;
+                if (s.cached) m.fingerprint=&s.features[kSingleAtlasCount+slot];""")
+        s = once(s, "constexpr size_t kPushMatchBytes = 16384;",
+                 "constexpr size_t kPushMatchBytes = xc::prompt::push_length;")
+        return '#include "package.hpp"\n#include "prompt_cache.hpp"\n' + s
     elif name in ("xc2_nav_mesh.cpp", "xc2_toon_grad.cpp"):
         # 这两处使用流迭代器、末尾定位和 64 位绝对定位，不经过游戏文件服务。
         patterns = ("f(arh_path,", "ard(arh.ard_path,", "ard(ard_path,") if name == "xc2_nav_mesh.cpp" else (

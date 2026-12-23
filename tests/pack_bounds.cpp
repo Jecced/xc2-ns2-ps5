@@ -42,6 +42,12 @@ bool check(const Bytes& b,xc::pack::Index& result) {
 int main() {
     xc::pack::Index index;
     assert(check(fixture(),index));
+    auto identified=fixture();
+    put(identified,files+7*80+32,uint8_t(17));
+    put(identified,files+8*80+63,uint8_t(42));
+    assert(check(identified,index));
+    assert(index.archive_id[32]==17 && index.archive_id[31]==42);
+    assert(index.archive_id[0]==0 && index.archive_id[63]==0);
     auto reject=[&](size_t pos,auto value) {
         auto b=fixture();
         put(b,pos,value);

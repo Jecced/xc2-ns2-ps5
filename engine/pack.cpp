@@ -25,7 +25,8 @@ U u64(const uint8_t* p) { U v; std::memcpy(&v,p,8); return v; }
 struct Table {
     std::vector<uint8_t> b, seen;
     U dirs,files,da,fa,ca,pool,strings,limit,data;
-    bool walk(unsigned id,Tree& tree,const std::string& prefix,unsigned depth=0) {
+    bool walk(unsigned id,Tree& tree,const std::string& prefix,unsigned depth=0,
+              std::array<uint8_t,64>* archive_id=nullptr) {
         if (depth>64 || id>=dirs || seen[id]++) return false;
         auto d=b.data()+da+24ull*id;
         U i=u32(d+8), end=i+u32(d+12);
@@ -47,6 +48,8 @@ struct Table {
                 e.stored>limit-e.offset || (e.stored && e.offset<data) ||
                 (!e.codec && e.size!=e.stored) || (e.codec && !e.stored) ||
                 !tree.emplace(prefix+s,e).second) return false;
+            if (archive_id && (s=="bf2.arh" || s=="bf2.ard"))
+                std::memcpy(archive_id->data()+(s=="bf2.arh"?0:32),p+32,32);
         }
         return true;
     }
@@ -76,7 +79,7 @@ bool parse(int fd,Index& result) {
         U id=u64(p);
         if (id==0x0400e95004038001ull && p[24]<=1 && u32(p+20)==1114112) {
             if (fresh.images.count(0) || !t.walk(u32(p+12),fresh.modules,"") ||
-                !t.walk(u32(p+16),fresh.images[0],"")) return false;
+                !t.walk(u32(p+16),fresh.images[0],"",0,&fresh.archive_id)) return false;
         } else if (p[24]==2 && (id>>12)==(0x0100e95004039000ull>>12) &&
                    id!=0x0100e95004039062ull && u32(p+16)!=0xffffffffu) {
             if (fresh.images.count(id) || !t.walk(u32(p+16),fresh.images[id],"")) return false;
