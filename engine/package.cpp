@@ -4,6 +4,7 @@
 #include "boot_cache.hpp"
 #include "audio_pages.hpp"
 #include "nup_index.hpp"
+#include "nup_pages.hpp"
 #include <cstdio>
 #include <fcntl.h>
 #include <unistd.h>
@@ -16,6 +17,7 @@ struct State {
     Index index;
     std::vector<std::shared_ptr<NupIndex>> maps;
     BootCache cache;
+    std::unique_ptr<NupPages> hot;
     AudioPages audio;
     std::unique_ptr<Readers> reader;
     ~State() { reader.reset(); if (fd>=0) close(fd); }
@@ -33,6 +35,7 @@ bool mount(const std::string& path) {
     if (!parse(fd,s.index)) { close(fd); return false; }
     s.path=path;
     if (path.ends_with(".nup")) {
+        s.hot=std::make_unique<NupPages>(path+".pages-v1.cache");
         for (auto& [id,tree]:s.index.images) for (auto& [name,e]:tree) {
             if (e.codec!=1 || !e.tag || !name.ends_with(".ard") || s.maps.size()>=10) continue;
             e.blocks=std::make_shared<NupIndex>(e,path);
@@ -68,7 +71,7 @@ bool read(const Tree& tree,const std::string& name,uint64_t offset,void* out,siz
     auto& s=state();
     auto& reader=s.reader->select(&tree!=&s.index.images.at(0),name);
     if (&reader==&s.reader->audio && s.audio.copy(e,offset,out,n)) return true;
-    return reader.grouped(e,offset,out,n,&s.cache);
+    return reader.grouped(e,offset,out,n,&s.cache,s.hot.get());
 }
 bool load_audio_pages() {
     return state().audio.load(catalog(),source()+".audio-v2.cache");
@@ -92,7 +95,7 @@ std::string finish_cache() {
            " hits="+std::to_string(a.hits)+" misses="+std::to_string(a.misses)+
            " bad="+std::to_string(a.bad)+" saved="+std::to_string(a.saved)+
            " page_hits="+std::to_string(reused)+" indexed_mib="+std::to_string(warmed()>>20)+
-           " "+r.main.chunk_stats();
+           " "+r.main.chunk_stats()+(state().hot?state().hot->stats():"");
 }
 uint64_t history() { return active()?state().reader->history():0; }
 bool warm_archive() {

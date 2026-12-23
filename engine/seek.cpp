@@ -17,6 +17,7 @@
 #include "decompress/zstd_decompress_internal.h"
 #include "chunk_reader.hpp"
 #include "nup_index.hpp"
+#include "nup_pages.hpp"
 
 namespace xc::pack {
 namespace {
@@ -377,7 +378,7 @@ bool Reader::warm(const Entry& e,U limit,bool resume) {
 uint64_t Reader::warmed() const { return p->progress.load(); }
 uint64_t Reader::page_hits() const { return p->hits.load(); }
 std::string Reader::chunk_stats() const { return p->blocked.stats(); }
-bool Reader::grouped(const Entry& e,U pos,void* out,size_t len,BootCache* cache) {
+bool Reader::grouped(const Entry& e,U pos,void* out,size_t len,BootCache* cache,NupPages* hot) {
     if (pos>e.size || len>e.size-pos || (!out && len)) return false;
     if (!len) return true;
     if (e.codec==2) return p->blocked.read(p->fd,e,pos,out,len);
@@ -385,7 +386,12 @@ bool Reader::grouped(const Entry& e,U pos,void* out,size_t len,BootCache* cache)
     // 把启动缓存放到页填充处。不同线程或不同启动顺序中的相邻请求共用完整页。
     auto fill=[&](U at,void* data,size_t n) {
         if (cache && e.codec && cache->get(e,at,data,n)) return true;
-        if (!read(e,at,data,n)) return false;
+        auto original=[&](U start,void* dst,size_t count) {
+            return read(e,start,dst,count);
+        };
+        if (hot && e.blocks) {
+            if (!hot->serve(e,at,data,n,original)) return false;
+        } else if (!original(at,data,n)) return false;
         if (cache && e.codec) cache->remember(e,at,data,n);
         return true;
     };

@@ -5,6 +5,7 @@
 
 namespace xc::pack {
 class BootCache;
+class NupPages;
 class Reader {
     struct Impl;
     std::unique_ptr<Impl> p;
@@ -17,7 +18,8 @@ public:
     bool warm(const Entry& e,uint64_t limit,bool resume=false);
     uint64_t warmed() const;
     bool read(const Entry& e,uint64_t pos,void* out,size_t len);
-    bool grouped(const Entry& e,uint64_t pos,void* out,size_t len,BootCache* cache=nullptr);
+    bool grouped(const Entry& e,uint64_t pos,void* out,size_t len,BootCache* cache=nullptr,
+                 NupPages* hot=nullptr);
     uint64_t page_hits() const;
     std::string chunk_stats() const;
     uint64_t scratch_bytes() const;
