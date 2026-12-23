@@ -22,6 +22,18 @@ header = out / "ffx_fsr3upscaler_vk.h"
 subprocess.run([sys.executable, str(script), str(sdk), str(header),
                 "glslangValidator", "--effects", "fu"], check=True)
 
+# 该版本的 Vulkan 后端在两个上下文之间共用一条 GPU 作业队列。
+# 计算大小与布局都只分配一次，保持 SDK 原有的 256 个作业上限。
+backend = (sdk / "src/backends/vk/ffx_vk.cpp").read_text(encoding="utf-8")
+if backend.count("pGpuJobs[") != 2 or backend.count("FFX_MAX_GPU_JOBS") != 3:
+    raise ValueError("需重新核对 GPU 作业队列布局")
+for prefix in ("maxContexts", "backendContext->maxEffectContexts"):
+    size = "FFX_MAX_GPU_JOBS * sizeof(FfxGpuJobDescription)"
+    backend = patch(backend, prefix + " * " + size, size)
+backend = patch(backend, "    FFX_ASSERT(backendContext->gpuJobCount < FFX_MAX_GPU_JOBS);", """
+    if (backendContext->gpuJobCount >= FFX_MAX_GPU_JOBS)
+        return FFX_ERROR_INSUFFICIENT_MEMORY;""")
+(out / "ffx_vk.cpp").write_text(backend, encoding="utf-8")
 source = (vk / "fsr3.cpp").read_text(encoding="utf-8")
 source = patch(source, '#include "../../rt.h"', """
 extern "C" void xc_fsr_log(const char*, ...);
@@ -34,7 +46,18 @@ source = patch(source, '    cd.flags = getenv("SAVAGEWIND_FSR3_DEBUG") ? FFX_FSR
 source = patch(source, '    dd.reactive = resource(&d->reactive, false, L"FSR3_Reactive");', "")
 source = patch(source, 'getenv("SAVAGEWIND_FSR3_VIEW") != NULL', "false")
 entry = 'extern "C" bool fsr3_dispatch(const Fsr3Dispatch *d) {'
+source = patch(source, "    scratch = scratch_alloc(n);", """
+    LOG("[fsr3] scratch bytes=%zu", n);
+    scratch = scratch_alloc(n);""")
+source = patch(source, "    static bool failed;\n    if (failed) return false;", """
+    if (failed || creation_failed) return false;""")
+source = patch(source, "        failed = true;  // (no FSR 3 this run: the scene goes on with the game's own composite)",
+               "        creation_failed = true;")
 source = patch(source, entry, """
+static bool failed, creation_failed;
+extern "C" bool xc_fsr_active() { return have_ctx; }
+// 仅显式切换后重试创建。运行时异常仍保持停用。
+extern "C" void xc_fsr_retry() { creation_failed = false; }
 // 在场景资源占满显存前建好上下文。仅准备固定尺寸资源，不提交命令或写入历史。
 extern "C" void xc_fsr_reserve(VkDevice dev, VkPhysicalDevice phys, VkExtent2D size) {
     if (have_ctx) return;

@@ -275,6 +275,7 @@ bool scan(Node& dir, std::string& msg) {
             blit_out(f, n.sdk[3].img, out, ro);""")
         s = '#include "scene.hpp"\n#include "temporal.hpp"\nextern "C" void fsr3_destroy();\n' + s
         s = '#include <volk.h>\nextern "C" void xc_fsr_reserve(VkDevice, VkPhysicalDevice, VkExtent2D);\n' + s
+        s = 'extern "C" bool xc_fsr_active();\nextern "C" void xc_fsr_retry();\n' + s
         s = once(s, "    Upscaler u = s.upscaler;", """
     static const bool probe = config_get_bool("ps5", "temporal_probe", false);
     if (probe) xc::ps5::probe_temporal();
@@ -286,7 +287,9 @@ bool scan(Node& dir, std::string& msg) {
             xc_fsr_reserve(device().device(), device().physical(), in_img);
     }
     const bool cut = xc::ps5::temporal_cut.exchange(false);
-    const bool changed = xc::ps5::temporal_dirty.exchange(false) || cut;
+    const bool selected = xc::ps5::temporal_dirty.exchange(false);
+    if (selected) xc_fsr_retry();
+    const bool changed = selected || cut;
     if (cut) {
         static unsigned cuts=0;
         if (++cuts<=8 || cuts%100==0) NXLOG_I("xc2.temporal","scene reset count=%u",cuts);
@@ -297,7 +300,7 @@ bool scan(Node& dir, std::string& msg) {
     }
     const int mode = xc::ps5::temporal_mode.load();
     static xc::ps5::IdleFsr idle;
-    if (idle.release(mode,xc::ps5::vamm_mib.load(),xc::ps5::dmem_failures.load())) {
+    if (idle.release(mode,xc::ps5::vamm_mib.load(),xc::ps5::dmem_failures.load()) && xc_fsr_active()) {
         // 只在渲染线程执行，避免在来宾内存锁下等待图形队列。
         std::lock_guard<std::mutex> lk(device().queue_mutex());
         fsr3_destroy();
