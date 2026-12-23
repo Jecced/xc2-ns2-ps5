@@ -129,7 +129,7 @@ int main() {
     log("missing_input_rejected=ok\n");
     nxrt::config_load_file(ini.c_str());
     xc::ps5::apply_defaults();
-    bool defaults=nxrt::config_get_int("xc2","fps")==60 && nxrt::config_get_int("xc2","native_h")==1440 &&
+    bool defaults=nxrt::config_get_int("xc2","fps")==60 && nxrt::config_get_int("xc2","native_res")==0 &&
         nxrt::config_get_int("gfx","window_width")==3840 && nxrt::config_get_int("gfx","window_height")==2160;
     log(defaults ? "render_defaults=ok\n" : "render_defaults=fail\n");
     ok &= defaults;
@@ -138,8 +138,12 @@ int main() {
     paths &= nxrt::services::save_dir()=="test/nested/save";
     log(paths ? "save_paths=ok\n":"save_paths=fail\n");
     ok &= paths;
-    bool modes=xc::ps5::resolution_index()==0 && nxrt::config_get_int("xc2","res_class")==2 &&
+    bool modes=xc::ps5::resolution_index()==2 && nxrt::config_get_int("threads","host_stack_mb")==2 &&
         nxrt::config_get_int("nvn","present_interval_hz")==60;
+    nxrt::config_set("xc2","native_res","1");
+    nxrt::config_set("xc2","res_class","2");
+    xc::ps5::apply_defaults();
+    modes &= xc::ps5::resolution_index()==0 && nxrt::config_get_int("xc2","native_res")==2;
     // 仅用测试目录中的设置。验证引擎向游戏提供的最终语言，而非只读 ini 字符串。
     nxrt::config_set("play","controls",(dir+"/missing-controls.ini").c_str());
     bool languages=!std::strcmp(read_profile_language(),"zh-Hans");
@@ -160,7 +164,8 @@ int main() {
     modes &= xc::ps5::resolution_index()==1 && test_4k_intent();
     modes &= xc::ps5::save_resolution(2) && nxrt::config_get_int("xc2","res_class")==0 &&
         nxrt::config_get_int("xc2","native_res")==0 && xc::ps5::resolution_index()==2;
-    modes &= xc::ps5::save_resolution(0) && nxrt::config_get_int("xc2","res_class")==2;
+    modes &= xc::ps5::save_resolution(0) && nxrt::config_get_int("xc2","res_class")==2 &&
+        nxrt::config_get_int("xc2","native_res")==2;
     log(modes ? "render_presets_4k_intent=ok\n" : "render_presets_4k_intent=fail\n");
     ok &= modes;
     bool menu=nxrt::config_write("audio","volume","0.5") &&

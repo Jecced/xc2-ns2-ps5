@@ -3,17 +3,17 @@
 #include "nxrt/config.h"
 #include "target.hpp"
 namespace xc::ps5 {
-// 原生 100% 模式按底座档位选择主视图。宽高也写入，方便与旧配置兼容。
+// 自动沿用游戏的动态分辨率。固定尺寸保留时域合成，避免仅显示界面。
 inline int resolution_index() {
     using namespace nxrt;
-    if (config_get_int("xc2","native_res",0)!=1) return 2;
+    if (config_get_int("xc2","native_res",0)!=2) return 2;
     auto cls=config_get_int("xc2","res_class",0);
     return cls==2 ? 0 : cls==1 ? 1 : 2;
 }
 inline bool save_resolution(int index) {
     if (index<0 || index>2) return false;
     return nxrt::config_write_keys("xc2",{
-        {"native_res",index==2?"0":"1"},
+        {"native_res",index==2?"0":"2"},
         {"res_class",index==2?"0":index==1?"1":"2"},
         {"native_w",index==2?"0":index==1?"3840":"2560"},
         {"native_h",index==2?"0":index==1?"2160":"1440"}});
@@ -25,6 +25,7 @@ inline void apply_defaults() {
         if (!config_has(group,key)) config_set(group,key,value);
     };
     fallback("xc2","fps","60");
+    fallback("threads","host_stack_mb","2");
     // 与增强版启动器的 3.0.1 配置保持一致。PS5 继续使用平台内存预算。
     fallback("process","system_resource_size","100663296");
     // 给主机图形、音频与驱动保留空间，避免启动探测吃满全部直接内存。
@@ -43,8 +44,13 @@ inline void apply_defaults() {
     fallback("fs","save_backups_recent","5");
     // NVN 在首次送显时缓存设置。非零值允许游戏帧率模块随后动态调整。
     fallback("nvn","present_interval_hz",config_get_int("xc2","fps",60)==60?"60":"30");
-    fallback("xc2","native_res","1");
+    fallback("xc2","native_res","0");
+    // 旧版菜单写入的模式 1 会绕过场景合成。仅迁移本端两个旧档位。
     if (config_get_int("xc2","native_res",0)==1) {
+        const auto cls=config_get_int("xc2","res_class",0);
+        if (cls==1 || cls==2) config_set("xc2","native_res","2");
+    }
+    if (config_get_int("xc2","native_res",0)==2) {
         if (!config_has("xc2","res_class")) {
             auto w=config_get_int("xc2","native_w",2560);
             auto h=config_get_int("xc2","native_h",w==3840?2160:1440);

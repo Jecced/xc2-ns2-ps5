@@ -42,7 +42,7 @@ const char* read_profile_language() {
 bool test_4k_intent() {
     xc2::display::set_boot_window_size(3840,2160);
     auto r=xc2::display::resolve_render_intent();
-    return r.mode==1 && r.rcls==1 && r.w==3840 && r.h==2160 && !r.ultrawide;
+    return r.mode==2 && r.rcls==1 && r.w==3840 && r.h==2160 && !r.ultrawide;
 }
 """
 Path(sys.argv[2]).write_text(out, encoding="utf-8", newline="\n")
