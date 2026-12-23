@@ -6,6 +6,7 @@ int page=0;
 bool menu_session=false,boot_captured=false;
 int boot_res{},boot_rate{},boot_lang{};
 bool initial_warm{};
+bool show_port_credit=true;
 bool lead_one{},initial_lead{};
 double last_real{},last_gen{},last_out{};
 void draw_ps5_menu(const FrameInfo& f) {
@@ -343,8 +344,7 @@ void draw_ps5_menu(const FrameInfo& f) {
             int lang=lang_idx;
             if (ImGui::Combo("游戏语言",&lang,langs,12) &&
                 save("system","language",language_keys[lang],true)) lang_idx=lang;
-        ensure_legal_notice();
-        ImGui::TextDisabled("PS5 Port  |  %s",legal_notice.credit_url);
+        if (show_port_credit) ImGui::TextDisabled("PS5 Port  |  %s",legal_notice.credit_url);
         ImGui::Separator();
         if (ImGui::Button("退出到 PS5 桌面",{-1,0})) ImGui::OpenPopup("退出游戏");
         if (ImGui::BeginPopupModal("退出游戏",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
