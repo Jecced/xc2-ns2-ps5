@@ -13,7 +13,9 @@ void draw_ps5_menu(const FrameInfo& f) {
             status_msg=ok ? (restart ? "已保存，重启游戏后生效" : "已保存") : "写入失败，请检查配置目录";
         };
         auto save=[&](const char* group,const char* key,const std::string& value,bool restart=false) {
-            saved(config_write(group,key,value),restart);
+            bool ok=config_write(group,key,value);
+            saved(ok,restart);
+            return ok;
         };
         auto option=[&](const char* label,const char* key,bool& v) {
             if (ImGui::Checkbox(label,&v)) {
@@ -107,6 +109,7 @@ void draw_ps5_menu(const FrameInfo& f) {
             ImGui::TextUnformatted("设置内固定 × 确认、○ 返回。战斗按游戏提示操作。");
             int vibration=fg::strength.load();
             if (ImGui::SliderInt("手柄振动",&vibration,0,100,"%d%%")) {
+                if (!vibration_dirty) old_vibration=fg::strength.load();
                 fg::strength=vibration;
                 vibration_dirty=true;
             }
@@ -193,43 +196,57 @@ void draw_ps5_menu(const FrameInfo& f) {
                 saved(ok,true);
             }
             const char* rates[]={"30 FPS","60 FPS","默认"};
-            if (ImGui::Combo("游戏帧率",&fps_idx,rates,3))
-                save("xc2","fps",fps_idx==2?"0":fps_idx?"60":"30",true);
+            int fps=fps_idx;
+            if (ImGui::Combo("游戏帧率",&fps,rates,3) &&
+                save("xc2","fps",fps==2?"0":fps?"60":"30",true)) fps_idx=fps;
             const char* scales[]={"关闭","FSR 1"};
-            if (ImGui::Combo("空间放大",&upscale_idx,scales,2)) {
+            int spatial=upscale_idx;
+            if (ImGui::Combo("空间放大",&spatial,scales,2) &&
+                save("upscale","mode",spatial?"fsr1":"off")) {
+                upscale_idx=spatial;
                 auto es=nxrt::extras::settings();
                 es.upscale.mode=upscale_idx?nxrt::extras::UpscaleMode::Fsr1:nxrt::extras::UpscaleMode::Off;
                 nxrt::extras::set_settings(es);
-                save("upscale","mode",upscale_idx?"fsr1":"off");
             }
             if (upscale_idx)
                 ImGui::TextDisabled(fg::clock_ms()-fg::spatial_last_ms.load()<1000
                     ? "FSR 1 正在放大画面" : "FSR 1 待命，仅在需要放大时运行");
-            if (ImGui::SliderInt("FSR 1 锐化",&sharp_pct,0,100,"%d%%")) {
+            int sharp=sharp_pct;
+            ImGui::BeginDisabled(!upscale_idx);
+            if (ImGui::SliderInt("FSR 1 锐化",&sharp,0,100,"%d%%")) {
+                if (!sharp_dirty) old_sharp=sharp_pct;
+                sharp_pct=sharp;
                 auto es=nxrt::extras::settings();
                 es.upscale.sharpness=sharp_pct/100.;
                 nxrt::extras::set_settings(es);
                 sharp_dirty=true;
             }
+            ImGui::EndDisabled();
             if (sharp_dirty && !ImGui::IsItemActive()) flush_sliders();
         }
         if (ImGui::CollapsingHeader("启动与调试日志")) {
             ImGui::Text("P99 %.1f ms",fg::monitor.times.summarize().p99_us/1000.);
-            if (ImGui::Checkbox("启动时预热着色器",&boot_warm))
-                save("nvn","prewarm_boot",boot_warm?"true":"false",true);
+            bool warm=boot_warm;
+            if (ImGui::Checkbox("启动时预热着色器",&warm) &&
+                save("nvn","prewarm_boot",warm?"true":"false",true)) boot_warm=warm;
             ImGui::Text("管线缓存  %s",fg::cache_status.load());
             option("写入性能日志文件","debug_log",fg::monitor.logging);
             if (fg::monitor.logging && fg::log_failed) ImGui::TextUnformatted("日志写入失败");
         }
         if (ImGui::CollapsingHeader("声音与语言")) {
-            if (ImGui::SliderInt("主音量",&audio_vol,0,100,"%d%%")) {
+            int volume=audio_vol;
+            if (ImGui::SliderInt("主音量",&volume,0,100,"%d%%")) {
+                if (!volume_dirty) old_volume=audio_vol;
+                audio_vol=volume;
                 nxrt::audio::set_master_volume(audio_vol*.01f);
                 volume_dirty=true;
             }
             if (volume_dirty && !ImGui::IsItemActive()) flush_sliders();
             const char* langs[]={"自动","西班牙语（拉美）","西班牙语（西班牙）","英语（美国）","英语（英国）",
                                  "法语","德语","意大利语","日语","韩语","简体中文","繁体中文"};
-            if (ImGui::Combo("游戏语言",&lang_idx,langs,12)) save("system","language",language_keys[lang_idx],true);
+            int lang=lang_idx;
+            if (ImGui::Combo("游戏语言",&lang,langs,12) &&
+                save("system","language",language_keys[lang],true)) lang_idx=lang;
         }
         ImGui::Separator();
         if (ImGui::Button("退出到 PS5 桌面",{-1,0})) ImGui::OpenPopup("退出游戏");
@@ -254,12 +271,26 @@ void draw_ps5_menu(const FrameInfo& f) {
 static constexpr const char* language_keys[12]={"auto","es-419","es","en-US","en-GB","fr","de","it","ja","ko","zh-Hans","zh-Hant"};
 bool boot_warm=true;
 bool sharp_dirty=false,volume_dirty=false,vibration_dirty=false;
+int old_sharp{},old_volume{},old_vibration{};
 void flush_sliders() {
     if (!sharp_dirty && !volume_dirty && !vibration_dirty) return;
     bool ok=true;
-    if (sharp_dirty) ok &= config_write("upscale","sharpness",std::to_string(sharp_pct/100.));
-    if (volume_dirty) ok &= config_write("audio","volume",std::to_string(audio_vol/100.));
-    if (vibration_dirty) ok &= config_write("ps5","vibration",std::to_string(xc::ps5::strength.load()));
-    status_msg=ok?"已保存":"保存失败";
+    if (sharp_dirty && !config_write("upscale","sharpness",std::to_string(sharp_pct/100.))) {
+        sharp_pct=old_sharp;
+        auto es=nxrt::extras::settings();
+        es.upscale.sharpness=sharp_pct/100.;
+        nxrt::extras::set_settings(es);
+        ok=false;
+    }
+    if (volume_dirty && !config_write("audio","volume",std::to_string(audio_vol/100.))) {
+        audio_vol=old_volume;
+        nxrt::audio::set_master_volume(audio_vol*.01f);
+        ok=false;
+    }
+    if (vibration_dirty && !config_write("ps5","vibration",std::to_string(xc::ps5::strength.load()))) {
+        xc::ps5::strength=old_vibration;
+        ok=false;
+    }
+    status_msg=ok?"已保存":"写入失败，已还原未保存项";
     sharp_dirty=volume_dirty=vibration_dirty=false;
 }

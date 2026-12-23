@@ -34,10 +34,11 @@ bool set_running(std::size_t,const RuntimeEntry&){return false;}
 namespace extras {
 enum class UpscaleMode {Off,Fsr1};
 struct Settings { struct { UpscaleMode mode; double sharpness; } upscale; };
-Settings settings(){return {};}
-void set_settings(Settings){}
+Settings current{};
+Settings settings(){return current;}
+void set_settings(Settings s){current=s;}
 }
-namespace audio { void set_master_volume(float){} }
+namespace audio { float gain{}; void set_master_volume(float f){gain=f;} }
 namespace nvn::be::gpu { void pipeline_cache_save(){} }
 void log_flush(){}
 }
@@ -182,6 +183,17 @@ int main(int argc,char** argv) {
     s.res_idx=xc::ps5::resolution_index();
     check(0,"2","2560","1440");
     assert(s.visible);
+    writable=false;
+    focus("游戏帧率");tap(press);tap(down);tap(press);
+    assert(s.fps_idx==0 && !ini.count("xc2.fps"));
+    focus("空间放大");tap(press);tap(down);tap(press);
+    assert(s.upscale_idx==0 && !ini.count("upscale.mode"));
+    s.old_sharp=67;s.old_volume=50;s.old_vibration=85;
+    s.sharp_dirty=s.volume_dirty=s.vibration_dirty=true;
+    s.flush_sliders();
+    assert(s.sharp_pct==67 && nxrt::extras::current.upscale.sharpness==0.67);
+    assert(s.audio_vol==50 && nxrt::audio::gain==0.5f && xc::ps5::strength==85);
+    writable=true;
     const auto original=ini;
     for (int i=1;i<=920;++i) {
         xc::ps5::probe_temporal();
