@@ -136,6 +136,22 @@ void draw_ps5_menu(const FrameInfo& f) {
             ImGui::TextDisabled("按住 L1，□ / ○ 切换御刃者，探索时 × / △ 切换异刃。");
             assist("光焰同屏","dual_aegis");
             ImGui::TextDisabled("仅在符合剧情和队伍条件的探索场景生效。");
+            ImGui::SeparatorText("金手指");
+            auto entries=nxrt::cheats::runtime_entries();
+            if (entries.empty()) {
+                ImGui::TextDisabled("尚未加载与本版本匹配的本地金手指。");
+            } else {
+                ImGui::TextWrapped("勾选表示运行。暂停仅对本次游戏有效，已改变的数值不会还原。");
+                for (std::size_t i=0;i<entries.size();i++) {
+                    auto& row=entries[i];
+                    ImGui::PushID(int(i));
+                    if (ImGui::Checkbox("##running",&row.running))
+                        status_msg=nxrt::cheats::set_running(i,row)?"本次游戏生效":"列表已变化，请重试";
+                    ImGui::SameLine();
+                    ImGui::TextWrapped("%s / %s",row.mod.c_str(),row.title.c_str());
+                    ImGui::PopID();
+                }
+            }
         }
         if (ImGui::CollapsingHeader("画面与游戏帧率")) {
             ImGui::TextDisabled("内部分辨率和游戏帧率在重启游戏后生效。");

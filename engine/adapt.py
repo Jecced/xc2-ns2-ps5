@@ -12,6 +12,7 @@ import cache
 import saves
 import guard
 import package_port
+import assists
 
 
 def once(text, old, new):
@@ -30,6 +31,8 @@ def adapt(path, s):
     name = path.name
     if name == "runtime.cpp" and path.parent.name=="core":
         s = '#include "defaults.hpp"\n' + ps5_device.defaults(s,once)
+    elif name == "cheats.cpp" and path.parent.name=="core":
+        s = assists.controls(s,once)
     elif name == "xc3n2_platform_ps5.cpp":
         s = ps5_device.hardware(s,once,section)
     elif name == "common.cpp" and path.parent.name=="services":

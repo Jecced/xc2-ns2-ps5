@@ -1,0 +1,47 @@
+"""把上游实际加载的金手指接入手柄菜单，沿用模块版本和启用清单过滤。"""
+
+
+def controls(s, once):
+    s = '#include "runtime_entries.hpp"\n' + s
+    s = once(s, "    std::vector<CheatProgram> programs;", """    std::vector<CheatProgram> programs;
+    std::set<size_t> paused;""")
+    if s.count("    st.programs.clear();") != 4:
+        raise ValueError("金手指生命周期已变化")
+    s = s.replace("    st.programs.clear();", "    st.programs.clear();\n    st.paused.clear();")
+    s = once(s, "    if (mods_str.empty()) return;", """    if (mods_str.empty()) {
+        state().initialized=true;
+        state().pending_config_load=false;
+        return;
+    }""")
+    s = once(s, "    if (text_end == 0) text_end = st.nso_text_end;", """    if (text_end == 0) text_end = st.nso_text_end;
+    if (bid.empty() || !text_end) {
+        st.pending_config_load=false;
+        NXLOG_W(kTag,"No verified main module for runtime cheats");
+        return;
+    }""")
+    s = once(s, "    for (const auto& prog : st.programs) {", """    for (size_t i=0;i<st.programs.size();++i) {
+        if (st.paused.count(i)) continue;
+        const auto& prog=st.programs[i];""")
+    s = once(s, "            load_from_config_locked(st.pending_main_base);\n        }",
+             """            load_from_config_locked(st.pending_main_base);
+        }
+        if (st.programs.size()==st.paused.size()) return;""")
+    return once(s, "size_t loaded_count() {", """
+std::vector<RuntimeEntry> runtime_entries() {
+    auto& st=state();
+    std::lock_guard lock(st.mu);
+    std::vector<RuntimeEntry> rows;
+    for (const auto& p:st.programs)
+        rows.push_back({p.mod_name,p.title,!st.paused.count(rows.size())});
+    return rows;
+}
+bool set_running(size_t index,const RuntimeEntry& item) {
+    auto& st=state();
+    std::lock_guard lock(st.mu);
+    if (index>=st.programs.size() || st.programs[index].mod_name!=item.mod ||
+        st.programs[index].title!=item.title) return false;
+    if (item.running) st.paused.erase(index);
+    else st.paused.insert(index);
+    return true;
+}
+size_t loaded_count() {""")
