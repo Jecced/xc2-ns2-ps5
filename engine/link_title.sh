@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# 将已编译的个人模块与通过 build.sh 自测的 PS5 运行时链接。所有产物必须留在仓库外。
+set -euo pipefail
+umask 077
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(dirname "$here")
+engine=$(realpath "${1:?引擎工作目录}")
+private=$(realpath "${2:?包含七份静态库的个人目录}")
+dest=$(realpath -m "${3:?新的输出目录}")
+sw=$(realpath "${SW_SOURCE:?本机 Savage Wind 只读参考路径}")
+sdk=$(realpath "${PS5_PAYLOAD_SDK:?PS5 SDK 目录}")
+driver=$(realpath "${RADV_ARCHIVE:?RADV 静态库}")
+toolchain=$(realpath "${TITLE_BUILD:?提供 app_crt.o 和 AGC 导入库的构建目录}")
+native="$sw/ps5/tooling/native"
+[[ $dest != "$root" && $dest != "$root/"* && ! -e $dest ]] || {
+    echo '请指定仓库外未使用的目录' >&2
+    exit 2
+}
+(cd "$engine/bin"; sha256sum -c SHA256SUMS.txt)
+echo "0513f789edf6702f5ae092e78d67c8baf526bc611bfb6edb5611992244180816  $driver" | sha256sum -c --status
+libs=()
+for mod in main rtld sdk subsdk0 subsdk1 subsdk2 subsdk3; do
+    test -s "$private/libxc2_$mod.a"
+    libs+=("$private/libxc2_$mod.a")
+done
+mkdir -p "$(dirname "$dest")"
+mkdir "$dest"
+cd "$dest"
+source "$sw/ps5/tools/link-recipe.sh"
+link_recipe "$sdk" "$dest" "$driver"
+# 当前 SDK 的 LLD 不支持 GNU ld 的这个开关。导入列表仍由下方工具逐项检查。
+flags=()
+for ((i=0;i<${#link_flags[@]};i++)); do
+    if [[ ${link_flags[i]} == -z && ${link_flags[i+1]:-} == nodynamic-undefined-weak ]]; then
+        i=$((i+1))
+        continue
+    fi
+    flags+=("${link_flags[i]}")
+done
+"$sdk/bin/ld.lld" -r "$engine/bin/joined.o" --whole-archive "$engine/bin/engine/libxc_launcher.a" \
+    --no-whole-archive -o host-check.o
+# 文件系统包装函数只在进程内调用。动态符号表中仅允许导入。
+printf '{ local: __wrap_lstat; __wrap_fopen; };\n' > xc2.map
+stubs=("$toolchain/stubs/libSceAgc.so" "$toolchain/stubs/libSceAgcDriver.so")
+"$sdk/bin/prospero-lld" -T "$engine/port/ps5base/ps5/ps5-port.ld" -L "$native" \
+    --eh-frame-hdr --no-dependent-libraries --gc-sections --version-script "$native/app-symbols.map" \
+    --version-script "$dest/xc2.map" --exclude-libs=ALL "${flags[@]}" -e _start -o xc2.elf \
+    "$toolchain/obj/app_crt.o" host-check.o "${libs[@]}" "${link_inputs[@]}" \
+    "${stubs[@]}" --as-needed "${link_stubs[@]}"
+python3 -B "$sw/ps5/tools/check-title-imports.py" xc2.elf "$native/runtime/api-surface.txt" \
+    "${stubs[@]}" "${link_stubs[@]}"
+python3 -B "$here/check_title.py" xc2.elf "${XC_EXEFS:?指定 Program 1 的 exefs 目录}" \
+    "${XC_CONFIG:?指定固定版本的 xc2ns2/config.py}" --cache "${XC_CACHE:?指定 shader_cache 目录}"
+sha256sum xc2.elf
