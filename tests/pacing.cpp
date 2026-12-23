@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <xc/pacing.hpp>
 #include "../engine/scene.hpp"
+#include "../engine/render_budget.hpp"
 #include "../engine/tone_cache.hpp"
 #include <cassert>
 #include <cstdio>
@@ -8,6 +9,14 @@
 using namespace xc;
 
 int main() {
+    constexpr float tick60=1.f/60;
+    assert(ps5::margin_us(1200,59.94,true)==1200);
+    assert(!ps5::margin_us(1200,60,false) && !ps5::margin_us(1200,30,true));
+    assert(!ps5::margin_us(1200,0,true) && !ps5::margin_us(1200,120,true));
+    assert(ps5::margin_us(9999,60,true)==1500 && !ps5::margin_us(-1,60,true));
+    assert(ps5::render_period(tick60,true,0.001f)==tick60-0.001f);
+    assert(ps5::render_period(tick60,false,0.001f)==tick60);
+    assert(ps5::render_period(tick60*2,true,0.001f)==tick60*2);
     ps5::ToneCache tones;
     int probes=0;
     auto detect=[&] { ++probes; return ps5::ToneMatch{false,true}; };

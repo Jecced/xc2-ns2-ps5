@@ -329,13 +329,25 @@ bool scan(Node& dir, std::string& msg) {
     if (v.amp_high>=st.vib[1-hand][1].load()) xc::ps5::high_hz=v.freq_high;
 """ + anchor)
     elif name == "xc2_frame_rate.cpp":
-        s = '#include "scene.hpp"\n#include "xc2_game_state.h"\n' + s
-        s = once(s, "        nxrt::play::frame_boundary_tick();", """        if (xc2::game::main_base()) {
+        s = '#include "render_budget.hpp"\n#include "scene.hpp"\n#include "xc2_game_state.h"\n' + s
+        s = once(s, "    c->v[0].f[0] = step / static_cast<float>(iv);",
+                 """    c->v[0].f[0] = xc::ps5::render_period(step,is_limiter,
+        xc::ps5::render_margin_s.load(std::memory_order_relaxed)) / static_cast<float>(iv);""")
+        s = once(s, "        nxrt::play::frame_boundary_tick();", """        bool field=false;
+        if (xc2::game::main_base()) {
             auto state=xc2::game::field_state().block;
+            field=state==xc2::game::FieldBlock::None;
             xc::ps5::note_scene(state==xc2::game::FieldBlock::GameStatePaused ||
                 state==xc2::game::FieldBlock::NoGameState,state==xc2::game::FieldBlock::Event);
         }
-        nxrt::play::frame_boundary_tick();""")
+        nxrt::play::frame_boundary_tick();
+        static const auto budget=nxrt::config_get_int("xc2","render_margin_us",1200);
+        auto* limiter=nxrt::play::limiter();
+        const bool playing=field && !xc::ps5::ui_paused.load() &&
+            !nxrt::frame_limiter_unpaced() && !nxrt::media::is_movie_playing();
+        const int us=xc::ps5::margin_us(budget,limiter?limiter->effective_fps():0,playing);
+        float prev=xc::ps5::render_margin_s.exchange(us*0.000001f,std::memory_order_relaxed);
+        if ((prev>0)!=(us>0)) NXLOG_I("xc2.pace","field margin_us=%d",us);""")
         s = once(s, '(std::max)(1LL, nxrt::config_get_int', 'std::max<int64_t>(1, nxrt::config_get_int')
     elif name in ("xc2_live_input.cpp", "xc2_freecam.cpp"):
         s = '#include "desktop_keys.hpp"\n' + s

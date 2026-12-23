@@ -5,7 +5,8 @@
 #include <cstdint>
 namespace xc::ps5 {
 inline std::atomic<bool> game_paused{false}, want_scene{false};
-inline bool ui_paused=false, split_hud=true;
+inline std::atomic<bool> ui_paused{false};
+inline bool split_hud=true;
 // 由同一渲染线程读取导航设置、处理菜单和绘制地标。
 inline bool landmark_hint=false;
 inline bool nav_banner=false;
