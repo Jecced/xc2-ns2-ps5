@@ -1,23 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "nxrt/config.h"
+#include "resolution.hpp"
 #include "target.hpp"
 namespace xc::ps5 {
-// 自动沿用游戏的动态分辨率。固定尺寸保留时域合成，避免仅显示界面。
-inline int resolution_index() {
-    using namespace nxrt;
-    if (config_get_int("xc2","native_res",0)!=2) return 2;
-    auto cls=config_get_int("xc2","res_class",0);
-    return cls==2 ? 0 : cls==1 ? 1 : 2;
-}
-inline bool save_resolution(int index) {
-    if (index<0 || index>2) return false;
-    return nxrt::config_write_keys("xc2",{
-        {"native_res",index==2?"0":"2"},
-        {"res_class",index==2?"0":index==1?"1":"2"},
-        {"native_w",index==2?"0":index==1?"3840":"2560"},
-        {"native_h",index==2?"0":index==1?"2160":"1440"}});
-}
 inline void apply_defaults() {
     using namespace nxrt;
     // 保留已有配置、环境变量和显式选择的自动模式。
@@ -51,16 +37,16 @@ inline void apply_defaults() {
         if (cls==1 || cls==2) config_set("xc2","native_res","2");
     }
     if (config_get_int("xc2","native_res",0)==2) {
-        if (!config_has("xc2","res_class")) {
-            auto w=config_get_int("xc2","native_w",2560);
-            auto h=config_get_int("xc2","native_h",w==3840?2160:1440);
-            if (w==3840 && h==2160) config_set("xc2","res_class","1");
-            if (w==2560 && h==1440) config_set("xc2","res_class","2");
-        }
-        int preset=resolution_index();
-        if (preset!=2) {
-            fallback("xc2","native_w",preset?"3840":"2560");
-            fallback("xc2","native_h",preset?"2160":"1440");
+        auto cls=config_get_int("xc2","res_class",0);
+        auto w=config_get_int("xc2","native_w",0), h=config_get_int("xc2","native_h",0);
+        if (!w && !h) w=cls==1?3840:2560;
+        for (auto p:resolutions) {
+            if (!p.cls || (cls && p.cls!=cls) || (w && w!=p.w) || (h && h!=p.h)) continue;
+            fallback("xc2","res_class",p.cls==1?"1":"2");
+            if (config_get_int("xc2","res_class",0)!=p.cls) break;
+            fallback("xc2","native_w",std::to_string(p.w).c_str());
+            fallback("xc2","native_h",std::to_string(p.h).c_str());
+            break;
         }
     }
     fallback("gfx","window_width","3840");

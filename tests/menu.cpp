@@ -24,7 +24,6 @@ struct { bool logging{}; struct Times {
     Times summarize() { return {}; }
 } times; } monitor;
 struct { void close() { std::abort(); } } reporter;
-bool save_resolution(int) {return true;}
 }
 namespace nxrt {
 namespace cheats {
@@ -53,6 +52,14 @@ bool config_write_keys(const char* g,const std::map<std::string,std::string>& va
     return true;
 }
 bool config_get_bool(const char* g,const char* k,bool) {return ini[std::string(g)+"."+k]=="true";}
+namespace nxrt {
+using ::config_write_keys;
+int config_get_int(const char* g,const char* k,int fallback) {
+    auto it=ini.find(std::string(g)+"."+k);
+    return it==ini.end()?fallback:std::stoi(it->second);
+}
+}
+#include "../engine/resolution.hpp"
 struct FrameInfo { struct {unsigned width,height;} extent; };
 struct OverlayTest {
     float ui_scale=1;
@@ -131,6 +138,25 @@ int main(int argc,char** argv) {
     assert(ini.at("xc2.party_switch")=="true");
     tap(down);tap(press);
     assert(ini.at("xc2.dual_aegis")=="true");
+    focus("画面与游戏帧率");tap(press);
+    auto choose_next=[&] {
+        focus("内部分辨率");tap(press);tap(down);tap(press);
+    };
+    auto check=[&](int i,const char* cls,const char* width,const char* height) {
+        assert(s.res_idx==i && xc::ps5::resolution_index()==i);
+        assert(ini.at("xc2.native_res")==(i==3?"0":"2") && ini.at("xc2.res_class")==cls);
+        assert(ini.at("xc2.native_w")==width && ini.at("xc2.native_h")==height);
+    };
+    choose_next();check(1,"1","3200","1800");
+    writable=false;
+    choose_next();check(1,"1","3200","1800");
+    writable=true;
+    choose_next();check(2,"1","3840","2160");
+    choose_next();check(3,"0","0","0");
+    assert(!xc::ps5::save_resolution(-1) && !xc::ps5::save_resolution(4));
+    assert(xc::ps5::save_resolution(0));
+    s.res_idx=xc::ps5::resolution_index();
+    check(0,"2","2560","1440");
     assert(s.visible);
     ImGui::DestroyContext();
 }

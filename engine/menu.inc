@@ -180,9 +180,10 @@ void draw_ps5_menu(const FrameInfo& f) {
         }
         if (ImGui::CollapsingHeader("画面与游戏帧率")) {
             ImGui::TextDisabled("内部分辨率和游戏帧率在重启游戏后生效。");
-            const char* dims[]={"1440p (2560 x 1440)","4K (3840 x 2160)","自动"};
+            const char* dims[]={"1440p (2560 × 1440)","1800p (3200 × 1800)","原生 4K (3840 × 2160)","自动"};
+            static_assert(IM_ARRAYSIZE(dims)==fg::automatic+1);
             int selected=res_idx;
-            if (ImGui::Combo("内部分辨率",&selected,dims,3)) {
+            if (ImGui::Combo("内部分辨率",&selected,dims,IM_ARRAYSIZE(dims))) {
                 bool ok=fg::save_resolution(selected);
                 if (ok) res_idx=selected;
                 saved(ok,true);
