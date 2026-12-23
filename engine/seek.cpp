@@ -371,6 +371,7 @@ bool Reader::warm(const Entry& e,U limit,bool resume) {
 }
 uint64_t Reader::warmed() const { return p->progress.load(); }
 uint64_t Reader::page_hits() const { return p->hits.load(); }
+std::string Reader::chunk_stats() const { return p->blocked.stats(); }
 bool Reader::grouped(const Entry& e,U pos,void* out,size_t len,BootCache* cache) {
     if (pos>e.size || len>e.size-pos || (!out && len)) return false;
     if (!len) return true;

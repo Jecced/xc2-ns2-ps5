@@ -19,6 +19,7 @@ public:
     bool read(const Entry& e,uint64_t pos,void* out,size_t len);
     bool grouped(const Entry& e,uint64_t pos,void* out,size_t len,BootCache* cache=nullptr);
     uint64_t page_hits() const;
+    std::string chunk_stats() const;
     uint64_t scratch_bytes() const;
 };
 }

@@ -68,7 +68,8 @@ std::string finish_cache() {
     return "records="+std::to_string(a.records)+" bytes="+std::to_string(a.bytes)+
            " hits="+std::to_string(a.hits)+" misses="+std::to_string(a.misses)+
            " bad="+std::to_string(a.bad)+" saved="+std::to_string(a.saved)+
-           " page_hits="+std::to_string(reused)+" indexed_mib="+std::to_string(warmed()>>20);
+           " page_hits="+std::to_string(reused)+" indexed_mib="+std::to_string(warmed()>>20)+
+           " "+r.main.chunk_stats();
 }
 uint64_t history() { return active()?state().reader->history():0; }
 bool warm_archive() {
