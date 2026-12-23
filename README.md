@@ -6,7 +6,15 @@
 
 ## 真机状态
 
-下一阶段优先支持直接读取增强版原始 `.nup`，避免传输或在主机展开大量小文件。当前可用版仍依赖已展开的游戏目录，请保留现有文件。详见[开发计划](PLAN.md)和[验收目标](ACCEPTANCE.md)。
+第 40 至 46 批已接入增强版 3.0.1 原始 `.nup`。PS5 11.60 已完成独立读包和 RomFS 镜像自测。完整游戏的验证进度见[实测记录](VALIDATION.md)。保留可用的旧目录和存档，直至完成实机对照。
+
+### 原包模式
+
+将自备的完整单文件原包放在可写根目录下，内置存储路径为 `/data/xc2-ns2-ps5/input.nup`。程序、着色器缓存、配置、日志和存档继续单独管理。只读挂载原包，不会创建完整资源树。首次验证时在现有配置的 `[fs]` 节中加入 `require_nup = true`，使用独立测试存档目录。缺包时拒绝从目录版启动。原包本身损坏时不会改用目录中的数据。
+
+资源按需读取。未压缩文件直接定位，单帧 Zstd 文件首次向后远距离跳读需要解压至目标位置。每约 16 MiB 设置一个定位点，解码表只在进程内保留。历史窗口共用一个临时文件，上限 4 GiB，进程退出后释放。临时空间不足时仍可从已有定位点或帧头重新读取，耗时可能增加。原包内的七组追加内容随包枚举。其他版本、分卷和独立外部追加包尚未验证。
+
+原包存在时优先选用。回退时先退出应用，将原包改为其他文件名并恢复原目录版配置和程序。保留原包与所有存档。
 
 第 39 批在 PS5 11.60 上使用 2560×1440 内部渲染、3840×2160 输出。玩家确认 3D 背景、音乐、界面、振动和 PS 面键及肩键提示正常。启动选项已成功写入，剧情进度的保存和读回仍待实测。详见[实测记录](VALIDATION.md)。
 
@@ -16,7 +24,7 @@
 
 完成下方引擎构建后，可用自备的增强版 3.0.1 Program 1 与预加载缓存核验个人构建。所有输出放在仓库外的新目录。测试环境为 Linux、Python 3.13、capstone 5.0.9、lz4 4.4.5、pyelftools 0.33 和 zstandard 0.26.0。需要 Git、patch、PS5_PAYLOAD_SDK 和引擎所用工具链。
 
-先将 `XC_EXEFS` 指向 Program 1 的 exefs 目录，`XC_CACHE` 指向含 spirv.preload.pack 与 spirv/results.tsv 的 shader_cache 目录。`SW_SOURCE` 指向 Savage Wind 本地参考源码，`RADV_ARCHIVE` 指向固定版本静态库，`TITLE_BUILD` 指向含 obj/app_crt.o 和 stubs 的控制台构建目录。沿用引擎构建中的 `work`，激活上述 Python 环境后执行。
+将 `XC_EXEFS` 指向原始 `.nup` 的绝对路径或 Program 1 的 exefs 目录。原包构建要求 Linux 或 WSL2 支持 memfd 和 /proc，按需将程序模块送到匿名内存描述符，退出后释放。无需预先展开 ExeFS 或 RomFS。`XC_CACHE` 指向含 spirv.preload.pack 与 spirv/results.tsv 的 shader_cache 目录。`SW_SOURCE` 指向 Savage Wind 本地参考源码，`RADV_ARCHIVE` 指向固定版本静态库，`TITLE_BUILD` 指向含 obj/app_crt.o 和 stubs 的控制台构建目录。沿用引擎构建中的 `work`，激活上述 Python 环境后执行。
 
 ```bash
 private=$(mktemp -d "$HOME/xc2-build-XXXXXXXX")
