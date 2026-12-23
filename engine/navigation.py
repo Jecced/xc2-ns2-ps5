@@ -3,14 +3,21 @@
 
 def apply(s, once, section):
     s = '#include "imgui.h"\n#include "scene.hpp"\n' + s
+    # 菜单和快捷键共用当前模式。关闭总开关不会删除自定义标记。
+    s = once(s, "bool enabled() {", """void set_enabled(bool on) {
+    g_mode.store(on ? 2 : 0, std::memory_order_relaxed);
+}
+
+bool enabled() {""")
+    s = once(s, "        if (g_mode.load(std::memory_order_relaxed) == 0) g_mode.store(2, std::memory_order_relaxed);", "")
     # 关闭时跳过建议用的地标扫描和地名读取，主目标距离及独立的传送列表不受影响。
     s = once(s, "    const bool need_lm = g_debug.load(std::memory_order_relaxed) || (!markers.empty() && markers[0].dist > 100.f);",
              "    const bool need_lm = ::xc::ps5::landmark_hint && !markers.empty() && markers[0].dist > 100.f;")
     s = once(s, "    if (!markers.empty() && markers[0].dist > 100.f && !landmarks.empty()) {",
              "    if (!landmarks.empty()) {")
     # 顶部横幅与距离下方的地标提示分开控制。独立调试条仍可读取跨区地名。
-    s = once(s, "    draw_toast(c, scale);",
-             "    if (::xc::ps5::nav_banner) draw_toast(c, scale);")
+    s = once(s, "    draw_toast(c, scale);\n    if (mode <= 0) return;",
+             "    if (mode <= 0) return;\n    if (::xc::ps5::nav_banner) draw_toast(c, scale);")
     s = once(s, "    if (using_custom_pin && s_vis_alpha > 0.02f) {", """    const bool show_banner = ::xc::ps5::nav_banner;
     if (using_custom_pin && s_vis_alpha > 0.02f) {""")
     s = once(s, "    } else if (markers.empty() && offmap.valid && s_vis_alpha > 0.02f) {",

@@ -14,6 +14,11 @@
 #include <string>
 #include <unistd.h>
 
+namespace xc2::nav {
+bool active=true;
+bool enabled() { return active; }
+void set_enabled(bool on) { active=on; }
+}
 namespace xc::ps5 {
 int method{},running_method{};
 bool adaptive=true,low_latency=true,log_failed{};
@@ -130,6 +135,13 @@ int main(int argc,char** argv) {
     assert(!xc::ps5::landmark_hint);
     focus("推荐传送地标");tap(press);
     assert(xc::ps5::landmark_hint && ini.at("ps5.landmark_hint")=="true");
+    tap(ImGuiKey_GamepadDpadUp);tap(press);
+    assert(!xc2::nav::enabled() && ini.at("xc2.nav_overlay")=="false" && xc::ps5::landmark_hint);
+    writable=false;tap(press);
+    assert(!xc2::nav::enabled() && ini.at("xc2.nav_overlay")=="false");
+    writable=true;tap(press);
+    assert(xc2::nav::enabled() && ini.at("xc2.nav_overlay")=="true" && xc::ps5::landmark_hint);
+    focus("推荐传送地标");
     writable=false;tap(press);
     assert(xc::ps5::landmark_hint && ini.at("ps5.landmark_hint")=="true");
     writable=true;tap(press);

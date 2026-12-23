@@ -199,7 +199,7 @@ int main() {
     }
     mode=0; probes=markers=toasts=0;
     tick(&c); draw();
-    assert(probes==0 && markers==0 && toasts==1);
+    assert(probes==0 && markers==0 && toasts==0);
     keyboard=true; tick(&c); keyboard=false;
     feature_on=true; tick(&c); feature_on=false;
     g_restore_pending=true; tick(&c);

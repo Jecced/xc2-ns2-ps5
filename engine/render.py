@@ -52,6 +52,7 @@ def renderer(s, once):
 
 
 def menu(s, once, section):
+    s = 'namespace xc2::nav { bool enabled(); void set_enabled(bool); }\n' + s
     s = '#include "menu_pad.hpp"\n#include "runtime_entries.hpp"\n#include "builtin.hpp"\n' + s
     s = once(s, "    s.prev_buttons = buttons;", """    const bool back=(buttons & hid::btn(hid::kBtnB)) && !(s.prev_buttons & hid::btn(hid::kBtnB));
     s.prev_buttons = buttons;""")

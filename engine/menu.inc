@@ -141,12 +141,21 @@ void draw_ps5_menu(const FrameInfo& f) {
         }
         ImGui::TextDisabled("屏幕显示与文件日志独立。关闭显示不会停止记录日志。");
         ImGui::SeparatorText("任务导航");
+        bool navigation=::xc2::nav::enabled();
+        if (ImGui::Checkbox("显示任务导航",&navigation)) {
+            if (save("xc2","nav_overlay",navigation?"true":"false")) ::xc2::nav::set_enabled(navigation);
+            else navigation=::xc2::nav::enabled();
+        }
+        ImGui::SameLine();
+        ImGui::TextDisabled("控制目标菱形、距离、方向和下方两项提示");
+        ImGui::BeginDisabled(!navigation);
         option("推荐传送地标","landmark_hint",fg::landmark_hint);
         ImGui::SameLine();
         ImGui::TextDisabled("在目标距离下方显示附近的传送点");
         option("顶部导航提示","nav_banner",fg::nav_banner);
         ImGui::SameLine();
         ImGui::TextDisabled("显示进场、跨地图和导航模式提示");
+        ImGui::EndDisabled();
         if (ImGui::Button("返回游戏",{-1,0})) visible.store(false,std::memory_order_release);
         }
         if (page==2) {
