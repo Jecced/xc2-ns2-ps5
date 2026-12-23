@@ -27,6 +27,17 @@ int main() {
     assert(stdfs::file_size("current/a")==1 && stdfs::file_size("current/b")==1);
     std::ofstream("marker")<<"W pending\nR current\nF missing\n";
     assert(apply_marker("marker")==-1 && stdfs::exists("marker"));
+    stdfs::create_directories("pending/sub");
+    const auto rel=stdfs::path("pending/sub/bf2option.sav").lexically_relative("pending");
+    assert(rel=="sub/bf2option.sav");
+    std::ofstream("pending/sub/bf2option.sav")<<"options";
+    for (auto bad : {"F .","D .","M ../escape","F sub/../other","F /absolute"}) {
+        std::ofstream("marker")<<"W pending\nR current\n"<<bad<<"\n";
+        assert(apply_marker("marker")==-1 && stdfs::exists("marker"));
+        assert(stdfs::exists("pending/sub/bf2option.sav") && stdfs::exists("current/a"));
+    }
+    std::ofstream("marker")<<"W pending\nR current\nM sub\nF "<<rel.string()<<"\n";
+    assert(apply_marker("marker")==2 && stdfs::file_size("current/sub/bf2option.sav")==7);
 }
 """
 with TemporaryDirectory() as d:

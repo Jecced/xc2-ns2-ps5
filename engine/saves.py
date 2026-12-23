@@ -2,6 +2,15 @@
 
 
 def volume(s, once):
+    # PS5 的规范化路径可能把现有文件折叠为工作目录，生成错误的 F . 记录。
+    s = once(s, 'stdfs::relative(it->path(), s.work, ec)', 'it->path().lexically_relative(s.work)')
+    s = once(s, '        const std::string arg = line.substr(2);', '''        const std::string arg = line.substr(2);
+        if (line[0]=='F' || line[0]=='M' || line[0]=='D') {
+            const auto part=u8(arg);
+            if (part.empty() || part.is_absolute()) return -1;
+            for (const auto& segment: part)
+                if (segment.empty() || segment=="." || segment=="..") return -1;
+        }''')
     s = once(s, '        recover(root);', '''        if (ec) return;
         recover(root);
         if (stdfs::exists(stdfs::path(s.root.string()+".commit"),ec) || ec) return;''')
@@ -12,7 +21,10 @@ def volume(s, once):
     s = once(s, '    // Work folders and journals', '    if (ec) return;\n    // Work folders and journals')
     s = once(s, '    if (s.tomb.empty() && !stdfs::exists(s.work, ec)) return 0;', '''    if (!s.ok || stdfs::exists(s.marker,ec) || ec) return rc::kGenericFailure;
     if (s.tomb.empty() && !stdfs::exists(s.work, ec)) return ec ? rc::kGenericFailure : 0;''')
-    s = once(s, '        std::string g = rel;', '        if (ec) return rc::kGenericFailure;\n        std::string g = rel;')
+    s = once(s, '        std::string g = rel;', r'''        if (ec || rel.empty() || rel.find_first_of("\r\n\\")!=std::string::npos) return rc::kGenericFailure;
+        for (const auto& segment: u8(rel))
+            if (segment.empty() || segment=="." || segment=="..") return rc::kGenericFailure;
+        std::string g = rel;''')
     s = once(s, '    for (const std::string& d : dirs) body', '    if (ec) return rc::kGenericFailure;\n    for (const std::string& d : dirs) body')
     for indent in (' '*12, ' '*8):
         old = 'if (h != INVALID_HANDLE_VALUE) {\n'+indent+'    FlushFileBuffers(h);\n'+indent+'    CloseHandle(h);\n'+indent+'}'

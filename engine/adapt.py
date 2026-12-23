@@ -135,6 +135,13 @@ bool scan(Node& dir, std::string& msg) {
     elif name == "fs_volume.cpp":
         s = saves.volume(s,once)
     elif name == "save_backup.cpp":
+        s = once(s, 'stdfs::relative(it->path(), save_root, e2)', 'it->path().lexically_relative(save_root)')
+        s = once(s, '        if (e2) {\n            ec = e2;', '''        if (rel.empty() || rel=="." || rel==".." || rel.starts_with("../") || rel.starts_with("/")) {
+            ec = std::make_error_code(std::errc::invalid_argument);
+            return false;
+        }
+        if (e2) {
+            ec = e2;''')
         s = once(s, 'CompareFileTime(&a.ftLastWriteTime, &newest) > 0',
                  '(a.ftLastWriteTime.dwHighDateTime > newest.dwHighDateTime || '
                  '(a.ftLastWriteTime.dwHighDateTime == newest.dwHighDateTime && '
