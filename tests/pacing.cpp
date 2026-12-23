@@ -45,6 +45,25 @@ int main() {
     Settings s{Method::mihawk, Mode::adaptive, full};
     assert(fg_output_period(119.88) == fg_output_period(59.94));
     assert(fg_output_period(60) == 16666667);
+    // 每五张真实帧恰好跨六个周期。较长的第一张应分摊两次刷新，此后不追补短帧。
+    for (auto method : {Method::mihawk,Method::lsfg}) {
+        Pacer cadence;
+        auto cfg=s;
+        cfg.method=method;
+        assert(cadence.configure(cfg));
+        uint64_t stamp=1;
+        Decision choice{};
+        assert(cadence.begin({stamp,full},choice) && cadence.finish(true,false));
+        for (int n=0;n<600;++n) {
+            for (int j=0;j<5;++j) {
+                stamp+=j==0 ? 24000000 : 19000000;
+                assert(cadence.begin({stamp,full},choice));
+                assert(choice.generate==(j==0));
+                assert(cadence.finish(true,choice.generate));
+            }
+        }
+        assert(cadence.stats().gen==600 && cadence.stats().out()==3601);
+    }
     for (unsigned fps : {30u, 47u, 55u, 57u, 59u, 60u}) {
         Pacer p;
         assert(p.configure(s));

@@ -64,9 +64,14 @@ static inline FgPlan fg_adaptive_step(FgAdaptive *a, uint64_t now, int64_t perio
         a->baseline = dt;
     }
     a->debt += delta;
-    // 误差按最近的刷新点取整，保留正负余数。已跑快的帧不能无限抵扣未来缺口。
+    // 常规间隔对齐最近的刷新点。长帧可以提前使用最多 1/8 周期的余量，
+    // 避免错过长间隔后紧接着把一张短帧拆成两半。只用扣掉排队等待后的时间。
     int64_t half = (period + 1) / 2;
-    if (a->debt < -half) a->debt = -half;
+    const int64_t margin = period / 8;
+    int64_t advance = delta > period/6 ? delta - period/6 : 0;
+    if (advance > margin) advance = margin;
+    // 提前补出的时间仍要从未来额度中扣除，不能让连续长短交替时累计多补。
+    if (a->debt < -half - margin) a->debt = -half - margin;
     if (a->debt > period + half - 1) a->debt = period + half - 1;
-    return a->debt >= half && dt >= period ? FG_INSERT : FG_HISTORY;
+    return a->debt >= half - advance && dt >= period ? FG_INSERT : FG_HISTORY;
 }

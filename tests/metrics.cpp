@@ -40,6 +40,8 @@ int main() {
     for (unsigned i=0;i<=50;++i)
         assert(m.sample(i*20000000ull+1,true,i%5==1,i%10==2,i==4)==(i==50));
     assert(m.real==45 && m.gen==10 && m.rep==5 && m.out==60 && m.deferred==1);
+    assert(m.pairs.split==10 && m.pairs.plain==35 && !m.pairs.consecutive);
+    assert(m.pairs.split_us==200000 && m.pairs.plain_us==800000);
     assert(!m.turning.valid && !m.last_turn);
     m.phases({100,12});
     m.phases({190,57});

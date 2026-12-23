@@ -19,6 +19,12 @@ struct TurnStats {
 };
 struct Monitor {
     TurnStats turning{},camera{};
+    // 记录被补帧器选中的真实帧间隔，不把它当作显示器实际翻转间隔。
+    struct PairStats {
+        uint64_t split_us{},plain_us{};
+        unsigned split{},plain{},consecutive{};
+    } interval{},pairs{};
+    bool last_split{};
     uint64_t last_turn{};
     unsigned pending_holds{};
     void view(uint64_t ns,const Camera& v,bool usable) {
@@ -61,7 +67,7 @@ struct Monitor {
     bool paused{},logging{};
     const char* reason="关闭";
     uint64_t gpu_stamp{};
-    void clear_history() { last=0; times={}; gpu_stamp=0; fg_ms=0; last_turn=0; pending_holds=0; }
+    void clear_history() { last=0; times={}; gpu_stamp=0; fg_ms=0; last_turn=0; pending_holds=0; last_split=false; interval={}; }
     void gpu_sample(uint64_t now,bool valid,uint64_t elapsed) {
         if (valid) { fg_ms=elapsed/1e6; gpu_stamp=now; }
         else if (!gpu_stamp || now<gpu_stamp || now-gpu_stamp>=500000000) { fg_ms=0; gpu_stamp=0; }
@@ -72,9 +78,20 @@ struct Monitor {
         if (inserted) ++extras;
         if (skipped) ++skips;
         if (accepted && !repeated) {
-            if (last && ns>last) times.push(ns-last);
+            if (last && ns>last) {
+                times.push(ns-last);
+                if (inserted) {
+                    interval.split_us+=(ns-last)/1000;
+                    ++interval.split;
+                    if (last_split) ++interval.consecutive;
+                } else {
+                    interval.plain_us+=(ns-last)/1000;
+                    ++interval.plain;
+                }
+            }
             last=ns;
         }
+        last_split=accepted && !repeated && inserted;
         if (ns<span || ns-span<1000000000ull) return false;
         const double factor=1e9/double(ns-span);
         real=bases*factor;
@@ -87,6 +104,7 @@ struct Monitor {
         limited=std::exchange(busy,0u);
         resets=std::exchange(cuts,0u);
         camera=std::exchange(turning,TurnStats{});
+        pairs=std::exchange(interval,PairStats{});
         span=ns;
         bases=extras=repeats=skips=0;
         return true;
@@ -110,12 +128,15 @@ struct Monitor {
             "p50_us=%u p95_us=%u over=%u samples=%u low1=%.1f no_image=%u busy=%u reset=%u "
             "avg_ms replay=%.2f fence=%.2f submit=%.2f upload=%.2f pipeline=%.2f lock=%.2f "
             "limit=%.2f acquire=%.2f pressure=%.2f sync=%.2f "
-            "cam_valid=%u cam_turn=%u cam_hold=%u cam_max_us=%u cam_cut=%u\n",
+            "cam_valid=%u cam_turn=%u cam_hold=%u cam_max_us=%u cam_cut=%u "
+            "split_us=%u plain_us=%u consecutive=%u\n",
             span/1e9,method,hz,unsigned(dims>>32),unsigned(dims),source_w,source_h,width,height,
             real,gen,rep,out,summary.p99_us,present_ms,fg_ms,queued,deferred,cache,reason,
             summary.median_us,summary.p95_us,summary.over_budget,summary.samples,summary.low_fps,
             missed,limited,resets,ms[0],ms[1],ms[2],ms[3],ms[4],ms[5],ms[6],ms[7],ms[8],ms[9],
-            camera.valid,camera.turns,camera.holds,camera.gap_us,camera.cuts);
+            camera.valid,camera.turns,camera.holds,camera.gap_us,camera.cuts,
+            pairs.split ? unsigned(pairs.split_us/pairs.split) : 0,
+            pairs.plain ? unsigned(pairs.plain_us/pairs.plain) : 0,pairs.consecutive);
         return std::fclose(file)==0 && bytes>0;
     }
 };
