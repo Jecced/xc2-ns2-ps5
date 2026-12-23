@@ -1,0 +1,35 @@
+[am]
+operation_mode = docked
+resolution = 1920x1080
+
+[gfx]
+present_mode = fifo
+window_width = 3840
+window_height = 2160
+
+[xc2]
+fps = 60
+native_res = 2
+res_class = 2
+native_w = 2560
+native_h = 1440
+
+[nvn]
+gpl = false
+auto_prepare = false
+prewarm_boot = true
+async_pipeline_threads = 1
+tex_prep_mb = 32
+
+[ps5]
+fps_hud_pos = 1
+show_frametime = true
+debug_log = true
+vibration = 100
+framegen = 0
+adaptive = true
+low_latency = true
+split_hud = true
+
+[threads]
+host_stack_mb = 2
