@@ -155,6 +155,7 @@ bash engine/smoke.sh "$work" 005
 | `[ps5] split_hud` | 默认打开。设置菜单、键盘和游戏暂停时停用生成，恢复后重置历史 |
 | `[ps5] fps_hud_pos`、`compact_hud`、`show_frametime` | 位置 0 到 5，依次为关闭、左上、顶部居中、右上、左下、右下。精简模式默认关闭。详细模式默认显示帧时间 |
 | `[ps5] hold_menu`、`start_hint` | 长按触摸板入口、启动提示，默认开启 |
+| `[xc2] nav_overlay` | 默认开启场景导航。游戏主菜单展开时隐藏距离方块、边缘箭头和导航横幅，关闭菜单后继续按原导航模式显示。无需开启即时切队 |
 | `[ps5] button_layout` | 0 沿用原配置，1 PS5 位置，2 任天堂位置配 PS 图标，3 任天堂位置配 ABXY 图标 |
 | `[xc2] party_switch`、`dual_aegis` | 即时切换队伍领袖、光焰同屏，默认关闭 |
 | `[ps5] debug_log` | 性能日志默认关闭。开启后每秒记录到可写目录下的 `logs/xc2-performance.log`，约 512 KiB 轮换，保留前一份。启动日志另记前 90 个开启记录的采样点，标签为 `xc2.perf` |
