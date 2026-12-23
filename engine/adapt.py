@@ -158,7 +158,26 @@ def adapt(path, s):
         nx = path.parents[2] / "xc2/third_party/fefw-recomp/runtime/src/gfx/overlay.cpp"
         s = overlay(s, nx.read_text(encoding="utf-8"), once)
         s = render.menu(s, once, section)
+    elif name == "windows.h" and path.parent.name == "win32_compat":
+        # 让查询与实际保留的虚拟窗口覆盖相同的 128 GiB。
+        s = once(s, "a >= 0x2800000000ULL && a < 0x4000000000ULL", "xc3n2_vamm_contains(a)")
+        s = once(s, "int xc3n2_vamm_contains(uint64_t addr);", "int xc3n2_vamm_contains(uint64_t addr);\nuint64_t xc2_vamm_end(void);")
+        s = once(s, "0x4000000000ULL - a", "xc2_vamm_end() - a")
+        s = s.replace("inside PS5 W3 [160, 256) GiB", "in the reserved guest window")
     elif name == "xc3n2_memory_ps5.cpp":
+        # 增强版会预留两个 60 GiB 的区间。只允许在成功预留的地址内提交物理内存。
+        s = once(s, "kVammEnd   = 0x4000000000ULL;", "kVammEnd   = kVammBase + nxrt::mem::kAliasSize;")
+        s = once(s, "kVammBase  = 0x2800000000ULL;", "kVammBase  = 0x4800000000ULL;")
+        s = once(s, "int xc3n2_vamm_contains(uint64_t addr) {", """uint64_t xc2_vamm_end(void) { return kVammEnd; }
+int xc3n2_vamm_contains(uint64_t addr) {""")
+        s = s.replace("[0x28_0000_0000, 0x40_0000_0000) (PS5 W3 [144,256) GiB)", "[0x48_0000_0000, 0x68_0000_0000)")
+        s = once(s, "bool g_vamm_inited = false;", "bool g_vamm_inited = false, vamm_ready = false;")
+        s = once(s, '    NXLOG_I("vamm", "VAMM window', '''    vamm_ready = fail == 0;
+    NXLOG_I("vamm", "VAMM window''')
+        s = s.replace("    vamm_init_locked();", """    vamm_init_locked();
+    if (!vamm_ready || addr < kVammBase || addr >= kVammEnd || size > kVammEnd - addr) return 0;""")
+        s = once(s, 'if (!vamm_reserve_unit_locked(u)) NXLOG_W("vamm", "re-reserve 0x%llx failed", (unsigned long long)u);',
+                 'if (!vamm_reserve_unit_locked(u)) { vamm_ready = false; NXLOG_E("vamm", "re-reserve 0x%llx failed", (unsigned long long)u); return 0; }')
         s = once(s, "uint64_t g_heap_size = 0;", "std::atomic<uint64_t> g_guest_hi{0};\nuint64_t g_heap_size = 0;")
         s = s.replace("g_heap_size = 0;\n        g_heap_committed", "g_heap_size = 0;\n        g_guest_hi.store(0);\n        g_heap_committed")
         s = once(s, "uint64_t heap_reserved()", "uint64_t heap_granted() { return g_guest_hi.load(); }\nuint64_t heap_reserved()")
@@ -167,6 +186,9 @@ def adapt(path, s):
             i = s.index("    g_heap_epoch.fetch_add", s.index("bool " + fn + "("))
             s = s[:i] + "    " + action + "\n" + s[i:]
     elif name == "xc3n2_stubs_ps5.cpp":
+        s = '#include <stdint.h>\nextern "C" uint64_t xc2_vamm_end(void);\n' + s
+        s = section(s, "uint64_t alias_base() {", "void release_alias_guard()", """uint64_t alias_base() { return xc2_vamm_end() - kAliasSize; }
+""")
         s = once(s, "void framegen_hudless(VkCommandBuffer, VkImage, VkImageView, VkFormat, VkExtent2D) {}",
                  """void framegen_hudless(VkCommandBuffer cmd, VkImage im, VkImageView, VkFormat, VkExtent2D ext) {
     xc::ps5::scene_cmd=cmd;

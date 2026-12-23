@@ -27,6 +27,8 @@ inline void apply_defaults() {
     fallback("xc2","fps","60");
     // 与增强版启动器的 3.0.1 配置保持一致。PS5 继续使用平台内存预算。
     fallback("process","system_resource_size","100663296");
+    // 给主机图形、音频与驱动保留空间，避免启动探测吃满全部直接内存。
+    fallback("memory","app_memory_mb","8192");
     fallback("title","display_version","3.0.1");
     fallback("ipc","stub_result","0");
     fallback("nvn","quad_split","16");
