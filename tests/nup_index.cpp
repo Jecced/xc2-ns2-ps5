@@ -42,6 +42,13 @@ int main(int argc,char** argv) {
         assert(cache_write(data,i*131075+3,v.data(),v.size()));
         raw.blocks->note(i*131072,i*131075+3,131072,0);
     }
+    // 非对齐跨块读取必须跳过压缩流块头，不能污染前后哨兵。
+    for (size_t start:{0u,1u,8192u,131071u}) {
+        std::vector<uint8_t> copy(raw.size-start+2,0xee);
+        assert(raw.blocks->direct(data,start,copy.data()+1,copy.size()-2));
+        assert(copy.front()==0xee && copy.back()==0xee);
+        for (size_t i=1;i+1<copy.size();i++) assert(copy[i]==5+(i-1+start)/131072);
+    }
     {
         NupAhead a(data);
         assert(!a.copy(raw,0,v.data(),65536));

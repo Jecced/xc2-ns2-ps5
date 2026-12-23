@@ -35,5 +35,6 @@ int main(int argc,char** argv) {
     for (int i=0;i<64;++i) check(rng()%(e.size-(1<<20)),256*1024);
     std::printf("direct=%llu/64\n",(unsigned long long)e.blocks->hits());
     assert(e.blocks->hits() && check(15070358704ull,48));
+    assert(check(12270946032ull,524288) && check(12272518896ull,524288));
     close(fd); close(flat);
 }

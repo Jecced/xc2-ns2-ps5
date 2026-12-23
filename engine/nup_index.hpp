@@ -9,6 +9,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <mutex>
+#include <new>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -80,7 +81,7 @@ public:
     // 先核对完整逻辑区间，再释放索引锁做 I/O。混合压缩区间整体回退。
     bool direct(int fd,U pos,void* out,size_t len,bool foreground=true) {
         if (!len || !out || pos>size || len>size-pos) return false;
-        Row local[8];
+        Row local[16];
         std::vector<Row> extra;
         const Row* rowsUsed=local;
         size_t count=0;
@@ -97,14 +98,32 @@ public:
                 ++end;
             }
             count=end-first;
-            if (count<=8) std::copy(first,end,local);
+            if (count<=16) std::copy(first,end,local);
             else { extra.assign(first,end); rowsUsed=extra.data(); }
         }
         auto dst=static_cast<uint8_t*>(out);
+        // 进场的 512 KiB 请求常跨九个原文块。一次读取中间的三字节块头，
+        // 再按已校验偏移复制。仅为连续原文块启用，限制临时区大小。
+        std::unique_ptr<uint8_t[]> buffer;
+        if (count>=2 && count<=16 && len<=512*1024) {
+            bool adjacent=rowsUsed[0].kind==0;
+            for (size_t j=1;adjacent && j<count;++j) {
+                const auto& prev=rowsUsed[j-1];
+                adjacent=rowsUsed[j].kind==0 && rowsUsed[j].source-prev.source==prev.length+3;
+            }
+            if (adjacent) {
+                size_t span=len+3*(count-1);
+                buffer.reset(new(std::nothrow) uint8_t[span]);
+                U at=offset+rowsUsed[0].source+(pos-rowsUsed[0].start);
+                if (buffer && !fetch(fd,at,buffer.get(),span)) return false;
+            }
+        }
         for (size_t i=0;i<count;++i) {
             const auto& row=rowsUsed[i];
             U a=std::max(pos,row.start),b=std::min(pos+len,row.start+row.length);
-            if (row.kind==0) {
+            if (buffer) {
+                std::memcpy(dst+(a-pos),buffer.get()+(a-pos)+3*i,b-a);
+            } else if (row.kind==0) {
                 if (!fetch(fd,offset+row.source+(a-row.start),dst+(a-pos),b-a)) return false;
             } else {
                 uint8_t value;
