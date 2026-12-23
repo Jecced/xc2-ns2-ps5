@@ -50,6 +50,7 @@
 *.obj
 *.fgw
 *.cache
+*.cache.partial
 *.spv
 *.log
 *.klog

@@ -41,6 +41,7 @@ class BootCache {
         return true;
     }
     bool recording=false;
+    bool readonly=false;
     std::atomic<bool> accepting{};
     std::atomic<U> hits{},misses{},bad{};
     bool put(U at,const void* ptr,size_t n) {
@@ -73,6 +74,14 @@ class BootCache {
 public:
     struct Stats { U records,bytes,hits,misses,bad; bool saved; };
     ~BootCache() { if (fd>=0) close(fd); }
+    // 独立音频页由电脑生成。缺失或损坏时禁止创建、删除或覆盖文件。
+    bool open_readonly(const std::string& path,const Id& identity) {
+        if (fd>=0) return false;
+        readonly=true; id=identity;
+        fd=open(path.c_str(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+        accepting=restore();
+        return accepting;
+    }
     // 挂载时调用一次。只在临时文件完整写入后才替换旧缓存。
     const char* start(const std::string& path,const Id& identity) {
         file=path; id=identity;
@@ -100,7 +109,7 @@ public:
         auto& r=it->second;
         if (!fetch(fd,sizeof(Header)+r.slot,out,len) || XXH64(out,len,e.tag^pos)!=r.hash) {
             ++bad;
-            if (accepting.exchange(false)) unlink(file.c_str());
+            if (accepting.exchange(false) && !readonly) unlink(file.c_str());
             return false;
         }
         ++hits;

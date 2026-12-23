@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "boot_cache.hpp"
+#include "audio_pages.hpp"
 #include "seek.hpp"
 #include <cassert>
 #include <cstring>
@@ -39,6 +40,13 @@ int main(int argc,char** argv) {
     build();
     std::fstream f(path,std::ios::in|std::ios::out|std::ios::binary);
     f.seekp(96); f.put('!'); f.close();
+    {
+        BootCache ro;
+        assert(ro.open_readonly(path,id));
+        assert(!ro.get(a,pos,out,7) && !ro.ready() && access(path.c_str(),F_OK)==0);
+        BootCache missing;
+        assert(!missing.open_readonly(path+".missing",id) && access((path+".missing.partial").c_str(),F_OK)!=0);
+    }
     BootCache c;
     assert(!std::strcmp(c.start(path,id),"ready"));
     assert(!c.get(a,pos,out,7) && c.finish().bad==1);
@@ -101,4 +109,40 @@ int main(int argc,char** argv) {
         assert(!r.grouped(e,123,out,7,&hot));
     }
     std::puts("小读跨启动复用整页、跨页拼接、尾页与换版隔离通过");
+    const auto audio=path+".audio";
+    Index idx;
+    idx.archive_id=id;
+    auto& tree=idx.images[0];
+    tree["sound/se.pck"]=a;
+    tree["sound/music.pck"]=b;
+    {
+        BootCache writer;
+        assert(!std::strcmp(writer.start(audio,id),"recording"));
+        unsigned value=1;
+        for (auto site:audio_sites) {
+            std::vector<uint8_t> bytes(site.bytes(),value++);
+            writer.remember(tree.at(site.name),site.page(),bytes.data(),bytes.size());
+        }
+        assert(writer.finish().saved);
+    }
+    AudioPages loaded;
+    assert(loaded.load(idx,audio) && !loaded.hits());
+    unsigned value=1;
+    for (auto site:audio_sites) {
+        const auto& file=tree.at(site.name);
+        assert(!loaded.copy(file,site.page()-1,out,7));
+        assert(!loaded.copy(file,site.page()+site.bytes()-6,out,7));
+        assert(!loaded.copy(file,UINT64_MAX,out,7));
+        assert(!loaded.copy(Entry(file),site.request,out,7));
+        assert(loaded.copy(file,site.request+32768,out,7) && unsigned(out[6])==value++);
+    }
+    assert(loaded.hits()==7);
+    Index other=idx;
+    ++other.images.at(0).at("sound/music.pck").tag;
+    AudioPages fallback;
+    assert(!fallback.load(other,audio));
+    assert(!fallback.copy(other.images.at(0).at("sound/se.pck"),audio_sites[0].request,out,7));
+    assert(!truncate(audio.c_str(),8));
+    assert(!fallback.load(idx,audio) && access(audio.c_str(),F_OK)==0);
+    std::puts("三段音频跨页命中、越界、错包和截断只读回退通过");
 }

@@ -11,6 +11,12 @@ def apply(path, s, once, section):
                     NXLOG_I("package","startup cache %s",xc::pack::finish_cache().c_str());''')
         anchor = '                    NXLOG_I("package","startup cache %s",xc::pack::finish_cache().c_str());'
         s = once(s, anchor, anchor + '''
+                static unsigned audio_mask=0;
+                auto mask=xc::pack::audio_page_hits();
+                if (mask!=audio_mask) {
+                    audio_mask=mask;
+                    NXLOG_I("package","audio pages hit_mask=%u",mask);
+                }
                 static unsigned index_ticks=0;
                 if (xc::pack::active() && index_ticks<3600 && ++index_ticks%600==0)
                     NXLOG_I("package","background archive indexed=%llu MiB",
@@ -23,6 +29,8 @@ def apply(path, s, once, section):
         s = once(s, anchor, anchor + '''
     if (exefs.ends_with(".nup") || exefs.ends_with(".xc2pack")) {
         if (!xc::pack::mount(exefs)) die("invalid XC2 Program 1 package");
+        const bool pages=nxrt::config_get_bool("fs","audio_pages",true);
+        NXLOG_I("package","audio pages %s",!pages?"disabled":xc::pack::load_audio_pages()?"ready":"fallback");
         const auto& cat=xc::pack::catalog();
         if (nxrt::config_get_bool("fs","startup_cache",true))
             NXLOG_I("package","startup cache %s",xc::pack::start_cache());

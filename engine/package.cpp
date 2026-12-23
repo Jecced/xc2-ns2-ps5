@@ -2,6 +2,7 @@
 #include "package.hpp"
 #include "readers.hpp"
 #include "boot_cache.hpp"
+#include "audio_pages.hpp"
 #include <cstdio>
 #include <fcntl.h>
 #include <unistd.h>
@@ -13,6 +14,7 @@ struct State {
     std::string path;
     Index index;
     BootCache cache;
+    AudioPages audio;
     std::unique_ptr<Readers> reader;
     ~State() { reader.reset(); if (fd>=0) close(fd); }
 };
@@ -56,8 +58,13 @@ bool read(const Tree& tree,const std::string& name,uint64_t offset,void* out,siz
     auto& e=i->second;
     auto& s=state();
     auto& reader=s.reader->select(&tree!=&s.index.images.at(0),name);
+    if (&reader==&s.reader->audio && s.audio.copy(e,offset,out,n)) return true;
     return reader.grouped(e,offset,out,n,&s.cache);
 }
+bool load_audio_pages() {
+    return state().audio.load(catalog(),source()+".audio-v2.cache");
+}
+unsigned audio_page_hits() { return state().audio.hits(); }
 const char* start_cache() {
     return state().cache.start(source()+".boot-v1.cache",catalog().archive_id);
 }
