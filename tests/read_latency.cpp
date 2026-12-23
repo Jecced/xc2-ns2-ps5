@@ -24,9 +24,9 @@ static void report(const char* label,const char* source,std::vector<double>& tim
 }
 
 int main(int argc,char** argv) {
-    if (argc!=3) return 2;
+    if (argc!=3 && argc!=4) return 2;
     std::string base=argv[1];
-    int fd=open((base+"/input.nup").c_str(),O_RDONLY);
+    int fd=open(argc==4?argv[3]:(base+"/input.nup").c_str(),O_RDONLY);
     int flat=open((base+"/game/program/1/romfs/bf2.ard").c_str(),O_RDONLY);
     Index index;
     if (fd<0 || flat<0 || !parse(fd,index)) return 3;
@@ -34,9 +34,9 @@ int main(int argc,char** argv) {
     if (!e.codec || e.size<1024*MiB) return 4;
     {
         Reader reader(fd,argv[2],2048*MiB,1);
-        if (!reader.warm(e,e.size,true)) return 5;
+        if (!e.chunks && !reader.warm(e,e.size,true)) return 5;
         const auto limit=Clock::now()+std::chrono::minutes(3);
-        while (reader.warmed()!=e.size) {
+        while (!e.chunks && reader.warmed()!=e.size) {
             if (Clock::now()>limit) return 6;
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
@@ -56,7 +56,7 @@ int main(int argc,char** argv) {
                 if (a!=b) std::abort();
             }
             report(label,"flat",direct);
-            report(label,"nup",packed);
+            report(label,e.chunks?"xc2pack":"nup",packed);
             std::fflush(stdout);
         };
         std::vector<uint64_t> offsets;

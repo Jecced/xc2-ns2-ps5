@@ -15,6 +15,7 @@
 #define ZSTD_STATIC_LINKING_ONLY
 #include "zstd.h"
 #include "decompress/zstd_decompress_internal.h"
+#include "chunk_reader.hpp"
 
 namespace xc::pack {
 namespace {
@@ -293,6 +294,7 @@ struct Stream {
 };
 }
 struct Reader::Impl {
+    ChunkReader blocked;
     struct Page {
         Entry entry;
         U start;
@@ -372,6 +374,7 @@ uint64_t Reader::page_hits() const { return p->hits.load(); }
 bool Reader::grouped(const Entry& e,U pos,void* out,size_t len,BootCache* cache) {
     if (pos>e.size || len>e.size-pos || (!out && len)) return false;
     if (!len) return true;
+    if (e.codec==2) return p->blocked.read(p->fd,e,pos,out,len);
     // 把启动缓存放到页填充处。不同线程或不同启动顺序中的相邻请求共用完整页。
     auto fill=[&](U at,void* data,size_t n) {
         if (cache && e.codec && cache->get(e,at,data,n)) return true;
@@ -418,6 +421,7 @@ bool Reader::read(const Entry& e,U pos,void* out,size_t len) {
     if (pos>e.size || len>e.size-pos || (!out && len)) return false;
     if (!len) return true;
     if (!e.codec) return fetch(p->fd,e.offset+pos,out,len);
+    if (e.codec==2) return p->blocked.read(p->fd,e,pos,out,len);
     if (e.codec!=1) return false;
     ++p->foreground;
     std::lock_guard lock(p->guard);

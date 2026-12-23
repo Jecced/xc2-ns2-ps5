@@ -3,14 +3,19 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace xc::pack {
+inline constexpr uint64_t chunk_size=256u<<10;
+struct Chunk { uint64_t offset; uint32_t stored,crc; };
+using Chunks=std::vector<Chunk>;
 struct Entry {
     uint64_t size, offset, stored;
     unsigned codec;
     uint64_t tag=0; // 目录中内容摘要的前 64 位，辅助区分各资源版本。
+    std::shared_ptr<const Chunks> chunks{};
 };
 using Tree = std::map<std::string,Entry>;
 struct Index {

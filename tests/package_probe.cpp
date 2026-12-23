@@ -39,7 +39,7 @@ static int check(const std::string& path,FILE* out) {
     std::fprintf(out,"modules=%zu images=%zu samples=%u hash=%016llx history=%llu\n",
         catalog().modules.size(),catalog().images.size(),reads,
         (unsigned long long)hash,(unsigned long long)history());
-    return main.at("bf2.ard").codec && !history()?6:0;
+    return main.at("bf2.ard").codec==1 && !history()?6:0;
 }
 int main(int argc,char** argv) {
 #ifdef XC_PROBE_FILE

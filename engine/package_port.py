@@ -21,12 +21,13 @@ def apply(path, s, once, section):
         NXLOG_I("package","background archive warmup started");''')
         anchor = '    if (!nxrt::init(opt)) die("runtime start-up failed (address-space layout)");'
         s = once(s, anchor, anchor + '''
-    if (exefs.ends_with(".nup")) {
+    if (exefs.ends_with(".nup") || exefs.ends_with(".xc2pack")) {
         if (!xc::pack::mount(exefs)) die("invalid XC2 Program 1 package");
         const auto& cat=xc::pack::catalog();
         if (nxrt::config_get_bool("fs","startup_cache",true))
             NXLOG_I("package","startup cache %s",xc::pack::start_cache());
-        NXLOG_I("package","NUP direct: modules=%zu images=%zu base=%zu no directory fallback",
+        NXLOG_I("package","%s direct: modules=%zu images=%zu base=%zu no directory fallback",
+                cat.images.at(0).at("bf2.ard").chunks?"XC2Pack":"NUP",
                 cat.modules.size(),cat.images.size(),cat.images.at(0).size());
     } else if (nxrt::config_get_bool("fs","require_nup",false)) die("input.nup required");''')
         s = once(s, "if (!file_exists(path))", "if (!xc::pack::active() && !file_exists(path))")
@@ -100,7 +101,8 @@ def apply(path, s, once, section):
         anchor = "    for (const char *r : kRoots) {"
         return once(s, anchor, '''    for (const char *r : kRoots) {
         char candidate[256];
-        std::snprintf(candidate,sizeof candidate,"%s/input.nup",r);
+        std::snprintf(candidate,sizeof candidate,"%s/input.xc2pack",r);
+        if (access(candidate,F_OK)!=0) std::snprintf(candidate,sizeof candidate,"%s/input.nup",r);
         if (access(candidate,F_OK)==0) {
             std::snprintf(g_wroot,sizeof g_wroot,"%s",r);
             return g_wroot;
@@ -167,7 +169,7 @@ def apply(path, s, once, section):
                         (unsigned long long)(xc::pack::warmed()>>20),(unsigned long long)ofs);
             }
             static std::atomic<bool> reported{false};
-            if (ok && !reported.exchange(true)) NXLOG_I("package","first RomFS read from NUP");
+            if (ok && !reported.exchange(true)) NXLOG_I("package","first RomFS read from package");
             if (!ok) NXLOG_E("package","read failed %s at %llu",key.c_str(),(unsigned long long)ofs);
             return ok;
         }

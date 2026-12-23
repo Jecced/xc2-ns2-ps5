@@ -25,15 +25,17 @@ inline Paths locate(const std::string& root) {
         if (!valid_module(p.exefs+"/"+file)) return {};
     return p;
 }
-// 原包优先，存在但损坏时禁止静默切换到旧目录。
+// 分块包优先，其次为原包。存在但损坏时禁止静默切换到其他输入。
 inline Paths select_input(const std::string& root,const std::string& app) {
-    const auto path=root+"/input.nup";
-    struct stat s{};
-    if (stat(path.c_str(),&s)==0) {
-        if (!S_ISREG(s.st_mode) || s.st_size<128) return {};
-        return {path,path};
+    for (auto file:{"/input.xc2pack","/input.nup"}) {
+        const auto path=root+file;
+        struct stat s{};
+        if (stat(path.c_str(),&s)==0) {
+            if (!S_ISREG(s.st_mode) || s.st_size<128) return {};
+            return {path,path};
+        }
+        if (errno!=ENOENT) return {};
     }
-    if (errno!=ENOENT) return {};
     return locate(directory(app+"/game")?app:root);
 }
 }
