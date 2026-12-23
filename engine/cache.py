@@ -1,6 +1,19 @@
 """把 PS5 版本化缓存接到 NVN 的实际加载、保存和预热路径。"""
 
 
+def pool(s, once):
+    # PS5 对每个独立的 thread_local 都要执行一次 __emutls_get_address。
+    # 合并同一线程的版本号和表，保留上游的注册锁、失效检查和地址界限。
+    return once(s, """    thread_local uint64_t c_gen = ~0ull;
+    thread_local Hit c_hit[kWays];""", """    struct PoolCache {
+        uint64_t generation = ~0ull;
+        Hit hits[kWays]{};
+    };
+    static thread_local PoolCache local_pool;
+    auto& c_gen = local_pool.generation;
+    auto& c_hit = local_pool.hits;""")
+
+
 def pipeline(s, once, section):
     s = '#include <nmmintrin.h>\n#include "pipeline.hpp"\n' + s
     # 只选择本进程的查找桶，命中后仍逐字节比较整份状态。磁盘键格式不变。

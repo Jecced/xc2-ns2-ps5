@@ -23,7 +23,8 @@ set_property(SOURCE seek.cpp ${zstd} APPEND PROPERTY COMPILE_OPTIONS -O3)
 set(nvn_hot "")
 foreach(unit IN ITEMS api_cmdbuf api_cmd_work api_cmd_state api_vertex nvn_cmd_handles
     nvn_loader nvn_register nvn_objects nvn_gpu nvn_gpu_pool nvn_gpu_texture nvn_replay
-    nvn_pipeline nvn_texture_registry nvn_texup nvn_present)
+    nvn_pipeline nvn_texture_registry nvn_texup nvn_present nvn_replay_pbr_hdr
+    nvn_replay_workbench api_device nvn_hudless)
   list(APPEND nvn_hot "${E}/src/gfx/nvn/${unit}.cpp")
 endforeach()
 set_property(SOURCE ${nvn_hot} APPEND PROPERTY COMPILE_OPTIONS -O3 -mtune=znver2)
