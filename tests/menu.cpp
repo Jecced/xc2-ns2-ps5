@@ -20,7 +20,8 @@ std::atomic<int> strength{100};
 std::atomic<bool> pulse{};
 const char* status="关闭";
 std::atomic<const char*> cache_status{"测试"};
-struct { bool logging{}; struct Times {
+std::atomic<uint64_t> render_extent{(uint64_t(2560)<<32)|1440};
+struct { bool logging{}; double real=54,gen=6,out=60; struct Times {
     double p99_us{};
     Times summarize() { return {}; }
 } times; } monitor;
@@ -88,9 +89,9 @@ int main(int argc,char** argv) {
     assert(pixels);
     OverlayTest s;
     auto frame=[&] {
-        io.DisplaySize={1920,1080};
+        io.DisplaySize={1920*s.ui_scale,1080*s.ui_scale};
         ImGui::NewFrame();
-        s.draw_ps5_menu({{1920,1080}});
+        s.draw_ps5_menu({{unsigned(io.DisplaySize.x),unsigned(io.DisplaySize.y)}});
         ImGui::Render();
         assert(ImGui::GetDrawData()->TotalVtxCount>0);
     };
@@ -123,11 +124,15 @@ int main(int argc,char** argv) {
         for (int i=0;i<16 && GImGui->NavId!=window->GetID(label);++i) tap(down);
         assert(GImGui->NavId==window->GetID(label));
     };
-    focus("手柄与快捷键");tap(press);
+    auto prev=ImGuiKey_GamepadL1,next=ImGuiKey_GamepadR1;
+    tap(next);assert(s.page==1);
+    focus("时域重建");tap(press);tap(next);assert(s.page==1);
+    tap(ImGuiKey_GamepadFaceRight);
+    tap(next);assert(s.page==2);
     focus("游戏按键布局");tap(press);tap(down);tap(down);tap(press);
     assert(xc::ps5::layout==2 && ini.at("ps5.button_layout")=="2");
     xc::builtin::session.ready=true;
-    focus("游戏辅助");tap(press);
+    tap(next);assert(s.page==3);
     focus("战斗无敌（己方）");tap(press);
     assert(xc::builtin::session.protect);
     focus("经验倍率");tap(press);tap(down);tap(press);
@@ -140,7 +145,7 @@ int main(int argc,char** argv) {
     assert(ini.at("xc2.party_switch")=="true");
     tap(down);tap(press);
     assert(ini.at("xc2.dual_aegis")=="true");
-    focus("画面与游戏帧率");tap(press);
+    tap(prev);tap(prev);assert(s.page==1);
     auto up=ImGuiKey_GamepadDpadUp;
     auto temporal=[&](ImGuiKey direction) {
         focus("时域重建");tap(press);tap(direction);tap(press);
@@ -193,6 +198,13 @@ int main(int argc,char** argv) {
     s.flush_sliders();
     assert(s.sharp_pct==67 && nxrt::extras::current.upscale.sharpness==0.67);
     assert(s.audio_vol==50 && nxrt::audio::gain==0.5f && xc::ps5::strength==85);
+    tap(prev);tap(prev);assert(s.page==4);
+    focus("启动时预热着色器");tap(press);assert(s.boot_warm);
+    focus("游戏语言");tap(press);tap(down);tap(press);assert(s.lang_idx==0);
+    focus("退出到 PS5 桌面");tap(press);
+    tap(next);assert(s.page==4);
+    tap(ImGuiKey_GamepadFaceRight);assert(s.visible);
+    tap(next);assert(s.page==0);
     writable=true;
     const auto original=ini;
     for (int i=1;i<=920;++i) {
@@ -201,5 +213,23 @@ int main(int argc,char** argv) {
         assert(xc::ps5::temporal_mode==expected && xc::ps5::anti_ghost==2);
     }
     assert(ini==original);
+    xc::ps5::method=2;
+    s.upscale_idx=1;
+    xc::ps5::temporal_active=1;
+    for (int scale=1;scale<=2;++scale) {
+        s.ui_scale=float(scale);
+        io.FontGlobalScale=s.ui_scale;
+        if (scale==2) ImGui::GetStyle().ScaleAllSizes(2);
+        for (int i=0;i<5;++i) {
+            frame();frame();
+            auto* win=ImGui::FindWindowByName("异度之刃 2   /   PS5 设置");
+            assert(s.page==i && win && win->Active);
+            fprintf(stderr,"page %d scale %d content %.0fx%.0f viewport %.0fx%.0f\n",i,scale,
+                win->ContentSize.x,win->ContentSize.y,win->InnerRect.GetWidth(),win->InnerRect.GetHeight());
+            assert(win->ContentSize.x<=win->InnerRect.GetWidth()-2*win->WindowPadding.x+1);
+            assert(!win->ScrollMax.y);
+            tap(next);
+        }
+    }
     ImGui::DestroyContext();
 }

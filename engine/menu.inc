@@ -2,15 +2,43 @@
 // 此段在 PS5 Overlay::Impl 中编译，沿用手柄导航及法律声明。
 bool compact_hud=false;
 int last_hud_pos=1;
+int page=0;
+bool menu_session=false,boot_captured=false;
+int boot_res{},boot_rate{},boot_lang{};
+bool initial_warm{};
+double last_real{},last_gen{},last_out{};
 void draw_ps5_menu(const FrameInfo& f) {
     namespace fg=xc::ps5;
     float w=float(f.extent.width),h=float(f.extent.height);
+    if (!boot_captured) {
+        boot_res=res_idx; boot_rate=fps_idx; boot_lang=lang_idx;
+        initial_warm=boot_warm; boot_captured=true;
+    }
+    bool focus=!menu_session;
+    if (focus) {
+        page=0;
+        last_real=fg::monitor.real; last_gen=fg::monitor.gen; last_out=fg::monitor.out;
+        menu_session=true;
+    } else if (!ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup) && !ImGui::IsAnyItemActive()) {
+        int dir=int(ImGui::IsKeyPressed(ImGuiKey_GamepadR1,false))-int(ImGui::IsKeyPressed(ImGuiKey_GamepadL1,false));
+        if (dir) { flush_sliders(); page=(page+dir+5)%5; focus=true; }
+    }
+    ImGui::PushFont(nullptr,22.f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{32*ui_scale,24*ui_scale});
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{12*ui_scale,7*ui_scale});
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{14*ui_scale,11*ui_scale});
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,5*ui_scale);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg,{.032f,.068f,.115f,.97f});
+    ImGui::PushStyleColor(ImGuiCol_TextDisabled,{.68f,.77f,.84f,1.f});
+    ImGui::PushStyleColor(ImGuiCol_NavCursor,{1.f,.81f,.39f,1.f});
+    ImGui::PushStyleColor(ImGuiCol_CheckMark,{.50f,.88f,.88f,1.f});
     ImGui::SetNextWindowPos({w*.5f,h*.5f},ImGuiCond_Always,{.5f,.5f});
-    ImGui::SetNextWindowSize({std::min(w*.93f,760.f*ui_scale),std::min(h*.92f,810.f*ui_scale)},ImGuiCond_Always);
+    ImGui::SetNextWindowSize({std::min(w*.94f,1040.f*ui_scale),std::min(h*.92f,850.f*ui_scale)},ImGuiCond_Always);
+    if (focus) ImGui::SetNextWindowScroll({0,0});
     if (ImGui::Begin("异度之刃 2   /   PS5 设置",nullptr,ImGuiWindowFlags_NoResize |
-            ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove)) {
+            ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove)) {
         auto saved=[&](bool ok,bool restart=false) {
-            status_msg=ok ? (restart ? "已保存，重启游戏后生效" : "已保存") : "写入失败，请检查配置目录";
+            status_msg=ok ? (restart ? "已保存游戏启动设置" : "已保存") : "写入失败，请检查配置目录";
         };
         auto save=[&](const char* group,const char* key,const std::string& value,bool restart=false) {
             bool ok=config_write(group,key,value);
@@ -26,14 +54,43 @@ void draw_ps5_menu(const FrameInfo& f) {
         };
         ensure_legal_notice();
         const ImVec4 gold(.95f,.84f,.58f,1.f);
-        ImGui::TextColored(gold,"方向键 / 左摇杆 选择     × 确认     ○ 返回");
-        ImGui::TextDisabled("PS5 Port  |  %s",legal_notice.credit_url);
-        ImGui::SameLine();
-        ImGui::TextUnformatted(status_msg.empty()?"更改后自动保存":status_msg.c_str());
+        const ImVec4 aqua(.50f,.88f,.88f,1.f);
+        ImGui::PushFont(nullptr,28.f);
+        ImGui::TextUnformatted("异度之刃 2    /    PS5 设置");
+        ImGui::PopFont();
+        ImGui::SameLine(565*ui_scale);
+        ImGui::TextDisabled("方向键  选择      ×  确认      ○  返回");
+        ImGui::Spacing();
+        ImGui::TextColored(gold,"L1");
+        const char* tabs[]={"快捷设置","画面","手柄","游戏辅助","系统"};
+        for (int i=0;i<5;++i) {
+            ImGui::SameLine((94+i*170)*ui_scale);
+            ImGui::TextColored(i==page?gold:ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled),"%s",tabs[i]);
+            if (i==page) {
+                auto lo=ImGui::GetItemRectMin(),hi=ImGui::GetItemRectMax();
+                ImGui::GetWindowDrawList()->AddLine({lo.x,hi.y+4*ui_scale},{hi.x,hi.y+4*ui_scale},
+                    ImGui::GetColorU32(gold),3*ui_scale);
+            }
+        }
+        ImGui::SameLine(946*ui_scale);
+        ImGui::TextColored(gold,"R1");
+        ImGui::Separator();
+        const bool pending=boot_res!=res_idx || boot_rate!=fps_idx || boot_lang!=lang_idx || initial_warm!=boot_warm;
+        ImGui::TextColored(pending?gold:aqua,"%s",pending?"有设置等待重启":"更改后自动保存");
+        ImGui::SameLine(330*ui_scale);
+        ImGui::TextDisabled("%s",status_msg.empty()?"按 L1 / R1 切换页面":status_msg.c_str());
+        ImGui::PushItemWidth(530*ui_scale);
+        if (page==0) {
+        if (last_out>0)
+            ImGui::TextColored(aqua,"打开前    实帧 %.1f     生成 %.1f     输出 %.1f FPS",last_real,last_gen,last_out);
+        else ImGui::TextDisabled("等待游戏帧率采样");
+        const auto dims=fg::render_extent.load();
+        if (dims) ImGui::Text("渲染 %u × %u     输出 %u × %u",unsigned(dims>>32),unsigned(dims),f.extent.width,f.extent.height);
         ImGui::SeparatorText("帧生成");
         const char* methods[]={"关闭##fg","MihawkGen","小黄鸭 LSFG"};
         for (int i=0;i<3;i++) {
             if (i) ImGui::SameLine(0,30*ui_scale);
+            if (focus && fg::method==i) ImGui::SetKeyboardFocusHere();
             if (ImGui::RadioButton(methods[i],fg::method==i) && fg::method!=i) {
                 bool ok=config_write("ps5","framegen",std::to_string(i));
                 if (ok) fg::method=i;
@@ -83,7 +140,10 @@ void draw_ps5_menu(const FrameInfo& f) {
         }
         ImGui::TextDisabled("屏幕显示与文件日志独立。关闭显示不会停止记录日志。");
         if (ImGui::Button("返回游戏",{-1,0})) visible.store(false,std::memory_order_release);
-        if (ImGui::CollapsingHeader("手柄与快捷键")) {
+        }
+        if (page==2) {
+            ImGui::SeparatorText("手柄与快捷键");
+            if (focus) ImGui::SetKeyboardFocusHere();
             const char* layouts[]={"自动（沿用原配置）","PS5 位置  × 确认","任天堂位置  ○ 确认，PS 图标","任天堂位置  ○ 确认，ABXY 图标"};
             int layout=fg::layout.load();
             if (ImGui::Combo("游戏按键布局",&layout,layouts,4)) {
@@ -116,9 +176,10 @@ void draw_ps5_menu(const FrameInfo& f) {
             if (vibration_dirty && !ImGui::IsItemActive()) flush_sliders();
             if (ImGui::Button("测试振动")) fg::pulse=true;
         }
-        if (ImGui::CollapsingHeader("游戏辅助")) {
+        if (page==3) {
             auto& builtin=xc::builtin::session;
             ImGui::SeparatorText("内置金手指   /   3.0.1");
+            if (focus) ImGui::SetKeyboardFocusHere();
             if (!builtin.ready.load()) {
                 ImGui::TextDisabled("当前模块未就绪，内置辅助不可用。");
             } else {
@@ -167,7 +228,9 @@ void draw_ps5_menu(const FrameInfo& f) {
                 }
             }
         }
-        if (ImGui::CollapsingHeader("画面与游戏帧率")) {
+        if (page==1) {
+            ImGui::SeparatorText("时域重建    /    即时生效");
+            if (focus) ImGui::SetKeyboardFocusHere();
             const char* modes[]={"关闭（双线性）","TAAU","FSR 3.1.4"};
             const char* levels[]={"原版","低","中","高"};
             int mode=fg::temporal_mode.load(),level=fg::anti_ghost.load();
@@ -186,7 +249,9 @@ void draw_ps5_menu(const FrameInfo& f) {
             if (fg::temporal_dirty || active<0) ImGui::TextDisabled("等待下一帧场景更新");
             else if (active!=mode) ImGui::TextColored(gold,"已回退到 %s",modes[active]);
             else ImGui::TextDisabled("实际运行  %s    时域重建可即时切换",modes[active]);
-            ImGui::TextDisabled("内部分辨率和游戏帧率在重启游戏后生效。");
+            ImGui::SeparatorText("游戏渲染    /    重启生效");
+            const auto current=fg::render_extent.load();
+            if (current) ImGui::TextDisabled("当前渲染 %u × %u     输出 %u × %u",unsigned(current>>32),unsigned(current),f.extent.width,f.extent.height);
             const char* dims[]={"1440p (2560 × 1440)","1800p (3200 × 1800)","原生 4K (3840 × 2160)","自动"};
             static_assert(IM_ARRAYSIZE(dims)==fg::automatic+1);
             int selected=res_idx;
@@ -199,6 +264,7 @@ void draw_ps5_menu(const FrameInfo& f) {
             int fps=fps_idx;
             if (ImGui::Combo("游戏帧率",&fps,rates,3) &&
                 save("xc2","fps",fps==2?"0":fps?"60":"30",true)) fps_idx=fps;
+            ImGui::SeparatorText("空间放大    /    即时生效");
             const char* scales[]={"关闭","FSR 1"};
             int spatial=upscale_idx;
             if (ImGui::Combo("空间放大",&spatial,scales,2) &&
@@ -224,16 +290,19 @@ void draw_ps5_menu(const FrameInfo& f) {
             ImGui::EndDisabled();
             if (sharp_dirty && !ImGui::IsItemActive()) flush_sliders();
         }
-        if (ImGui::CollapsingHeader("启动与调试日志")) {
-            ImGui::Text("P99 %.1f ms",fg::monitor.times.summarize().p99_us/1000.);
+        if (page==4) {
+            ImGui::SeparatorText("启动与调试日志");
+            ImGui::Text("P99 %.1f ms    游戏映射 %u MiB    分配失败 %u 次",fg::monitor.times.summarize().p99_us/1000.,
+                fg::vamm_mib.load(),fg::dmem_failures.load());
+            if (focus) ImGui::SetKeyboardFocusHere();
             bool warm=boot_warm;
             if (ImGui::Checkbox("启动时预热着色器",&warm) &&
                 save("nvn","prewarm_boot",warm?"true":"false",true)) boot_warm=warm;
             ImGui::Text("管线缓存  %s",fg::cache_status.load());
             option("写入性能日志文件","debug_log",fg::monitor.logging);
             if (fg::monitor.logging && fg::log_failed) ImGui::TextUnformatted("日志写入失败");
-        }
-        if (ImGui::CollapsingHeader("声音与语言")) {
+            ImGui::TextDisabled("预热与游戏语言在重启后生效。");
+            ImGui::SeparatorText("声音与语言");
             int volume=audio_vol;
             if (ImGui::SliderInt("主音量",&volume,0,100,"%d%%")) {
                 if (!volume_dirty) old_volume=audio_vol;
@@ -247,12 +316,12 @@ void draw_ps5_menu(const FrameInfo& f) {
             int lang=lang_idx;
             if (ImGui::Combo("游戏语言",&lang,langs,12) &&
                 save("system","language",language_keys[lang],true)) lang_idx=lang;
-        }
+        ImGui::TextDisabled("PS5 Port  |  %s",legal_notice.credit_url);
         ImGui::Separator();
         if (ImGui::Button("退出到 PS5 桌面",{-1,0})) ImGui::OpenPopup("退出游戏");
         if (ImGui::BeginPopupModal("退出游戏",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
             ImGui::TextUnformatted("未保存的进度会丢失。确认退出吗？");
-            if (ImGui::Button("取消")) ImGui::CloseCurrentPopup();
+            if (ImGui::Button("取消") || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight,false)) ImGui::CloseCurrentPopup();
             ImGui::SetItemDefaultFocus();
             ImGui::SameLine();
             if (ImGui::Button("确认退出")) {
@@ -265,8 +334,13 @@ void draw_ps5_menu(const FrameInfo& f) {
             }
             ImGui::EndPopup();
         }
+        }
+        ImGui::PopItemWidth();
     }
     ImGui::End();
+    ImGui::PopStyleColor(4);
+    ImGui::PopStyleVar(4);
+    ImGui::PopFont();
 }
 static constexpr const char* language_keys[12]={"auto","es-419","es","en-US","en-GB","fr","de","it","ja","ko","zh-Hans","zh-Hant"};
 bool boot_warm=true;

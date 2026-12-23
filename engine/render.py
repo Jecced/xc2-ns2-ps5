@@ -67,7 +67,7 @@ def menu(s, once, section):
     s = once(s, "io.Fonts->AddFontDefaultVector();", """ImFontConfig font_config{};
     font_config.FontDataOwnedByAtlas=false;
     io.Fonts->AddFontFromMemoryTTF(xc_font,sizeof xc_font,18.f,&font_config);""")
-    s = once(s, "    if (!show_menu &&", "    xc::ps5::ui_paused=show_menu || show_kbd;\n    if (!show_menu) s.flush_sliders();\n    if (!show_menu &&")
+    s = once(s, "    if (!show_menu &&", "    xc::ps5::ui_paused=show_menu || show_kbd;\n    if (!show_menu) { s.flush_sliders(); s.menu_session=false; }\n    if (!show_menu &&")
     s = section(s, "    static constexpr int kMap[4]", "\n}", "    (void)c;")
     s = section(s, '        const std::string ren = config_get_str("xc3n2"', '        const std::string um =',
                 """        s.res_idx=xc::ps5::resolution_index();
