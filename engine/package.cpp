@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "package.hpp"
-#include "seek.hpp"
+#include "readers.hpp"
 #include "boot_cache.hpp"
 #include <cstdio>
 #include <fcntl.h>
@@ -13,7 +13,7 @@ struct State {
     std::string path;
     Index index;
     BootCache cache;
-    std::unique_ptr<Reader> reader;
+    std::unique_ptr<Readers> reader;
     ~State() { reader.reset(); if (fd>=0) close(fd); }
 };
 State& state() { static State s; return s; }
@@ -28,7 +28,7 @@ bool mount(const std::string& path) {
     auto& s=state();
     if (!parse(fd,s.index)) { close(fd); return false; }
     s.path=path;
-    s.reader=std::make_unique<Reader>(fd,path+".seek-"+std::to_string(getpid()));
+    s.reader=std::make_unique<Readers>(fd,path+".seek-"+std::to_string(getpid()));
     s.fd=fd;
     return true;
 }
@@ -48,7 +48,7 @@ bool module(const std::string& name,std::vector<uint8_t>& out) {
     auto i=files.find(name);
     if (i==files.end() || i->second.size>128u<<20) return false;
     out.resize(i->second.size);
-    return state().reader->read(i->second,0,out.data(),out.size());
+    return state().reader->other.read(i->second,0,out.data(),out.size());
 }
 bool read(const Tree& tree,const std::string& name,uint64_t offset,void* out,size_t n) {
     auto i=tree.find(name);
@@ -56,7 +56,8 @@ bool read(const Tree& tree,const std::string& name,uint64_t offset,void* out,siz
     auto& e=i->second;
     auto& s=state();
     if (e.codec && s.cache.get(e,offset,out,n)) return true;
-    if (!s.reader->read(e,offset,out,n)) return false;
+    auto& reader=s.reader->select(&tree!=&s.index.images.at(0),name);
+    if (!reader.read(e,offset,out,n)) return false;
     if (e.codec) s.cache.remember(e,offset,out,n);
     return true;
 }
@@ -69,10 +70,10 @@ std::string finish_cache() {
            " hits="+std::to_string(a.hits)+" misses="+std::to_string(a.misses)+
            " bad="+std::to_string(a.bad)+" saved="+std::to_string(a.saved);
 }
-uint64_t history() { return active()?state().reader->scratch_bytes():0; }
+uint64_t history() { return active()?state().reader->history():0; }
 bool warm_archive() {
     // 增强版首次访问约在 3830 MiB，允许读取器在此前台请求到达时提前让出。
-    return active() && state().reader->warm(catalog().images.at(0).at("bf2.ard"),3840ull<<20);
+    return active() && state().reader->main.warm(catalog().images.at(0).at("bf2.ard"),3840ull<<20);
 }
-uint64_t warmed() { return active()?state().reader->warmed():0; }
+uint64_t warmed() { return active()?state().reader->main.warmed():0; }
 }

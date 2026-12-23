@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 用内存模拟长 Zstd 单帧，记录预取范围。无需游戏输入或展开目录。
 #include "seek.hpp"
+#include "readers.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cassert>
@@ -88,5 +89,24 @@ int main() {
         }
     }
     std::puts("后台预热完成、前台抢占、回读与提前退出通过");
+    {
+        Readers r(11,"/dev/null/test");
+        assert(&r.select(false,"bf2.ard")==&r.main);
+        assert(&r.select(true,"bf2.ard")==&r.addon);
+        assert(&r.select(false,"sound/music.pck")==&r.audio);
+        assert(&r.select(false,"bf2.arh")==&r.other);
+        auto run=[&](Reader& lane,size_t base){
+            for (size_t pos:{base+MiB,base,base+4096}) {
+                uint8_t v=0;
+                assert(lane.read(e,pos,&v,1) && v==sample(pos));
+            }
+        };
+        std::thread a(run,std::ref(r.main),4*MiB),b(run,std::ref(r.audio),3*MiB),
+                    c(run,std::ref(r.addon),2*MiB);
+        run(r.other,MiB);
+        a.join(); b.join(); c.join();
+        assert(r.history()==0);
+    }
+    std::puts("四类独立读取器并发读回通过");
     std::puts("长跳读、跨块、回读、预取失败后重试及截断拒绝通过");
 }

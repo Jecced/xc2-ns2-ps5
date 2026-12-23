@@ -9,7 +9,7 @@ class Reader {
     std::unique_ptr<Impl> p;
 public:
     // 输入描述符由调用者管理。临时文件只存放稀疏的历史窗口。
-    Reader(int fd,const std::string& scratch);
+    Reader(int fd,const std::string& scratch,uint64_t budget=4ull<<30,unsigned streams=6);
     ~Reader();
     // 在程序模块就绪后调用一次。任何正式压缩读取都会抢占预热。
     bool warm(const Entry& e,uint64_t limit);

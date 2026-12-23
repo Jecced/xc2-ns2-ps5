@@ -20,7 +20,6 @@ namespace {
 using U=uint64_t;
 using Bytes=std::vector<uint8_t>;
 constexpr size_t MiB=1<<20, span=16*MiB, block=128*1024;
-constexpr U capacity=4ull<<30;
 
 // 仅为长距离顺序解码预取下一段压缩数据。工作线程不访问解码器、定位点或来宾内存。
 class Ahead {
@@ -111,6 +110,7 @@ struct Point {
     Tables tables;
 };
 struct Journal {
+    U capacity=0;
     std::string name;
     int fd=-1;
     U end=0;
@@ -269,6 +269,7 @@ struct Stream {
 }
 struct Reader::Impl {
     int fd;
+    unsigned limit=6;
     std::mutex guard;
     Journal journal;
     std::list<Stream> streams;
@@ -280,8 +281,10 @@ struct Reader::Impl {
         if (worker.joinable()) worker.join();
     }
 };
-Reader::Reader(int fd,const std::string& scratch):p(std::make_unique<Impl>()) {
+Reader::Reader(int fd,const std::string& scratch,U budget,unsigned streams):p(std::make_unique<Impl>()) {
     p->fd=fd; p->journal.name=scratch;
+    p->journal.capacity=std::min<U>(budget,4ull<<30);
+    p->limit=std::clamp(streams,1u,6u);
 }
 Reader::~Reader()=default;
 bool Reader::warm(const Entry& e,U limit) {
@@ -295,7 +298,7 @@ bool Reader::warm(const Entry& e,U limit) {
             // 预热沿用相同的流与定位表，不另开文件，也不导出解码数据。
             auto& pool=state->streams;
             if (std::any_of(pool.begin(),pool.end(),[&](auto& i){return i.file.offset==e.offset;})) return;
-            if (pool.size()>=6) pool.pop_back();
+            if (pool.size()>=state->limit) pool.pop_back();
             try {
                 pool.emplace_front(state->fd,e,state->journal);
                 auto& s=pool.front();
@@ -329,7 +332,7 @@ bool Reader::read(const Entry& e,U pos,void* out,size_t len) {
         return i.file.offset==e.offset && i.file.size==e.size && i.file.stored==e.stored;
     });
     if (it==pool.end()) {
-        if (pool.size()>=6) pool.pop_back();
+        if (pool.size()>=p->limit) pool.pop_back();
         pool.emplace_front(p->fd,e,p->journal);
         if (!pool.front().init()) { pool.pop_front(); return false; }
     } else pool.splice(pool.begin(),pool,it);
