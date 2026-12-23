@@ -59,7 +59,7 @@ def adapt(path, s):
         s = once(s,"    int64_t hz = 1, spin = 0,", "    int64_t field_spin = 0, hz = 1, spin = 0,")
         s = once(s,'        v.stats_s = config_get_int("kernel", "wait_stats", 0);',"""        v.stats_s = config_get_int("kernel", "wait_stats", 0);
         if (!config_has("kernel","spin_us")) {
-            const auto us=std::clamp<int64_t>(config_get_int("kernel","main_cv_us",8),0,12);
+            const auto us=std::clamp<int64_t>(config_get_int("kernel","main_cv_us",0),0,12);
             v.field_spin=us*v.hz/1000000;
             NXLOG_I("xc2.pace","main_cv_us=%lld",static_cast<long long>(us));
         }""")
@@ -361,10 +361,12 @@ bool scan(Node& dir, std::string& msg) {
         }
         nxrt::play::frame_boundary_tick();
         static const auto budget=nxrt::config_get_int("xc2","render_margin_us",1200);
+        static const bool feedback=nxrt::config_get_int("xc2","margin_feedback",0)==1;
         auto* limiter=nxrt::play::limiter();
         const bool playing=field && !xc::ps5::ui_paused.load() &&
             !nxrt::frame_limiter_unpaced() && !nxrt::media::is_movie_playing();
-        const int us=xc::ps5::margin_us(budget,limiter?limiter->effective_fps():0,playing);
+        const int us=std::min(xc::ps5::margin_us(budget,limiter?limiter->effective_fps():0,playing),
+            feedback ? xc::ps5::margin_limit_us.load(std::memory_order_relaxed) : 1500);
         float prev=xc::ps5::render_margin_s.exchange(us*0.000001f,std::memory_order_relaxed);
         if ((prev>0)!=(us>0)) NXLOG_I("xc2.pace","field margin_us=%d",us);""")
         s = once(s, '(std::max)(1LL, nxrt::config_get_int', 'std::max<int64_t>(1, nxrt::config_get_int')

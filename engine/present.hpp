@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "options.hpp"
+#include "render_budget.hpp"
 #include "filter.hpp"
 #include "nxrt/platform.h"
 #include "nxrt/gauge.h"
@@ -30,6 +31,7 @@ inline uint64_t now() {
 }
 
 class Present {
+    MarginFeedback feedback;
     Filter filter;
     std::future<bool> loading;
     uint64_t retry_at{};
@@ -68,6 +70,8 @@ public:
         if (camera.jump(vp)) reset_requested=true;
     }
     void reset(VkDevice dev) {
+        feedback={};
+        margin_limit_us=1500;
         want_scene=false;
         monitor.clear_history();
         history.pause();
@@ -292,12 +296,19 @@ public:
         monitor.reason=status;
         if (monitor.logging)
             monitor.view(start,camera,base && !repeat && !ui_paused && !game_paused.load());
-        if (monitor.sample(start,base,sent,repeat,skipped || (signal && !sent)) && monitor.logging) {
+        bool sample=monitor.sample(start,base,sent,repeat,skipped || (signal && !sent));
+        if (sample) {
             using namespace nxrt;
             auto phase=hitch_phase_total_ms;
             monitor.phases({phase(kHpRenderReplay),phase(kHpRenderGpuWait),phase(kHpRenderSubmit),
                 phase(kHpRenderUpload),phase(kHpRenderPipeline),phase(kHpRenderLockWait),
                 phase(kHpRenderLimiter),phase(kHpRenderAcquire),phase(kHpGameBackpressure),phase(kHpGameSyncWait)});
+            bool regulate=running_method && adaptive && !monitor.paused && monitor.count &&
+                          render_margin_s.load(std::memory_order_relaxed)>0;
+            margin_limit_us.store(feedback.update(regulate,monitor.missed,monitor.limited,monitor.ms[9]),
+                                  std::memory_order_relaxed);
+        }
+        if (sample && monitor.logging) {
             // 与启动日志使用同一目录，不依赖应用当前工作目录。
             static const auto path=std::string(xc3n2_ps5_writable_root())+"/logs/xc2-performance.log";
             reporter.push(monitor,running_method,cache_status.load(),path.c_str());
@@ -306,11 +317,12 @@ public:
             if (startup_samples<90) {
                 ++startup_samples;
                 const auto dims=render_extent.load();
-                NXLOG_I("xc2.perf","render=%ux%u out=%ux%u mode=%d real=%.2f gen=%.2f rep=%.2f total=%.2f p95_us=%u",
+                NXLOG_I("xc2.perf","render=%ux%u out=%ux%u mode=%d real=%.2f gen=%.2f rep=%.2f total=%.2f p95_us=%u margin_us=%d",
                     unsigned(dims>>32),unsigned(dims),monitor.width,monitor.height,running_method,
-                    monitor.real,monitor.gen,monitor.rep,monitor.out,monitor.times.summarize().p95_us);
+                    monitor.real,monitor.gen,monitor.rep,monitor.out,monitor.times.summarize().p95_us,
+                    int(render_margin_s.load(std::memory_order_relaxed)*1000000+0.5f));
             }
-        } else if (!monitor.logging) monitor.primed=false;
+        }
         repeat=false;
         scene=VK_NULL_HANDLE;
         scene_view=VK_NULL_HANDLE;
