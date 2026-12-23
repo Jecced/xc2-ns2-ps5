@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 使用 PS5 同版本 ImGui 和实际菜单代码，无图形设备、无游戏数据。
 #include "../engine/menu_pad.hpp"
+#include "../engine/temporal.hpp"
 #include "../engine/runtime_entries.hpp"
 #include "../engine/builtin.hpp"
 #include <imgui.h>
@@ -139,6 +140,29 @@ int main(int argc,char** argv) {
     tap(down);tap(press);
     assert(ini.at("xc2.dual_aegis")=="true");
     focus("画面与游戏帧率");tap(press);
+    auto up=ImGuiKey_GamepadDpadUp;
+    auto temporal=[&](ImGuiKey direction) {
+        focus("时域重建");tap(press);tap(direction);tap(press);
+    };
+    writable=false;
+    temporal(down);
+    assert(xc::ps5::temporal_mode==1 && !xc::ps5::temporal_dirty);
+    writable=true;
+    temporal(down);
+    assert(xc::ps5::temporal_mode==2 && ini.at("ps5.temporal_mode")=="2");
+    assert(xc::ps5::temporal_dirty.exchange(false));
+    temporal(up);temporal(up);
+    assert(xc::ps5::temporal_mode==0 && ini.at("ps5.temporal_mode")=="0");
+    temporal(down);
+    assert(xc::ps5::temporal_mode==1 && xc::ps5::anti_ghost==2);
+    focus("抗重影");tap(press);tap(down);tap(press);
+    assert(xc::ps5::anti_ghost==3 && ini.at("ps5.anti_ghost")=="3");
+    writable=false;
+    focus("抗重影");tap(press);tap(up);tap(press);
+    assert(xc::ps5::anti_ghost==3 && ini.at("ps5.anti_ghost")=="3");
+    writable=true;
+    focus("抗重影");tap(press);tap(up);tap(press);
+    assert(xc::ps5::anti_ghost==2 && ini.at("ps5.anti_ghost")=="2");
     auto choose_next=[&] {
         focus("内部分辨率");tap(press);tap(down);tap(press);
     };

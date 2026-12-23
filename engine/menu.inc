@@ -179,6 +179,24 @@ void draw_ps5_menu(const FrameInfo& f) {
             }
         }
         if (ImGui::CollapsingHeader("画面与游戏帧率")) {
+            const char* modes[]={"关闭（双线性）","TAAU","FSR 3.1.4"};
+            const char* levels[]={"原版","低","中","高"};
+            int mode=fg::temporal_mode.load(),level=fg::anti_ghost.load();
+            if (ImGui::Combo("时域重建",&mode,modes,IM_ARRAYSIZE(modes))) {
+                bool ok=config_write("ps5","temporal_mode",std::to_string(mode));
+                if (ok) fg::select_temporal(mode,level);
+                else mode=fg::temporal_mode.load();
+                saved(ok);
+            }
+            if (mode==1 && ImGui::Combo("抗重影",&level,levels,IM_ARRAYSIZE(levels))) {
+                bool ok=config_write("ps5","anti_ghost",std::to_string(level));
+                if (ok) fg::select_temporal(mode,level);
+                saved(ok);
+            }
+            int active=fg::temporal_active.load();
+            if (fg::temporal_dirty || active<0) ImGui::TextDisabled("等待下一帧场景更新");
+            else if (active!=mode) ImGui::TextColored(gold,"已回退到 %s",modes[active]);
+            else ImGui::TextDisabled("实际运行  %s    时域重建可即时切换",modes[active]);
             ImGui::TextDisabled("内部分辨率和游戏帧率在重启游戏后生效。");
             const char* dims[]={"1440p (2560 × 1440)","1800p (3200 × 1800)","原生 4K (3840 × 2160)","自动"};
             static_assert(IM_ARRAYSIZE(dims)==fg::automatic+1);
