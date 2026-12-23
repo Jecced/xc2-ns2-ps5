@@ -52,6 +52,15 @@ def renderer(s, once):
 
 
 def menu(s, once, section):
+    s = '#include "menu_pad.hpp"\n' + s
+    s = once(s, "    s.prev_buttons = buttons;", """    const bool back=(buttons & hid::btn(hid::kBtnB)) && !(s.prev_buttons & hid::btn(hid::kBtnB));
+    s.prev_buttons = buttons;""")
+    s = once(s, "    if ((buttons & hid::btn(hid::kBtnB)) && !(s.swallow_mask & hid::btn(hid::kBtnB))) {",
+             "    if (back && !hit1 && !hit2 && !ImGui::IsAnyItemActive()) {")
+    s = once(s, "ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)",
+             "ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)")
+    s = once(s, "    io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;",
+             "    io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;\n    io.ConfigNavCursorVisibleAlways=true;")
     s = '#include "options.hpp"\n' + s
     s = '#include "defaults.hpp"\n#include "nxrt/audio_sink.h"\n#include "menu_font.inc"\n' + s
     s = section(s, "    void draw_ps5_menu(", "\n};", '#include "menu.inc"\n')
@@ -68,6 +77,7 @@ def menu(s, once, section):
         s.boot_warm=config_get_bool("nvn","prewarm_boot",true);
         xc::ps5::monitor.logging=config_get_bool("ps5","debug_log",false);
         s.show_frametime=config_get_bool("ps5","show_frametime",true);
+        xc::ps5::hold_menu=config_get_bool("ps5","hold_menu",true);
         xc::ps5::method=std::clamp<int64_t>(config_get_int("ps5","framegen",0),0,2);
         xc::ps5::split_hud=config_get_bool("ps5","split_hud",true);
         xc::ps5::adaptive=config_get_bool("ps5","adaptive",true);

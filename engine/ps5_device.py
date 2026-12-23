@@ -1,6 +1,21 @@
 """PS5 的显示、声音、手柄和游戏默认选项。"""
 
 
+def live_controls(s, once):
+    s = '#include "menu_pad.hpp"\n#include <chrono>\n' + s
+    s = once(s, "    unsigned shots = 0;", "    xc::ps5::MenuPad menu_pad;\n    unsigned shots = 0;")
+    s = once(s, "    uint8_t phys_face = 0;", "    bool pad_read=false;\n    uint8_t phys_face = 0;")
+    poll = "            if (!nxrt::platform::gamepad_poll(list[i].id, &raw)) continue;"
+    s = once(s, poll, poll + "\n            pad_read=true;")
+    s = once(s, "    const uint64_t b_all = kb | pb;", """    const uint64_t b_all = kb | pb;
+    const auto routed=menu_pad.poll({btn(kBtnMinus),btn(kBtnPlus),btn(kBtnL),btn(kBtnR),btn(kBtnA),btn(kBtnB)},
+        b_all,phys_face,std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count(),
+        pad_read || kb!=0,menu_blocked,xc::ps5::hold_menu.load());""")
+    s = once(s, "nxrt::play::note_external_pad(b_all,", "nxrt::play::note_external_pad(routed.menu,")
+    return once(s, "    const uint64_t b = b_all & ~menu_mask;", "    const uint64_t b = routed.game & ~menu_mask;")
+
+
 def defaults(s, once):
     load = '    config_load_file(ini && *ini ? ini : "nxrt.ini");'
     s = 'extern "C" const char* xc3n2_ps5_writable_root();\n' + s
