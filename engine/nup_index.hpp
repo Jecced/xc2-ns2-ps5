@@ -78,7 +78,7 @@ public:
     U hits() const { return directCount.load(); }
     U copied() const { return directBytes.load(); }
     // 先核对完整逻辑区间，再释放索引锁做 I/O。混合压缩区间整体回退。
-    bool direct(int fd,U pos,void* out,size_t len) {
+    bool direct(int fd,U pos,void* out,size_t len,bool foreground=true) {
         if (!len || !out || pos>size || len>size-pos) return false;
         Row local[8];
         std::vector<Row> extra;
@@ -112,8 +112,10 @@ public:
                 std::memset(dst+(a-pos),value,b-a);
             }
         }
-        ++directCount;
-        directBytes+=len;
+        if (foreground) {
+            ++directCount;
+            directBytes+=len;
+        }
         return true;
     }
     void note(U pos,U source,unsigned len,unsigned kind) {

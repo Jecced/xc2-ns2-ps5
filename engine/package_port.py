@@ -18,9 +18,15 @@ def apply(path, s, once, section):
                     NXLOG_I("package","audio pages hit_mask=%u",mask);
                 }
                 static unsigned index_ticks=0;
-                if (xc::pack::active() && index_ticks<3600 && ++index_ticks%600==0)
-                    NXLOG_I("package","background archive indexed=%llu MiB",
-                        (unsigned long long)(xc::pack::warmed()>>20));''')
+                if (index_ticks==60 && nxrt::config_get_bool("fs","archive_warmup",true) &&
+                    xc::pack::warm_archive(true))
+                    NXLOG_I("package","deferred archive warmup started");
+                if (xc::pack::active() && ++index_ticks%600==0) {
+                    NXLOG_I("package","read stats %s",xc::pack::read_stats().c_str());
+                    if (index_ticks<=3600)
+                        NXLOG_I("package","background archive indexed=%llu MiB",
+                            (unsigned long long)(xc::pack::warmed()>>20));
+                }''')
         anchor = '    const uint64_t main_base = module_base("main");'
         s = once(s, anchor, anchor + '''
     if (xc::pack::active() && nxrt::config_get_bool("fs","archive_warmup",true) && xc::pack::warm_archive())
@@ -169,8 +175,7 @@ def apply(path, s, once, section):
             const auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::steady_clock::now()-begin).count();
             if (ms>=100) {
-                static std::atomic<unsigned> slow{};
-                if (slow.fetch_add(1)<24)
+                if (xc::pack::note_slow()<=128)
                     NXLOG_I("package","slow read %s offset=%llu MiB size=%llu bytes time=%llu ms warmed=%llu MiB pos=%llu",
                         key=="/bf2.ard"?"main":key.ends_with(".ard")?"addon":key.ends_with(".pck")?"audio":"other",
                         (unsigned long long)(ofs>>20),(unsigned long long)n,(unsigned long long)ms,

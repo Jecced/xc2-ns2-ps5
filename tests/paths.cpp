@@ -33,6 +33,10 @@ int main() {
     assert(xc::host::select_input(root,root).exefs.empty());
     std::ofstream(root/"input.xc2pack")<<std::string(128,'x');
     assert(xc::host::select_input(root,root).romfs==(root/"input.xc2pack").string());
+    std::ofstream(root/"prefer-nup.flag")<<"1";
+    assert(xc::host::select_input(root,root).romfs==(root/"input.nup").string());
+    std::ofstream(root/"input.nup").put('x');
+    assert(xc::host::select_input(root,root).romfs.empty());
     std::ofstream(p1/"exefs/main").close();
     assert(locate(root).exefs.empty());
     fs::remove_all(root);

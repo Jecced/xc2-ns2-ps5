@@ -18,6 +18,7 @@ struct State {
     std::vector<std::shared_ptr<NupIndex>> maps;
     BootCache cache;
     std::unique_ptr<NupPages> hot;
+    std::atomic<unsigned> slow{};
     AudioPages audio;
     std::unique_ptr<Readers> reader;
     ~State() { reader.reset(); if (fd>=0) close(fd); }
@@ -79,6 +80,17 @@ bool load_audio_pages() {
     return state().audio.load(catalog(),source()+".audio-v2.cache");
 }
 unsigned audio_page_hits() { return state().audio.hits(); }
+unsigned note_slow() { return ++state().slow; }
+std::string read_stats() {
+    auto& s=state();
+    auto& r=*s.reader;
+    uint64_t ahead=0,hits=0;
+    for (auto reader:{&r.main,&r.addon,&r.audio,&r.effects,&r.voice}) {
+        ahead+=reader->ahead_issued(); hits+=reader->ahead_hits();
+    }
+    return "slow="+std::to_string(s.slow.load())+" ahead="+std::to_string(ahead)+
+           " ahead_hits="+std::to_string(hits)+(s.hot?s.hot->stats():"");
+}
 const char* start_cache() {
     return state().cache.start(source()+".boot-v1.cache",catalog().archive_id);
 }
@@ -98,15 +110,20 @@ std::string finish_cache() {
            " hits="+std::to_string(a.hits)+" misses="+std::to_string(a.misses)+
            " bad="+std::to_string(a.bad)+" saved="+std::to_string(a.saved)+
            " page_hits="+std::to_string(reused)+" indexed_mib="+std::to_string(warmed()>>20)+
-           " "+r.main.chunk_stats()+(state().hot?state().hot->stats():"");
+           " "+r.main.chunk_stats();
 }
 uint64_t history() { return active()?state().reader->history():0; }
-bool warm_archive() {
+bool warm_archive(bool later) {
     // 增强版首次访问约在 3830 MiB，允许读取器在此前台请求到达时提前让出。
     if (!active()) return false;
     auto& e=catalog().images.at(0).at("bf2.ard");
     // 命中时从缓存供给标题画面，后台利用空闲时间继续建立完整主归档的进程内定位表。
     const bool resume=state().cache.ready();
+    // 只有完整块索引和两层持久缓存均可用时才把后台解码移到标题出画之后。
+    // 未访问过的区域仍需要压缩流的历史窗口，不能省掉后台预热。
+    const bool delay=resume && state().hot && state().hot->ready() &&
+                     e.blocks && e.blocks->bytes()==e.size;
+    if (delay!=later) return false;
     return state().reader->main.warm(e,resume?e.size:3840ull<<20,resume);
 }
 uint64_t warmed() { return active()?state().reader->main.warmed():0; }

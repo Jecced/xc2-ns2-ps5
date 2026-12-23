@@ -20,6 +20,25 @@ int main(int argc,char** argv) {
         for (size_t j=0;j<len;++j) assert(v[j]==(pos+j)/page+1);
         return misses;
     };
+    auto old=base+".sparse";
+    {
+        NupPages p(old,4);
+        assert(!p.ready() && test(p,0,page)==1);
+    }
+    // 构造旧版从末槽开始写的布局。
+    {
+        int f=open(old.c_str(),O_RDWR);
+        struct stat st{};
+        assert(f>=0 && !fstat(f,&st) && st.st_size==4*48+page);
+        uint8_t row[48]{},empty[48]{};
+        std::vector<uint8_t> v(page);
+        assert(fetch(f,0,row,sizeof row) && fetch(f,4*48,v.data(),page));
+        assert(cache_write(f,3*48,row,sizeof row) && cache_write(f,0,empty,sizeof empty));
+        assert(cache_write(f,4*48+3*page,v.data(),page) && !close(f));
+        NupPages p(old,4);
+        assert(p.ready() && test(p,0,page)==0);
+        assert(!stat(old.c_str(),&st) && st.st_size==4*48+page);
+    }
     {
         NupPages p(base,2);
         assert(test(p,page-1,2)==2);

@@ -25,9 +25,10 @@ inline Paths locate(const std::string& root) {
         if (!valid_module(p.exefs+"/"+file)) return {};
     return p;
 }
-// 分块包优先，其次为原包。存在但损坏时禁止静默切换到其他输入。
+// 默认分块包优先。可用独立标志选择原包，不改名也不修改游戏配置。
 inline Paths select_input(const std::string& root,const std::string& app) {
-    for (auto file:{"/input.xc2pack","/input.nup"}) {
+    bool prefer=valid_module(root+"/prefer-nup.flag");
+    for (auto file:{prefer?"/input.nup":"/input.xc2pack",prefer?"/input.xc2pack":"/input.nup"}) {
         const auto path=root+file;
         struct stat s{};
         if (stat(path.c_str(),&s)==0) {

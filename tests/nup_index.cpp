@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "nup_index.hpp"
+#include "nup_ahead.hpp"
+#include <chrono>
 #include <cassert>
 #include <cstring>
 using namespace xc::pack;
@@ -30,4 +32,23 @@ int main(int argc,char** argv) {
     int fd=open((base+".blocks-v1-0").c_str(),O_WRONLY);
     assert(fd>=0 && pwrite(fd,"X",1,65)==1 && !close(fd));
     assert(!NupIndex(e,base).bytes());
+    // 连续访问触发预读，跨两个原文块，析构等待后台任务结束。
+    Entry raw{4*131072,0,4*(131072+3),1,789};
+    raw.blocks=std::make_shared<NupIndex>(raw,base+".raw");
+    data=open(base.c_str(),O_RDWR);
+    std::vector<uint8_t> v(131072);
+    for (unsigned i=0;i<4;i++) {
+        std::fill(v.begin(),v.end(),i+5);
+        assert(cache_write(data,i*131075+3,v.data(),v.size()));
+        raw.blocks->note(i*131072,i*131075+3,131072,0);
+    }
+    {
+        NupAhead a(data);
+        assert(!a.copy(raw,0,v.data(),65536));
+        assert(!a.copy(raw,65536,v.data(),65536));
+        for (int i=0;i<100 && !a.copy(raw,131072,v.data(),65536);i++)
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        assert(a.count() && a.attempts() && v[0]==6 && v[65535]==6);
+    }
+    assert(!close(data));
 }

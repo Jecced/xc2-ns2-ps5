@@ -27,6 +27,31 @@ class NupPages {
     Slots order;
     std::map<Key,Slots::iterator> active;
     std::atomic<U> hits{},writes{},evictions{},bad{},failed{};
+    bool reused=false;
+    // 早期测试版从末槽向前写，文件长度会直接达到上限。仅迁移这种布局，
+    // 逐页验证，完整写到同目录新文件后原子替换。正常升序布局不复制。
+    void compact(const std::string& path,U length) {
+        if (length!=dataAt+rows.size()*page || rows.front().tag || !rows.back().tag) return;
+        size_t first=0;
+        while (first<rows.size() && !rows[first].tag) ++first;
+        if (first<rows.size()/2) return;
+        auto tmp=path+".compact";
+        int next=open(tmp.c_str(),O_RDWR|O_CREAT|O_EXCL,0600);
+        if (next<0) return;
+        std::vector<uint8_t> buf(page);
+        bool ok=true;
+        for (size_t i=first;i<rows.size() && ok;++i) {
+            const Row& r=rows[i];
+            ok=r.tag && r.len && r.len<=page && !(r.pos%page) &&
+               fetch(fd,dataAt+i*page,buf.data(),r.len) && r.digest(buf.data())==r.hash &&
+               cache_write(next,dataAt+(i-first)*page,buf.data(),r.len);
+        }
+        if (ok && cache_write(next,0,rows.data()+first,(rows.size()-first)*sizeof(Row)) &&
+            !std::rename(tmp.c_str(),path.c_str())) {
+            close(fd); fd=next;
+            std::rotate(rows.begin(),rows.begin()+first,rows.end());
+        } else { close(next); unlink(tmp.c_str()); }
+    }
     bool get(const Row& want,void* data) {
         Row row{};
         size_t slot=0;
@@ -82,14 +107,19 @@ public:
         if (U(st.st_size)>=dataAt && !fetch(fd,0,rows.data(),dataAt)) {
             close(fd); fd=-1; return;
         }
+        compact(path,st.st_size);
+        Slots free;
         for (size_t i=0;i<slots;++i) {
             auto& row=rows[i];
             if (!row.tag || !row.len || row.len>page || row.pos%page ||
                 dataAt+i*page+row.len>U(st.st_size) || active.count(row.key())) {
-                row={}; order.push_front(i);
+                row={}; free.push_back(i);
             } else active.emplace(row.key(),order.insert(order.end(),i));
         }
+        order.splice(order.begin(),free);
+        reused=!active.empty();
     }
+    bool ready() const { return reused; }
     ~NupPages() { if (fd>=0) close(fd); }
     std::string stats() const {
         return " hot_hits="+std::to_string(hits.load())+" hot_writes="+std::to_string(writes.load())+
