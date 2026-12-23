@@ -282,6 +282,8 @@ public:
         }
         if (rejected) status="切换失败，沿用原算法";
         monitor.reason=status;
+        if (monitor.logging)
+            monitor.view(start,camera,base && !repeat && !ui_paused && !game_paused.load());
         if (monitor.sample(start,base,sent,repeat,skipped || (signal && !sent)) && monitor.logging) {
             using namespace nxrt;
             auto phase=hitch_phase_total_ms;

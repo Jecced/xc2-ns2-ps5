@@ -16,13 +16,17 @@ inline void note_scene(bool paused,bool event) {
 }
 struct Camera {
     float x{},y{},z{};
-    bool valid{};
+    bool valid{},turned{},cut{};
     bool jump(const float* vp) {
+        turned=cut=false;
         if (!vp) { valid=false; return false; }
         // 列主序透视矩阵的第四行给出观察方向，忽略位移、视场和抖动。
         float a=vp[3],b=vp[7],c=vp[11],len=std::sqrt(a*a+b*b+c*c);
         if (!(len>0.95f && len<1.05f)) { valid=false; return false; }
-        bool cut=valid && (a*x+b*y+c*z)<0.70710678f*len;
+        cut=valid && (a*x+b*y+c*z)<0.70710678f*len;
+        // 用单位向量差检测约 0.01 度以上的旋转，避免接近 1 的点积舍入误差。
+        float dx=a/len-x,dy=b/len-y,dz=c/len-z;
+        turned=valid && !cut && dx*dx+dy*dy+dz*dz>3.04617e-8f;
         x=a/len; y=b/len; z=c/len; valid=true;
         return cut;
     }

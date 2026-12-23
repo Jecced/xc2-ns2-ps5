@@ -17,9 +17,30 @@ int main() {
     repeated.gpu_sample(500000001,false,0);
     assert(!repeated.gpu_stamp && !repeated.fg_ms);
     Monitor m;
+    Camera cam;
+    float vp[16]{};
+    vp[11]=1;
+    auto view=[&](uint64_t ms,float dir,bool usable=true) {
+        vp[3]=dir;
+        cam.jump(vp);
+        m.view(ms*1000000,cam,usable);
+    };
+    view(10,0);
+    view(30,0.01f);
+    vp[12]=4;
+    view(50,0.010001f);
+    view(70,0.02f);
+    view(90,0.02f);
+    view(220,0.03f);
+    view(240,0.03f,false);
+    view(300,0.04f);
+    vp[11]=-1;
+    view(320,0);
+    assert(!cam.turned && cam.cut);
     for (unsigned i=0;i<=50;++i)
         assert(m.sample(i*20000000ull+1,true,i%5==1,i%10==2,i==4)==(i==50));
     assert(m.real==45 && m.gen==10 && m.rep==5 && m.out==60 && m.deferred==1);
+    assert(!m.turning.valid && !m.last_turn);
     m.phases({100,12});
     m.phases({190,57});
     assert(m.ms[0]==2 && m.ms[1]==1);
@@ -38,6 +59,7 @@ int main() {
     std::ifstream in(file);
     std::string row;
     std::getline(in,row);
+    assert(row.find("cam_valid=8 cam_turn=4 cam_hold=1 cam_max_us=40000 cam_cut=1")!=std::string::npos);
     assert(row.find("render=2560x1440")!=std::string::npos && row.find("out=3840x2160")!=std::string::npos);
     in.close();
     Reporter writer;
