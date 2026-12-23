@@ -3,6 +3,10 @@
 #include <cassert>
 using namespace xc::ps5;
 int main() {
+    const UploadRank small{1,0,false,false}, large{2,0,false,true}, draw{3,0,true,true};
+    const UploadRank old{4,9,false,false}, same{5,0,true,true};
+    assert(draw.before(large) && large.before(small) && old.before(draw));
+    assert(draw.before(same) && !same.before(draw) && !draw.before(draw));
     UploadBudget a{3,4096};
     assert(a.take(3072) && !a.take(5463) && a.take(1024));
     assert(a.left==0 && !a.take(1));
