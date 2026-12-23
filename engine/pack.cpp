@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // NUP v1 明文容器。字段布局参照 nxrt/src/loader/nup.cpp。
 #include "pack.hpp"
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <sys/stat.h>
