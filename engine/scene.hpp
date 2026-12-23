@@ -11,9 +11,15 @@ inline bool split_hud=true;
 inline bool landmark_hint=false;
 inline bool nav_banner=false;
 inline std::atomic<bool> reset_requested{}, in_event{};
+// 时域重建发生在帧生成之前，两处不能共用一个消费即清零的标志。
+inline std::atomic<bool> temporal_cut{};
+inline void scene_cut() {
+    temporal_cut=true;
+    reset_requested=true;
+}
 inline void note_scene(bool paused,bool event) {
     bool changed=game_paused.exchange(paused)!=paused;
-    if (in_event.exchange(event)!=event || changed) reset_requested=true;
+    if (in_event.exchange(event)!=event || changed) scene_cut();
 }
 struct Camera {
     float x{},y{},z{};

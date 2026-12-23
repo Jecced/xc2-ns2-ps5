@@ -285,7 +285,12 @@ bool scan(Node& dir, std::string& msg) {
             out_img.width == 2560 && out_img.height == 1440 && config_get_bool("ps5", "fsr_warm", true))
             xc_fsr_reserve(device().device(), device().physical(), in_img);
     }
-    const bool changed = xc::ps5::temporal_dirty.exchange(false);
+    const bool cut = xc::ps5::temporal_cut.exchange(false);
+    const bool changed = xc::ps5::temporal_dirty.exchange(false) || cut;
+    if (cut) {
+        static unsigned cuts=0;
+        if (++cuts<=8 || cuts%100==0) NXLOG_I("xc2.temporal","scene reset count=%u",cuts);
+    }
     if (changed) {
         ++g_upscaler_gen;
         xc::ps5::reset_requested = true;

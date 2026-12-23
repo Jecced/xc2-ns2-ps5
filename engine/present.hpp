@@ -69,7 +69,7 @@ public:
     uint32_t index{};
     bool sent{},base{};
     void observe(const float* vp) {
-        if (camera.jump(vp)) reset_requested=true;
+        if (camera.jump(vp)) scene_cut();
     }
     void reset(VkDevice dev) {
         fifo_stamp=0;

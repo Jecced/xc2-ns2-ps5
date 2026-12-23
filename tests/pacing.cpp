@@ -107,8 +107,16 @@ int main() {
     assert(resets==12);
     ps5::note_scene(false,true);
     assert(history.update(true,2160,1152) && !history.update(true,2160,1152));
+    assert(ps5::temporal_cut.exchange(false));
+    ps5::note_scene(false,true);
+    assert(!ps5::temporal_cut && !history.update(true,2160,1152));
     ps5::note_scene(false,false);
+    assert(ps5::temporal_cut.exchange(false));
     assert(history.update(true,2160,1152) && history.update(true,1440,1152));
+    ps5::note_scene(true,false);
+    ps5::note_scene(false,false);
+    assert(ps5::temporal_cut.exchange(false) && !ps5::temporal_cut.exchange(false));
+    assert(history.update(true,1440,1152) && !history.update(true,1440,1152));
     Settings s{Method::mihawk, Mode::adaptive, full};
     assert(fg_output_period(119.88) == fg_output_period(59.94));
     assert(fg_output_period(60) == 16666667);
