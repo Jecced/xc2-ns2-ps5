@@ -51,6 +51,6 @@ stubs=("$toolchain/stubs/libSceAgc.so" "$toolchain/stubs/libSceAgcDriver.so")
     "${stubs[@]}" --as-needed "${link_stubs[@]}"
 python3 -B "$sw/ps5/tools/check-title-imports.py" xc2.elf "$native/runtime/api-surface.txt" \
     "${stubs[@]}" "${link_stubs[@]}"
-python3 -B "$here/check_title.py" xc2.elf "${XC_EXEFS:?指定 Program 1 的 exefs 目录}" \
+python3 -B "$here/check_title.py" xc2.elf "${XC_EXEFS:?指定增强版原包或 Program 1 的 exefs 目录}" \
     "${XC_CONFIG:?指定固定版本的 xc2ns2/config.py}" --cache "${XC_CACHE:?指定 shader_cache 目录}"
 sha256sum xc2.elf

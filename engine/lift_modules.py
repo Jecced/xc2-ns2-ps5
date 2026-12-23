@@ -12,6 +12,7 @@ import sys
 import tarfile
 import tempfile
 from check_title import profile, require
+from module_input import module_input
 from stage import SOURCES
 
 
@@ -37,6 +38,11 @@ def build(repo, exefs, out, jobs, sdk):
     require(not out.is_relative_to(Path(__file__).resolve().parents[1]) and
             not out.is_relative_to(repo) and not out.is_relative_to(exefs), "构建目录须在输入与仓库之外")
     require(1 <= jobs <= 64, "并行数须为 1 至 64")
+    with module_input(exefs) as source:
+        compile_modules(repo, source, out, jobs, sdk)
+
+
+def compile_modules(repo, exefs, out, jobs, sdk):
     out.mkdir(parents=True, exist_ok=False)
     compiler = stage(repo, out / "tool")
     config = compiler / "games/xc2ns2/config.py"

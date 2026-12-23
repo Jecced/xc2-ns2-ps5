@@ -5,6 +5,7 @@ import argparse
 import ast
 from pathlib import Path
 import struct
+from module_input import module_input
 from elftools.elf.elffile import ELFFile
 
 
@@ -99,6 +100,7 @@ if __name__ == "__main__":
     ap.add_argument("config", type=Path)
     ap.add_argument("--cache", type=Path)
     args = ap.parse_args()
-    check_game(args.elf, args.exefs, args.config)
+    with module_input(args.exefs) as source:
+        check_game(args.elf, source, args.config)
     if args.cache:
         check_pack(args.cache)
