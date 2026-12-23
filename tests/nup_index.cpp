@@ -17,6 +17,13 @@ int main(int argc,char** argv) {
     m.note(3,9,3,1);
     m.note(6,13,4,2);
     assert(m.publish() && NupIndex(e,base).bytes()==10);
+    int data=open(base.c_str(),O_RDWR|O_CREAT|O_EXCL,0600);
+    assert(data>=0 && cache_write(data,0,"---abc---x",10));
+    char buf[6]{};
+    assert(m.direct(data,1,buf,5) && !std::memcmp(buf,"bcxxx",5));
+    assert(!m.direct(data,1,buf,6) && !m.direct(data,9,buf,2));
+    assert(m.hits()==1 && m.copied()==5);
+    assert(!close(data));
     auto wrong=e;
     wrong.tag++;
     assert(!NupIndex(wrong,base).bytes());

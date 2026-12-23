@@ -381,6 +381,7 @@ bool Reader::grouped(const Entry& e,U pos,void* out,size_t len,BootCache* cache)
     if (pos>e.size || len>e.size-pos || (!out && len)) return false;
     if (!len) return true;
     if (e.codec==2) return p->blocked.read(p->fd,e,pos,out,len);
+    if (e.blocks && e.blocks->direct(p->fd,pos,out,len)) return true;
     // 把启动缓存放到页填充处。不同线程或不同启动顺序中的相邻请求共用完整页。
     auto fill=[&](U at,void* data,size_t n) {
         if (cache && e.codec && cache->get(e,at,data,n)) return true;

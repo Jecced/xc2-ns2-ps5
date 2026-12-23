@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cerrno>
 #include <cstdio>
+#include <cstring>
 #include <fcntl.h>
 #include <mutex>
 #include <sys/stat.h>
@@ -45,6 +46,7 @@ class NupIndex {
                r.kind<=2 && r.source>=3 && r.source<stored &&
                (r.kind!=0 || r.length<=stored-r.source);
     }
+    std::atomic<U> directCount{},directBytes{};
     bool restore(int fd) {
         Header h{};
         struct stat st{};
@@ -73,6 +75,47 @@ public:
         if (fd>=0) { restore(fd); close(fd); }
     }
     U bytes() const { std::lock_guard lock(guard); return covered; }
+    U hits() const { return directCount.load(); }
+    U copied() const { return directBytes.load(); }
+    // 先核对完整逻辑区间，再释放索引锁做 I/O。混合压缩区间整体回退。
+    bool direct(int fd,U pos,void* out,size_t len) {
+        if (!len || !out || pos>size || len>size-pos) return false;
+        Row local[8];
+        std::vector<Row> extra;
+        const Row* rowsUsed=local;
+        size_t count=0;
+        {
+            std::lock_guard lock(guard);
+            if (pos+len>covered) return false;
+            auto first=std::upper_bound(rows.begin(),rows.end(),pos,
+                [](U at,const Row& row){return at<row.start;});
+            if (first==rows.begin()) return false;
+            --first;
+            auto end=first;
+            while (end!=rows.end() && end->start<pos+len) {
+                if (end->kind==2) return false;
+                ++end;
+            }
+            count=end-first;
+            if (count<=8) std::copy(first,end,local);
+            else { extra.assign(first,end); rowsUsed=extra.data(); }
+        }
+        auto dst=static_cast<uint8_t*>(out);
+        for (size_t i=0;i<count;++i) {
+            const auto& row=rowsUsed[i];
+            U a=std::max(pos,row.start),b=std::min(pos+len,row.start+row.length);
+            if (row.kind==0) {
+                if (!fetch(fd,offset+row.source+(a-row.start),dst+(a-pos),b-a)) return false;
+            } else {
+                uint8_t value;
+                if (!fetch(fd,offset+row.source,&value,1)) return false;
+                std::memset(dst+(a-pos),value,b-a);
+            }
+        }
+        ++directCount;
+        directBytes+=len;
+        return true;
+    }
     void note(U pos,U source,unsigned len,unsigned kind) {
         std::lock_guard lock(guard);
         Row row{pos,source,len,kind};

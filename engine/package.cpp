@@ -82,7 +82,13 @@ std::string finish_cache() {
     for (auto& m:state().maps) m->publish();
     auto& r=*state().reader;
     const auto reused=r.main.page_hits()+r.audio.page_hits()+r.addon.page_hits()+r.other.page_hits();
+    uint64_t indexed=0,reads=0,bytes=0;
+    for (auto& m:state().maps) {
+        indexed+=m->bytes(); reads+=m->hits(); bytes+=m->copied();
+    }
     return "records="+std::to_string(a.records)+" bytes="+std::to_string(a.bytes)+
+           " mapped_mib="+std::to_string(indexed>>20)+" raw_reads="+std::to_string(reads)+
+           " raw_mib="+std::to_string(bytes>>20)+
            " hits="+std::to_string(a.hits)+" misses="+std::to_string(a.misses)+
            " bad="+std::to_string(a.bad)+" saved="+std::to_string(a.saved)+
            " page_hits="+std::to_string(reused)+" indexed_mib="+std::to_string(warmed()>>20)+
