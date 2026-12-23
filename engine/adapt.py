@@ -166,6 +166,26 @@ bool scan(Node& dir, std::string& msg) {
         if (!m.file || !m.nx || !m.abi) return 2;""")
         s = s.replace("::GetSystemMetrics(SM_CXSCREEN)", "2560").replace("::GetSystemMetrics(SM_CYSCREEN)", "1440")
         s = section(s, "        // Paint the window background", "    } else {\n        const int hw", "")
+    elif name == "xc2_party_switch.cpp":
+        # 游戏线程读取两个真实菜单窗口，渲染线程只消费状态。无需开启切队或模拟键盘。
+        s = once(s, '#include "xc2_party_switch.h"', '#include "xc2_party_switch.h"\n#include "xc2_nav_overlay.h"')
+        s = once(s, "bool g_game_menu_open = false;", "std::atomic<bool> g_game_menu_open{false};")
+        s = section(s, "    // The keyboard/mouse prompt style also needs", "    if (c && (feature_on ||",
+                    "    // 导航、即时切队和键鼠提示共用一次窗口检查。\n")
+        s = once(s, "if (c && (feature_on ||", "if (c && (xc2::nav::enabled() || feature_on ||")
+    elif name == "xc2_nav_overlay.cpp":
+        # 只挡导航，保留同一回调里的世界参数更新、语音字幕、队伍和按键提示。
+        s = once(s, '#include "xc2_nav_overlay.h"', '#include "xc2_nav_overlay.h"\n#include "xc2_party_switch.h"')
+        s = once(s, "    draw_toast(c, scale);\n", "")
+        s = once(s, "    if (mode <= 0) return;", """    const bool menu_open = xc2::party::main_menu_open();
+    static bool was_hidden = false;
+    if (menu_open != was_hidden) {
+        NXLOG_I(kTag, "menu visibility: %s (mode=%d)", menu_open ? "hidden" : "restored", mode);
+        was_hidden = menu_open;
+    }
+    if (menu_open) return;
+    draw_toast(c, scale);
+    if (mode <= 0) return;""")
     elif name == "xc2_prompts.cpp":
         # PS5 无手柄输入时自动模式仍显示 PS 提示。显式样式、已识别设备和旧 ABXY 选项优先。
         anchor = "            if (pad_kind == 2) return kStylePlayStation;"

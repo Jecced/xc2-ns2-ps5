@@ -9,4 +9,5 @@ trap 'rm -f -- "$bin/menu"; rmdir -- "$bin"' EXIT
 c++ -std=c++20 -I"$ui" tests/menu.cpp "$ui"/{imgui,imgui_widgets,imgui_draw,imgui_tables}.cpp -o "$bin/menu"
 "$bin/menu" engine/menu.ttf
 python3 tests/prompts.py "$work"
+python3 tests/nav_menu.py "$work"
 python3 tests/assists.py "$work"
