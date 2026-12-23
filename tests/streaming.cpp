@@ -1,8 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../engine/upload_budget.hpp"
+#include "../engine/gpu_wait.hpp"
 #include <cassert>
 using namespace xc::ps5;
 int main() {
+    std::atomic<uint64_t> done{10};
+    assert(publish_completed(done,12)==12);
+    assert(publish_completed(done,11)==12 && done==12);
+    pending_slot={&done,0,3500};
+    assert(consume_slot(&done,1).index==-1 && consume_slot(&done,0).index==-1);
+    pending_slot={&done,0,3500};
+    {
+        RenderSlotScope scope(consume_slot(&done,0));
+        assert(rendering_slot.index==0 && rendering_slot.wait_us==3500);
+        assert(consume_slot(&done,0).index==-1);
+    }
+    assert(rendering_slot.index==-1);
     const UploadRank small{1,0,false,false}, large{2,0,false,true}, draw{3,0,true,true};
     const UploadRank old{4,9,false,false}, same{5,0,true,true};
     assert(draw.before(large) && large.before(small) && old.before(draw));

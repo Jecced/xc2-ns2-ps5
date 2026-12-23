@@ -16,6 +16,7 @@ import assists
 import navigation
 import physical
 import streaming
+import pacing
 
 
 def once(text, old, new):
@@ -71,6 +72,8 @@ def adapt(path, s):
     const int64_t t0 = stats || spin ? qpc_now() : 0;""")
         s = once(s,"if (wt.spin && timeout_ns != 0)", "if (spin && timeout_ns != 0)")
         s = once(s,"int64_t end = t0 + wt.spin;", "int64_t end = t0 + spin;")
+    elif name in ("nvn_gpu.cpp", "api_device.cpp"):
+        s = pacing.sync(name, s, once)
     elif name in ("nvn_texprep.h", "nvn_texprep.cpp", "nvn_replay.cpp"):
         s = streaming.adapt(name, s, once)
     elif name == "nvn_objects.cpp":
