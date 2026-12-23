@@ -14,6 +14,7 @@ inline VkImage scene{};
 inline VkExtent2D scene_extent{};
 inline VkCommandBuffer scene_cmd{};
 inline int method{};
+inline int running_method{};
 inline bool adaptive=true, low_latency=true;
 inline const char* status="关闭";
 inline bool accepted(VkResult r) { return r==VK_SUCCESS || r==VK_SUBOPTIMAL_KHR; }

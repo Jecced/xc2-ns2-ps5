@@ -33,9 +33,11 @@ class Present {
     Filter filter;
     std::future<bool> loading;
     uint64_t retry_at{};
+    uint64_t disabled_at{};
+    int rejected{};
     void failed() {
-        status="请检查模型文件和显存";
-        retry_at=now()+5000000000ull;
+        status=filter.result()==VK_ERROR_OUT_OF_DEVICE_MEMORY?"显存不足，未启用":"加载失败，请检查模型和显存";
+        retry_at=0;
     }
     History history;
     Camera camera;
@@ -73,6 +75,8 @@ public:
         loading={};
         camera={};
         retry_at=0;
+        disabled_at=0;
+        rejected=running_method=0;
         filter.close();
         for(auto& a:acquire) {
             if (a) vkDestroySemaphore(dev,a,nullptr);
@@ -115,6 +119,31 @@ public:
             ready=loading.get();
             if (!ready) failed();
         }
+        // 关闭立即停止生成。短暂切到关闭再换算法时保留资源，长时间关闭仍归还显存。
+        if (ready && !method) {
+            if (!disabled_at) disabled_at=start;
+            running_method=rejected=0;
+            status="关闭";
+            want_scene=false;
+            history.pause();
+            if (start-disabled_at<15000000000ull) return;
+        } else disabled_at=0;
+        if (method!=rejected) rejected=0;
+        if (ready && method && active.method!=next.method && active.workspace==next.workspace) {
+            if (!rejected) {
+                std::lock_guard lock(r.dev->queue_mutex());
+                if (vkDeviceWaitIdle(r.vk())!=VK_SUCCESS) return;
+                if (filter.change(next,model_path(method).c_str())) {
+                    active=next;
+                    history.pause();
+                    monitor.clear_history();
+                    monitor.fg_ms=0;
+                } else rejected=method;
+                NXLOG_I("xc2.fg","switch request=%d active=%d shared=1 %s",method,int(active.method),
+                    rejected?generator_diagnostic():"ready");
+            }
+            if (rejected) next.method=active.method;
+        }
         if (ready && active!=next && retime(next)) {
             active=next;
             history.pause();
@@ -154,12 +183,28 @@ public:
                         NXLOG_I("xc2.fg","init=%s mode=%d bytes=%ld stage=%s result=%d %s",
                             ok?"ready":"failed",int(next.method),bytes,filter.stage(),filter.result(),
                             !std::strcmp(filter.stage(),"backend") ? generator_diagnostic() : "");
+                        // 两种算法共用同一组图像。趁场景资源尚未载入，在后台预备另一个后端。
+                        if (ok && lsfg) {
+                            auto other=next;
+                            other.method=next.method==Method::lsfg?Method::mihawk:Method::lsfg;
+                            auto alt=model_path(int(other.method));
+                            if (model_bytes(alt.c_str())>0) {
+                                const bool warm=filter.change(other,alt.c_str());
+                                if (warm && !filter.change(next,file.c_str())) {
+                                    filter.close();
+                                    return false;
+                                }
+                                NXLOG_I("xc2.fg","standby=%d ready=%d active=%d shared=1 %s",
+                                    int(other.method),int(warm),int(next.method),warm?"":generator_diagnostic());
+                            }
+                        }
                         return ok;
                     });
             } catch (...) { failed(); }
             return;
         }
         if (!ready) return;
+        running_method=int(active.method);
         uint64_t gpu_ns{};
         bool measured=gpu_time(r.cur_slot,gpu_ns);
         monitor.gpu_sample(start,measured,gpu_ns);
@@ -235,6 +280,7 @@ public:
             finish(base,sent,pair_wait);
             pending=false;
         }
+        if (rejected) status="切换失败，沿用原算法";
         monitor.reason=status;
         if (monitor.sample(start,base,sent,repeat,skipped || (signal && !sent)) && monitor.logging) {
             using namespace nxrt;
@@ -244,14 +290,14 @@ public:
                 phase(kHpRenderLimiter),phase(kHpRenderAcquire),phase(kHpGameBackpressure),phase(kHpGameSyncWait)});
             // 与启动日志使用同一目录，不依赖应用当前工作目录。
             static const auto path=std::string(xc3n2_ps5_writable_root())+"/logs/xc2-performance.log";
-            reporter.push(monitor,method,cache_status.load(),path.c_str());
+            reporter.push(monitor,running_method,cache_status.load(),path.c_str());
             // 为每次启动提供带相对时间的短记录，避免把前一次运行的样本混入对比。
             static unsigned startup_samples=0;
             if (startup_samples<90) {
                 ++startup_samples;
                 const auto dims=render_extent.load();
                 NXLOG_I("xc2.perf","render=%ux%u out=%ux%u mode=%d real=%.2f gen=%.2f rep=%.2f total=%.2f p95_us=%u",
-                    unsigned(dims>>32),unsigned(dims),monitor.width,monitor.height,method,
+                    unsigned(dims>>32),unsigned(dims),monitor.width,monitor.height,running_method,
                     monitor.real,monitor.gen,monitor.rep,monitor.out,monitor.times.summarize().p95_us);
             }
         } else if (!monitor.logging) monitor.primed=false;

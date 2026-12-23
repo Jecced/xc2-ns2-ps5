@@ -14,7 +14,7 @@
 #include <unistd.h>
 
 namespace xc::ps5 {
-int method{};
+int method{},running_method{};
 bool adaptive=true,low_latency=true,split_hud=true,log_failed{};
 std::atomic<int> strength{100};
 std::atomic<bool> pulse{};

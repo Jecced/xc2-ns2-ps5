@@ -107,7 +107,8 @@ void draw_ps5_menu(const FrameInfo& f) {
         ImGui::EndDisabled();
         if (!fg::method) ImGui::TextDisabled("选择算法即可开启。关闭时只使用游戏真实帧。");
         else {
-            ImGui::Text("状态  %s    设置中暂停补帧，返回游戏后生效",fg::status);
+            const char* running=fg::running_method==2?"小黄鸭 LSFG":fg::running_method==1?"MihawkGen":"未启用";
+            ImGui::Text("实际算法  %s    状态  %s",running,fg::status);
             ImGui::TextDisabled("%s",fg::adaptive?"实帧不足时按需补帧，已达目标时生成数可以为零。":"固定倍帧模式，建议搭配游戏 30 FPS。");
         }
         ImGui::SeparatorText("屏幕性能信息");

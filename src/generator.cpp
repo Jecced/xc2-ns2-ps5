@@ -11,6 +11,7 @@ xc::Pacer pacer;
 xc::Settings active{};
 xc::Target target{};
 char path[512]{};
+char loaded[3][512]{};
 char diagnostic[768]{};
 int last = -1;
 bool in_frame{}, made{};
@@ -44,6 +45,7 @@ void shutdown() {
     xc_fg_vk = {};
     xc_lsfg_supported = false;
     path[0] = 0;
+    std::memset(loaded,0,sizeof loaded);
     last = -1;
     in_frame = made = false;
     pacer = {};
@@ -77,8 +79,37 @@ bool configure(const Target& t, Settings s, const char* file) {
         s.method == Method::lsfg && xc_lsfg_ready(w,h,t.previous.image,t.previous.view,
             t.next.image,t.next.view,t.output.image,t.output.view);
     if (!ok) { shutdown(); return false; }
+    strcpy(loaded[int(s.method)],file);
     active=s;
     return pacer.configure(s);
+}
+
+bool switch_backend(Settings next,const char* file) {
+    diagnostic[0]=0;
+    if (in_frame || active.method==Method::off || active.workspace!=next.workspace ||
+        (next.method!=Method::lsfg && next.method!=Method::mihawk) ||
+        (next.method==Method::lsfg && !target.lsfg_enabled) ||
+        !file || !*file || strlen(file)>=sizeof path) return false;
+    auto& cached=loaded[int(next.method)];
+    if (*cached && strcmp(cached,file)!=0) return false;
+    if (!*cached) {
+        // 两个后端各自拥有内部资源。创建另一后端时不触碰已有的图像和上下文。
+        strcpy(path,file);
+        auto [w,h]=next.workspace;
+        bool ok=next.method==Method::mihawk ? xc_mihawk_backend.ready(w,h,3) :
+            xc_lsfg_ready(w,h,target.previous.image,target.previous.view,target.next.image,
+                          target.next.view,target.output.image,target.output.view);
+        if (!ok) {
+            strcpy(path,loaded[int(active.method)]);
+            return false;
+        }
+        strcpy(cached,file);
+    }
+    strcpy(path,cached);
+    last=-1;
+    active=next;
+    pacer.invalidate();
+    return pacer.configure(next);
 }
 
 bool retime(Settings next) {

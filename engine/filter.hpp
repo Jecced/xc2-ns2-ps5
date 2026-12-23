@@ -39,6 +39,15 @@ class Filter {
 public:
     const char* stage() const { return phase; }
     int result() const { return error; }
+    bool change(Settings next,const char* file) {
+        if (!arena || next.workspace!=work || !switch_backend(next,file)) return false;
+        // 丢弃旧布局下的历史，两张输入由新算法从第一帧重新填充。
+        sampled=next.method==Method::lsfg ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        current=0;
+        first=true;
+        merged=false;
+        return true;
+    }
     bool open(VkPhysicalDevice gpu,VkDevice dev,Settings cfg,bool lsfg,const char* path,Size output={}) {
         phase="parameters";
         error=0;

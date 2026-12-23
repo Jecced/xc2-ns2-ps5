@@ -14,8 +14,8 @@
 #include <unistd.h>
 
 int main(int argc, char** argv) {
-    assert(argc==1 || argc==3);
-    const bool lsfg=argc==3 && !strcmp(argv[1],"lsfg");
+    assert(argc==1 || argc==3 || argc==4);
+    const bool lsfg=argc>=3 && !strcmp(argv[1],"lsfg");
     VkApplicationInfo app{};
     app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
     app.apiVersion = VK_API_VERSION_1_2;
@@ -112,7 +112,7 @@ int main(int argc, char** argv) {
         assert(xc::finish(true,false));
         assert(xc::stats().real==1 && xc::stats().gen==0);
         xc::shutdown();
-        if (argc==3) {
+        if (argc>=3) {
             cfg.method=lsfg ? xc::Method::lsfg : xc::Method::mihawk;
             assert(xc::configure(target,cfg,argv[2]));
             assert(xc::configure(target,cfg,argv[2]));
@@ -228,6 +228,12 @@ int main(int argc, char** argv) {
             alternate.workspace={768,448};
             assert(!xc::retime(alternate));
             unsigned reserved=0, shown=0;
+            auto other=cfg;
+            other.method=lsfg?xc::Method::mihawk:xc::Method::lsfg;
+            assert(!filter.change(other,missing));
+            for (int pass=0;pass<(argc==4?5:1);++pass) {
+            const auto before=shown;
+            if (pass) assert(filter.change(pass%2?other:cfg,argv[pass%2?3:2]));
             for (unsigned i=0;i<6;i++) {
                 VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
                 assert(vkBeginCommandBuffer(cb,&begin)==VK_SUCCESS);
@@ -268,9 +274,10 @@ int main(int argc, char** argv) {
                     ++shown;
                 }
             }
-            unsigned dropped=reserved-shown;
-            assert(dropped==1 && shown>0 && xc::stats().gen==shown && xc::stats().real==6);
-            fprintf(stderr,"PS5 filter real=6 gen=%u skipped=%u\n",shown,dropped);
+            assert(shown>before && xc::stats().gen==shown && xc::stats().real==6u*(pass+1));
+            fprintf(stderr,"PS5 filter pass=%d real=6 gen=%u\n",pass,shown-before);
+            }
+            assert(reserved-shown==1);
             filter.close();
             // 同一个设备连续重开，交替覆盖完整尺寸与缩放路径，重复关闭必须安全。
             for (int j=0;j<3;j++) {
