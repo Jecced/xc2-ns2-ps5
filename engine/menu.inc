@@ -333,6 +333,7 @@ void draw_ps5_menu(const FrameInfo& f) {
             int lang=lang_idx;
             if (ImGui::Combo("游戏语言",&lang,langs,12) &&
                 save("system","language",language_keys[lang],true)) lang_idx=lang;
+        ensure_legal_notice();
         ImGui::TextDisabled("PS5 Port  |  %s",legal_notice.credit_url);
         ImGui::Separator();
         if (ImGui::Button("退出到 PS5 桌面",{-1,0})) ImGui::OpenPopup("退出游戏");

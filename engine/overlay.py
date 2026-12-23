@@ -2,6 +2,20 @@
 
 
 def overlay(ps5, nx, once):
+    # 启动署名沿用原文字与时长，作为底部居中的一行文字，不创建右下角浮窗。
+    start = ps5.index("        const float pad = 24.0f * ui_scale;", ps5.index("    void draw_boot_toast("))
+    end = ps5.index("    void update_scale(", start)
+    ps5 = once(ps5, ps5[start:end], """        const auto text=legal_notice.toast_text;
+        const auto size=ImGui::CalcTextSize(text);
+        const float x=std::max(0.f,(float(f.extent.width)-size.x)*.5f);
+        const float y=std::max(0.f,float(f.extent.height)-size.y-24.f*ui_scale);
+        auto* draw=ImGui::GetBackgroundDrawList();
+        draw->AddText({x+ui_scale,y+ui_scale},ImGui::GetColorU32(ImVec4(0.f,0.f,0.f,alpha)),text);
+        draw->AddText({x,y},ImGui::GetColorU32(ImVec4(.93f,.87f,.70f,alpha)),text);
+    }
+
+""")
+
     def part(a, b):
         i = nx.index(a)
         return nx[i:nx.index(b, i)]
