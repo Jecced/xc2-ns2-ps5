@@ -37,12 +37,13 @@ bool mount(const std::string& path) {
     if (path.ends_with(".nup")) {
         s.hot=std::make_unique<NupPages>(path+".pages-v1.cache");
         for (auto& [id,tree]:s.index.images) for (auto& [name,e]:tree) {
-            if (e.codec!=1 || !e.tag || !name.ends_with(".ard") || s.maps.size()>=10) continue;
+            const bool sound=!id && name.starts_with("sound/") && name.ends_with(".pck");
+            if (e.codec!=1 || !e.tag || !(sound || name.ends_with(".ard")) || s.maps.size()>=10) continue;
             e.blocks=std::make_shared<NupIndex>(e,path);
             s.maps.push_back(e.blocks);
         }
     }
-    s.reader=std::make_unique<Readers>(fd,path+".seek-"+std::to_string(getpid()));
+    s.reader=std::make_unique<Readers>(fd,path+".seek-"+std::to_string(getpid()),s.hot!=nullptr);
     s.fd=fd;
     return true;
 }
@@ -70,7 +71,8 @@ bool read(const Tree& tree,const std::string& name,uint64_t offset,void* out,siz
     auto& e=i->second;
     auto& s=state();
     auto& reader=s.reader->select(&tree!=&s.index.images.at(0),name);
-    if (&reader==&s.reader->audio && s.audio.copy(e,offset,out,n)) return true;
+    if ((&reader==&s.reader->audio || &reader==&s.reader->effects) &&
+        s.audio.copy(e,offset,out,n)) return true;
     return reader.grouped(e,offset,out,n,&s.cache,s.hot.get());
 }
 bool load_audio_pages() {
@@ -84,7 +86,8 @@ std::string finish_cache() {
     auto a=state().cache.finish();
     for (auto& m:state().maps) m->publish();
     auto& r=*state().reader;
-    const auto reused=r.main.page_hits()+r.audio.page_hits()+r.addon.page_hits()+r.other.page_hits();
+    const auto reused=r.main.page_hits()+r.audio.page_hits()+r.addon.page_hits()+
+                      r.other.page_hits()+r.voice.page_hits()+r.effects.page_hits();
     uint64_t indexed=0,reads=0,bytes=0;
     for (auto& m:state().maps) {
         indexed+=m->bytes(); reads+=m->hits(); bytes+=m->copied();

@@ -121,6 +121,12 @@ int main() {
         assert(&r.select(false,"bf2.ard")==&r.main);
         assert(&r.select(true,"bf2.ard")==&r.addon);
         assert(&r.select(false,"sound/music.pck")==&r.audio);
+        assert(&r.select(false,"sound/se.pck")==&r.audio);
+        Readers nup(11,"/dev/null/test",true);
+        assert(&nup.select(false,"sound/music_ira.pck")==&nup.audio);
+        assert(&nup.select(false,"sound/se.pck")==&nup.effects);
+        assert(&nup.select(false,"sound/jp.pck")==&nup.voice);
+        assert(&nup.select(true,"sound/en.pck")==&nup.addon);
         assert(&r.select(false,"bf2.arh")==&r.other);
         auto run=[&](Reader& lane,size_t base){
             for (size_t pos:{base+MiB,base,base+4096}) {
