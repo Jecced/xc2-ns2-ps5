@@ -18,7 +18,7 @@ class BootCache {
     using U=uint64_t;
     using Id=std::array<uint8_t,64>;
     using Key=std::tuple<U,U,U,U>;
-    static constexpr U magic=0x31434f4f42324358ull;
+    static constexpr U magic=0x32434f4f42324358ull;
     static constexpr U limit=192ull<<20, maxRows=32768;
     struct Header { U format,bytes,count,checksum; Id id; };
     struct Row {
@@ -31,6 +31,14 @@ class BootCache {
     std::mutex guard;
     int fd=-1;
     U used=0;
+    // 小记录合并写入，避免冷启动时每个几十字节的请求都触发一次磁盘写。
+    std::vector<uint8_t> batch;
+    bool flush() {
+        if (batch.empty()) return true;
+        if (!put(sizeof(Header)+used-batch.size(),batch.data(),batch.size())) return false;
+        batch.clear();
+        return true;
+    }
     bool recording=false;
     std::atomic<bool> accepting{};
     std::atomic<U> hits{},misses{},bad{};
@@ -76,6 +84,7 @@ public:
         if (unlink(tmp.c_str()) && errno!=ENOENT) { fd=-1; return "disabled"; }
         fd=open(tmp.c_str(),O_RDWR|O_CREAT|O_EXCL,0600);
         if (fd<0) return "disabled";
+        batch.reserve(1u<<20);
         recording=true;
         accepting=true;
         return "recording";
@@ -103,14 +112,20 @@ public:
         Row r{e.offset,e.tag,pos,n,used,0};
         if (index.count(r.key())) return;
         r.hash=XXH64(data,n,e.tag^pos);
-        if (!put(sizeof(Header)+used,data,n)) { accepting=false; return; }
+        if (batch.size()+n>(1u<<20) && !flush()) { accepting=false; return; }
+        if (n>=(1u<<20)) {
+            if (!put(sizeof(Header)+used,data,n)) { accepting=false; return; }
+        } else {
+            auto b=static_cast<const uint8_t*>(data);
+            batch.insert(batch.end(),b,b+n);
+        }
         index.emplace(r.key(),r);
         used+=n;
     }
     Stats finish() {
         std::lock_guard lock(guard);
         bool saved=false;
-        if (recording && accepting.exchange(false) && !index.empty()) {
+        if (recording && accepting.exchange(false) && !index.empty() && flush()) {
             std::vector<Row> rows;
             rows.reserve(index.size());
             for (auto& pair:index) rows.push_back(pair.second);

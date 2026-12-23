@@ -16,6 +16,9 @@ lib="$work/port/ps5base/third_party/zstd/lib"
 c++ -std=c++20 -O3 -DZSTD_DISABLE_ASM -pthread -Iengine -I"$lib" tests/read_ahead.cpp \
     engine/seek.cpp "$out/zstd.a" -o "$out/read-ahead"
 "$out/read-ahead"
+c++ -std=c++20 -O2 -DZSTD_DISABLE_ASM -pthread -Iengine -I"$lib" tests/boot_cache.cpp \
+    engine/pack.cpp "$out/zstd.a" -o "$out/check-cache"
+"$out/check-cache" "$out/synthetic.cache"
 c++ -std=c++20 -O3 -DZSTD_DISABLE_ASM -pthread -Iengine -I"$lib" tests/package_probe.cpp \
     engine/{pack,seek,package}.cpp "$out/zstd.a" -o "$out/probe"
 "$out/probe" "$input"

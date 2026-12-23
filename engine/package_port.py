@@ -7,8 +7,14 @@ def apply(path, s, once, section):
         anchor = '                xc2::prompts::tick();'
         s = once(s, anchor, anchor + '''
                 static unsigned boot_ticks=0;
-                if (xc::pack::active() && boot_ticks<900 && ++boot_ticks==900)
+                if (xc::pack::active() && boot_ticks<2700 && ++boot_ticks==2700)
                     NXLOG_I("package","startup cache %s",xc::pack::finish_cache().c_str());''')
+        anchor = '                    NXLOG_I("package","startup cache %s",xc::pack::finish_cache().c_str());'
+        s = once(s, anchor, anchor + '''
+                static unsigned index_ticks=0;
+                if (xc::pack::active() && index_ticks<3600 && ++index_ticks%600==0)
+                    NXLOG_I("package","background archive indexed=%llu MiB",
+                        (unsigned long long)(xc::pack::warmed()>>20));''')
         anchor = '    const uint64_t main_base = module_base("main");'
         s = once(s, anchor, anchor + '''
     if (xc::pack::active() && nxrt::config_get_bool("fs","archive_warmup",true) && xc::pack::warm_archive())

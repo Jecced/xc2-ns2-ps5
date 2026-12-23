@@ -238,7 +238,7 @@ struct Stream {
         }
         return true;
     }
-    bool read(U pos,uint8_t* dst,size_t len,const std::atomic<bool>* interrupt=nullptr) {
+    bool read(U pos,uint8_t* dst,size_t len,const std::atomic<unsigned>* interrupt=nullptr) {
         auto it=journal.by_file.find(file.offset);
         const Point* p=nullptr;
         if (it!=journal.by_file.end()) {
@@ -281,12 +281,21 @@ struct Reader::Impl {
     std::mutex guard;
     Journal journal;
     std::list<Stream> streams;
-    std::atomic<bool> interrupt{};
+    std::atomic<unsigned> foreground{};
+    std::condition_variable idle;
+    bool stop=false;
     std::atomic<U> progress{};
     std::thread worker;
     ~Impl() {
-        interrupt=true;
-        if (worker.joinable()) worker.join();
+        if (worker.joinable()) {
+            ++foreground;
+            {
+                std::lock_guard lock(guard);
+                stop=true;
+            }
+            idle.notify_all();
+            worker.join();
+        }
     }
 };
 Reader::Reader(int fd,const std::string& scratch,U budget,unsigned streams):p(std::make_unique<Impl>()) {
@@ -295,30 +304,39 @@ Reader::Reader(int fd,const std::string& scratch,U budget,unsigned streams):p(st
     p->limit=std::clamp(streams,1u,6u);
 }
 Reader::~Reader()=default;
-bool Reader::warm(const Entry& e,U limit) {
+bool Reader::warm(const Entry& e,U limit,bool resume) {
     if (e.codec!=1 || limit<32*MiB || e.size<limit || p->worker.joinable()) return false;
     auto* state=p.get();
-    state->interrupt=false;
     try {
-        state->worker=std::thread([state,e,limit]{
-            std::lock_guard lock(state->guard);
-            if (state->interrupt) return;
-            // 预热沿用相同的流与定位表，不另开文件，也不导出解码数据。
+        state->worker=std::thread([state,e,limit,resume]{
+            std::unique_lock lock(state->guard);
             auto& pool=state->streams;
-            if (std::any_of(pool.begin(),pool.end(),[&](auto& i){return i.file.offset==e.offset;})) return;
-            if (pool.size()>=state->limit) pool.pop_back();
-            try {
-                pool.emplace_front(state->fd,e,state->journal);
-                auto& s=pool.front();
-                uint8_t ignored{};
-                if (s.init() && s.read(limit-1,&ignored,1,&state->interrupt)) {
-                    state->progress=s.last;
+            for (;;) {
+                // 等待会释放读取锁。前台回读可能改变流位置，恢复时重新定位到最近检查点。
+                state->idle.wait(lock,[&]{return state->stop || !state->foreground;});
+                if (state->stop) return;
+                auto it=std::find_if(pool.begin(),pool.end(),[&](auto& s){
+                    return s.file.offset==e.offset && s.file.size==e.size && s.file.stored==e.stored;
+                });
+                try {
+                    if (it==pool.end()) {
+                        if (pool.size()>=state->limit) pool.pop_back();
+                        pool.emplace_front(state->fd,e,state->journal);
+                        if (!pool.front().init()) { pool.pop_front(); return; }
+                    } else pool.splice(pool.begin(),pool,it);
+                    auto& s=pool.front();
+                    uint8_t ignored{};
+                    if (s.last<limit && !s.read(limit-1,&ignored,1,&state->foreground)) {
+                        pool.pop_front();
+                        return;
+                    }
+                    state->progress=std::max(state->progress.load(),s.last);
+                    if (!resume || s.last>=limit || state->journal.end==state->journal.capacity) return;
+                } catch (...) {
+                    if (!pool.empty() && pool.front().file.offset==e.offset) pool.pop_front();
                     return;
                 }
-            } catch (...) {
-                // 内存不足时放弃预热，前台仍走普通读取。
             }
-            if (!pool.empty() && pool.front().file.offset==e.offset) pool.pop_front();
         });
         return true;
     } catch (...) { return false; }
@@ -367,8 +385,12 @@ bool Reader::read(const Entry& e,U pos,void* out,size_t len) {
     if (!len) return true;
     if (!e.codec) return fetch(p->fd,e.offset+pos,out,len);
     if (e.codec!=1) return false;
-    if (!p->interrupt.load(std::memory_order_relaxed)) p->interrupt=true;
+    ++p->foreground;
     std::lock_guard lock(p->guard);
+    struct Release {
+        Impl& state;
+        ~Release() { if (--state.foreground==0) state.idle.notify_one(); }
+    } release{*p};
     auto& pool=p->streams;
     auto it=std::find_if(pool.begin(),pool.end(),[&](auto& i){
         return i.file.offset==e.offset && i.file.size==e.size && i.file.stored==e.stored;

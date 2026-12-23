@@ -43,4 +43,22 @@ int main(int argc,char** argv) {
     assert(!c.get(a,pos,out,7) && c.finish().bad==1);
     build();
     std::puts("启动缓存跨启动、并发、换包、截断、损坏重建与容量边界通过");
+    id[1]++;
+    std::vector<uint8_t> block(1u<<20,73);
+    {
+        BootCache c;
+        assert(!std::strcmp(c.start(path,id),"recording"));
+        c.remember(a,0,sample,7);
+        c.remember(a,7,block.data(),block.size());
+        c.remember(a,pos,block.data(),block.size()-1);
+        c.remember(a,pos+block.size(),sample,7);
+        assert(c.finish().saved);
+    }
+    BootCache c2;
+    assert(!std::strcmp(c2.start(path,id),"ready"));
+    std::vector<uint8_t> buf(block.size());
+    assert(c2.get(a,7,buf.data(),buf.size()) && buf==block);
+    assert(c2.get(a,pos,buf.data(),buf.size()-1));
+    assert(c2.get(a,pos+block.size(),out,7) && !std::memcmp(sample,out,7));
+    std::puts("大块直写与小记录合并跨边界回读通过");
 }

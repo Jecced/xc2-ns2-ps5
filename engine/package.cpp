@@ -71,12 +71,16 @@ std::string finish_cache() {
     return "records="+std::to_string(a.records)+" bytes="+std::to_string(a.bytes)+
            " hits="+std::to_string(a.hits)+" misses="+std::to_string(a.misses)+
            " bad="+std::to_string(a.bad)+" saved="+std::to_string(a.saved)+
-           " page_hits="+std::to_string(reused);
+           " page_hits="+std::to_string(reused)+" indexed_mib="+std::to_string(warmed()>>20);
 }
 uint64_t history() { return active()?state().reader->history():0; }
 bool warm_archive() {
     // 增强版首次访问约在 3830 MiB，允许读取器在此前台请求到达时提前让出。
-    return active() && state().reader->main.warm(catalog().images.at(0).at("bf2.ard"),3840ull<<20);
+    if (!active()) return false;
+    auto& e=catalog().images.at(0).at("bf2.ard");
+    // 命中时从缓存供给标题画面，后台利用空闲时间继续建立完整主归档的进程内定位表。
+    const bool resume=state().cache.ready();
+    return state().reader->main.warm(e,resume?e.size:3840ull<<20,resume);
 }
 uint64_t warmed() { return active()?state().reader->main.warmed():0; }
 }

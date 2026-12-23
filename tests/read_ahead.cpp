@@ -90,6 +90,20 @@ int main() {
     }
     std::puts("后台预热完成、前台抢占、回读与提前退出通过");
     {
+        Reader warm(11,"");
+        assert(warm.warm(e,total,true));
+        for (size_t j=0;j<4;++j) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            const auto pos=(j+1)*MiB+71;
+            assert(warm.read(e,pos,&byte,1) && byte==sample(pos));
+        }
+        for (int i=0;i<5000 && warm.warmed()<total;++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        assert(warm.warmed()==total);
+        assert(warm.read(e,37,&byte,1) && byte==sample(37));
+    }
+    std::puts("索引被抢占后继续至末尾并回读通过");
+    {
         Readers r(11,"/dev/null/test");
         assert(&r.select(false,"bf2.ard")==&r.main);
         assert(&r.select(true,"bf2.ard")==&r.addon);

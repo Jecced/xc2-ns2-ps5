@@ -12,7 +12,7 @@ public:
     Reader(int fd,const std::string& scratch,uint64_t budget=4ull<<30,unsigned streams=6);
     ~Reader();
     // 在程序模块就绪后调用一次。任何正式压缩读取都会抢占预热。
-    bool warm(const Entry& e,uint64_t limit);
+    bool warm(const Entry& e,uint64_t limit,bool resume=false);
     uint64_t warmed() const;
     bool read(const Entry& e,uint64_t pos,void* out,size_t len);
     bool grouped(const Entry& e,uint64_t pos,void* out,size_t len);
