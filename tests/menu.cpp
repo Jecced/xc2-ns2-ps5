@@ -155,6 +155,14 @@ int main(int argc,char** argv) {
     assert(!xc::ps5::nav_banner && ini.at("ps5.nav_banner")=="false");
     auto prev=ImGuiKey_GamepadL1,next=ImGuiKey_GamepadR1;
     tap(next);assert(s.page==1);
+    focus("提前提交一帧（实验）");tap(press);
+    assert(s.lead_one && ini.at("nvn.present_ahead")=="1" && ini.at("nvn.acquire_wait")=="true" &&
+           ini.at("nvn.snapshot_instances")=="true");
+    writable=false;tap(press);
+    assert(s.lead_one && ini.at("nvn.present_ahead")=="1");
+    writable=true;tap(press);
+    assert(!s.lead_one && ini.at("nvn.present_ahead")=="0");
+    tap(prev);tap(next);
     focus("时域重建");tap(press);tap(next);assert(s.page==1);
     tap(ImGuiKey_GamepadFaceRight);
     tap(next);assert(s.page==2);

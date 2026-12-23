@@ -6,13 +6,14 @@ int page=0;
 bool menu_session=false,boot_captured=false;
 int boot_res{},boot_rate{},boot_lang{};
 bool initial_warm{};
+bool lead_one{},initial_lead{};
 double last_real{},last_gen{},last_out{};
 void draw_ps5_menu(const FrameInfo& f) {
     namespace fg=xc::ps5;
     float w=float(f.extent.width),h=float(f.extent.height);
     if (!boot_captured) {
         boot_res=res_idx; boot_rate=fps_idx; boot_lang=lang_idx;
-        initial_warm=boot_warm; boot_captured=true;
+        initial_warm=boot_warm; initial_lead=lead_one; boot_captured=true;
     }
     bool focus=!menu_session;
     if (focus) {
@@ -75,7 +76,8 @@ void draw_ps5_menu(const FrameInfo& f) {
         ImGui::SameLine(946*ui_scale);
         ImGui::TextColored(gold,"R1");
         ImGui::Separator();
-        const bool pending=boot_res!=res_idx || boot_rate!=fps_idx || boot_lang!=lang_idx || initial_warm!=boot_warm;
+        const bool pending=boot_res!=res_idx || boot_rate!=fps_idx || boot_lang!=lang_idx ||
+                           initial_warm!=boot_warm || initial_lead!=lead_one;
         ImGui::TextColored(pending?gold:aqua,"%s",pending?"有设置等待重启":"更改后自动保存");
         ImGui::SameLine(330*ui_scale);
         ImGui::TextDisabled("%s",status_msg.empty()?"按 L1 / R1 切换页面":status_msg.c_str());
@@ -281,6 +283,14 @@ void draw_ps5_menu(const FrameInfo& f) {
             int fps=fps_idx;
             if (ImGui::Combo("游戏帧率",&fps,rates,3) &&
                 save("xc2","fps",fps==2?"0":fps?"60":"30",true)) fps_idx=fps;
+            bool lead=lead_one;
+            if (ImGui::Checkbox("提前提交一帧（实验）",&lead)) {
+                bool ok=lead ? config_write_keys("nvn",{{"present_ahead","1"},{"acquire_wait","true"},{"snapshot_instances","true"}})
+                             : config_write("nvn","present_ahead","0");
+                if (ok) lead_one=lead;
+                saved(ok,true);
+            }
+            ImGui::TextDisabled("重启后生效。可减少渲染等待，出现闪烁或模型错乱时请关闭。");
             ImGui::SeparatorText("空间放大    /    即时生效");
             const char* scales[]={"关闭","FSR 1"};
             int spatial=upscale_idx;

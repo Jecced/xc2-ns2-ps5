@@ -90,6 +90,7 @@ def menu(s, once, section):
         s.fps_idx=fps==60 ? 1 : fps==30 ? 0 : 2;
         s.audio_vol=static_cast<int>(nxrt::audio::master_volume()*100.f+0.5f);
         s.boot_warm=config_get_bool("nvn","prewarm_boot",true);
+        s.lead_one=config_get_str("nvn","present_ahead","auto")=="1";
         xc::ps5::monitor.logging=config_get_bool("ps5","debug_log",false);
         s.show_frametime=config_get_bool("ps5","show_frametime",true);
         xc::ps5::hold_menu=config_get_bool("ps5","hold_menu",true);
