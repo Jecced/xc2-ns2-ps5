@@ -177,8 +177,36 @@ def apply(path, s, once, section):
             const auto& key=l.files[idx].path;
             const auto begin=std::chrono::steady_clock::now();
             const bool ok=xc::pack::read(*l.package,key.substr(1),ofs,out,n);
-            const auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(
+            const auto us=std::chrono::duration_cast<std::chrono::microseconds>(
                 std::chrono::steady_clock::now()-begin).count();
+            const auto ms=us/1000;
+            static const bool trace=nxrt::config_get_bool("ps5","bench_enabled",false);
+            if (trace) {
+                // 每个来宾线程独立汇总，避免在高频读取路径加锁或逐笔写日志。
+                struct Batch {
+                    std::chrono::steady_clock::time_point start{};
+                    uint64_t count{},bytes{},total{},peak{},pos{},size{};
+                    const char* type="";
+                };
+                static thread_local Batch batch;
+                if (!batch.count) batch.start=begin;
+                ++batch.count;
+                batch.bytes+=n;
+                batch.total+=us;
+                if (uint64_t(us)>=batch.peak) {
+                    batch.peak=us; batch.pos=ofs; batch.size=n;
+                    batch.type=key=="/bf2.ard"?"main":key.ends_with(".ard")?"addon":key.ends_with(".pck")?"audio":"other";
+                }
+                const auto span=std::chrono::duration_cast<std::chrono::microseconds>(begin-batch.start).count()+us;
+                if (span>=25000 || us>=4000) {
+                    if (batch.total>=1000)
+                        NXLOG_I("package","io batch span=%llu calls=%llu bytes=%llu us=%llu peak=%llu type=%s pos=%llu size=%llu",
+                            (unsigned long long)span,(unsigned long long)batch.count,(unsigned long long)batch.bytes,
+                            (unsigned long long)batch.total,(unsigned long long)batch.peak,batch.type,
+                            (unsigned long long)batch.pos,(unsigned long long)batch.size);
+                    batch={};
+                }
+            }
             if (ms>=100) {
                 if (xc::pack::note_slow()<=128)
                     NXLOG_I("package","slow read %s offset=%llu MiB size=%llu bytes time=%llu ms warmed=%llu MiB pos=%llu",
