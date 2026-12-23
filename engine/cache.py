@@ -4,8 +4,24 @@
 def memory_log(s, once):
     # 导入的游戏内存与原页共享，导入范围可重叠。单列映射量，避免当作额外物理占用。
     s = once(s, '#include "nvn_pool_policy.h"', '#include "nvn_pool_policy.h"\n#include <vk_mem_alloc.h>')
+    # 当前 RADV 把同一计数填入两个堆字段，APU 路径又相加。只纠正展示，不改驱动预算策略。
+    s = once(s, "VramLiveInfo vram_live_info_impl() {", """
+extern "C" void radv_ps5_winsys_heap_usage(uint64_t*, uint64_t*, uint64_t*) __attribute__((weak));
+VramLiveInfo vram_live_info_impl(bool report = false) {""")
+    s = once(s, "                out.vram_used_mb = used >> 20;", """
+                if (radv_ps5_winsys_heap_usage) {
+                    uint64_t pool=0, available=0, driver=0;
+                    radv_ps5_winsys_heap_usage(&pool,&available,&driver);
+                    if (report) {
+                        NXLOG_I(kTag, "RADV driver_kib=%llu vk_heap_usage_kib=%llu direct_pool_mib=%llu available_range_mib=%llu",
+                            (unsigned long long)(driver>>10),(unsigned long long)(used>>10),
+                            (unsigned long long)(pool>>20),(unsigned long long)(available>>20));
+                    }
+                    used=driver;
+                }
+                out.vram_used_mb = used >> 20;""")
     return once(s, "    const VramLiveInfo vi = vram_live_info_impl();", """
-    const VramLiveInfo vi = vram_live_info_impl();
+    const VramLiveInfo vi = vram_live_info_impl(true);
     VmaTotalStatistics stats{};
     vmaCalculateStatistics(device().allocator(), &stats);
     const auto& mem=stats.total.statistics;
