@@ -88,8 +88,8 @@ class NupPages {
         old={};
         if (!cache_write(fd,dataAt+slot*page,data,r.len) ||
             !cache_write(fd,slot*sizeof(Row),&r,sizeof r)) { ++failed; return; }
-        old=r;
         active.emplace(r.key(),order.begin());
+        old=r;
         order.splice(order.end(),order,order.begin());
         ++writes;
     }

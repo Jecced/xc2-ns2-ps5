@@ -26,6 +26,7 @@ public:
     bool grouped(const Entry& e,uint64_t pos,void* out,size_t len,BootCache* cache=nullptr,
                  NupPages* hot=nullptr);
     uint64_t page_hits() const;
+    uint64_t pressure_events() const;
     std::string chunk_stats() const;
     uint64_t scratch_bytes() const;
 };

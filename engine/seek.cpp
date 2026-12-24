@@ -149,7 +149,7 @@ struct Stream {
     int fd;
     Entry file;
     Journal& journal;
-    ZSTD_DCtx* ctx=ZSTD_createDCtx();
+    ZSTD_DCtx* ctx=nullptr;
     ZSTD_frameHeader header{};
     Bytes input,output;
     size_t base=0;
@@ -181,6 +181,9 @@ struct Stream {
         return input.data()+base+(cursor-buffered);
     }
     bool init() {
+        // 构造函数中的 input 分配失败时不会调用 Stream 析构。对象构造完再取得解码器。
+        ctx=ZSTD_createDCtx();
+        if (!ctx) return false;
         auto n=std::min<U>(file.stored,ZSTD_FRAMEHEADERSIZE_MAX);
         auto h=peek(n);
         if (!ctx || !h || ZSTD_getFrameHeader(&header,h,n)!=0 ||
@@ -275,7 +278,7 @@ struct Stream {
         return true;
     }
     bool read(U pos,uint8_t* dst,size_t len,const std::atomic<unsigned>* interrupt=nullptr,
-              bool sparse=false,std::atomic<U>* scanProgress=nullptr) {
+              bool sparse=false,std::atomic<U>* scanProgress=nullptr,bool minimal=false) {
         U spacing=span;
         if (sparse) {
             // 覆盖整个压缩流，同时把额外内存限制在 256 MiB 内。
@@ -283,7 +286,7 @@ struct Stream {
             while (file.size/spacing>Journal::memoryLimit/std::max<U>(1,header.windowSize))
                 spacing*=2;
         }
-        if (scanProgress && !sparse) spacing=UINT64_MAX;
+        if (minimal || (scanProgress && !sparse)) spacing=UINT64_MAX;
         auto it=journal.by_file.find(file.offset);
         const Point* p=nullptr;
         if (it!=journal.by_file.end()) {
@@ -292,11 +295,11 @@ struct Stream {
         }
         if ((pos<first || (p && p->output>last)) && !reset(p)) return false;
         std::unique_ptr<Ahead> ahead;
-        if (pos>last && pos-last>=32*MiB && file.stored-cursor>=4*MiB) {
+        if (!minimal && pos>last && pos-last>=32*MiB && file.stored-cursor>=4*MiB) {
             if (cursor<buffered || cursor>buffered+available) { buffered=cursor; available=base=0; }
             const U end=buffered+available;
-            ahead=std::make_unique<Ahead>(fd);
-            if (!ahead->start(input,file.offset+end,file.stored-end)) ahead.reset();
+            ahead.reset(new(std::nothrow) Ahead(fd));
+            if (ahead && !ahead->start(input,file.offset+end,file.stored-end)) ahead.reset();
         }
         while (len) {
             while (last<=pos) {
@@ -323,6 +326,7 @@ struct Reader::Impl {
     std::mutex pages_guard;
     std::list<Page> pages;
     std::atomic<U> hits{};
+    std::atomic<U> pressure{};
     int fd;
     unsigned limit=6;
     std::mutex guard;
@@ -402,8 +406,9 @@ bool Reader::warm(const Entry& e,U limit,bool resume) {
 uint64_t Reader::warmed() const { return p->progress.load(); }
 uint64_t Reader::referenced_history() const { return p->journal.referenced.load(); }
 uint64_t Reader::page_hits() const { return p->hits.load(); }
+uint64_t Reader::pressure_events() const { return p->pressure.load(); }
 std::string Reader::chunk_stats() const { return p->blocked.stats(); }
-bool Reader::grouped(const Entry& e,U pos,void* out,size_t len,BootCache* cache,NupPages* hot) {
+bool Reader::grouped(const Entry& e,U pos,void* out,size_t len,BootCache* cache,NupPages* hot) try {
     if (pos>e.size || len>e.size-pos || (!out && len)) return false;
     if (!len) return true;
     if (e.codec==2) return p->blocked.read(p->fd,e,pos,out,len);
@@ -435,10 +440,16 @@ bool Reader::grouped(const Entry& e,U pos,void* out,size_t len,BootCache* cache,
         });
         if (it==pages.end()) {
             size_t n=std::min<U>(page,e.size-start);
-            Impl::Page next{e,start,Bytes(n)};
+            // 先移出待替换的旧页。填充失败时丢弃它，不能让半页数据继续命中旧键。
+            std::list<Impl::Page> pending;
+            if (pages.size()==8) pending.splice(pending.begin(),pages,std::prev(pages.end()));
+            else pending.emplace_front();
+            auto& next=pending.front();
+            next.entry=e;
+            next.start=start;
+            next.data.resize(n);
             if (!fill(start,next.data.data(),n)) return false;
-            if (pages.size()==8) pages.pop_back();
-            pages.push_front(std::move(next));
+            pages.splice(pages.begin(),pending);
         } else {
             pages.splice(pages.begin(),pages,it);
             ++p->hits;
@@ -450,6 +461,12 @@ bool Reader::grouped(const Entry& e,U pos,void* out,size_t len,BootCache* cache,
         pos+=n; dst+=n; len-=n;
     }
     return true;
+}
+catch (const std::bad_alloc&) {
+    // 可选页、索引或缓存写入失败，释放页锁后从原始偏移重读整个请求。
+    ++p->pressure;
+    if (e.codec!=1) return false;
+    return read(e,pos,out,len);
 }
 uint64_t Reader::scratch_bytes() const {
     std::lock_guard lock(p->guard);
@@ -468,16 +485,30 @@ bool Reader::read(const Entry& e,U pos,void* out,size_t len) {
         ~Release() { if (--state.foreground==0) state.idle.notify_one(); }
     } release{*p};
     auto& pool=p->streams;
-    auto it=std::find_if(pool.begin(),pool.end(),[&](auto& i){
-        return i.file.offset==e.offset && i.file.size==e.size && i.file.stored==e.stored;
-    });
-    if (it==pool.end()) {
-        if (pool.size()>=p->limit) pool.pop_back();
-        pool.emplace_front(p->fd,e,p->journal);
-        if (!pool.front().init()) { pool.pop_front(); return false; }
-    } else pool.splice(pool.begin(),pool,it);
-    if (pool.front().read(pos,static_cast<uint8_t*>(out),len)) return true;
-    pool.pop_front();
+    for (unsigned attempt=0;attempt<2;++attempt) {
+        try {
+            auto it=std::find_if(pool.begin(),pool.end(),[&](auto& i){
+                return i.file.offset==e.offset && i.file.size==e.size && i.file.stored==e.stored;
+            });
+            if (it==pool.end()) {
+                if (pool.size()>=p->limit) pool.pop_back();
+                pool.emplace_front(p->fd,e,p->journal);
+                if (!pool.front().init()) {
+                    if (pool.front().ctx) { pool.pop_front(); return false; }
+                    ++p->pressure;
+                    pool.clear();
+                    continue;
+                }
+            } else pool.splice(pool.begin(),pool,it);
+            if (pool.front().read(pos,static_cast<uint8_t*>(out),len,nullptr,false,nullptr,attempt!=0)) return true;
+            pool.pop_front();
+            return false;
+        } catch (const std::bad_alloc&) {
+            // 不能复用初始化到一半或已推进游标的流。释放本通道，最多重试一次。
+            ++p->pressure;
+            pool.clear();
+        }
+    }
     return false;
 }
 }

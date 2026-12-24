@@ -112,7 +112,8 @@ unsigned note_slow() { return ++state().slow; }
 std::string read_stats() {
     auto& s=state();
     return "slow="+std::to_string(s.slow.load())+(s.hot?s.hot->stats():"")+
-        " history_ref_mib="+std::to_string(s.reader->main.referenced_history()>>20);
+           " history_ref_mib="+std::to_string(s.reader->main.referenced_history()>>20)+
+           " allocation_retries="+std::to_string(s.reader->pressure());
 }
 const char* start_cache() {
     return state().cache.start(source()+".boot-v1.cache",catalog().archive_id);

@@ -28,5 +28,9 @@ struct Readers {
         return main.scratch_bytes()+audio.scratch_bytes()+voice.scratch_bytes()+
                effects.scratch_bytes()+addon.scratch_bytes()+other.scratch_bytes();
     }
+    uint64_t pressure() const {
+        return main.pressure_events()+audio.pressure_events()+voice.pressure_events()+
+               effects.pressure_events()+addon.pressure_events()+other.pressure_events();
+    }
 };
 }
