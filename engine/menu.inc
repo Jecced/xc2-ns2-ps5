@@ -1,5 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 此段在 PS5 Overlay::Impl 中编译，沿用手柄导航及法律声明。
+bool zh=::xc::loading::use_chinese();
+const char* tr(const char* chinese,const char* english) const { return zh?chinese:english; }
+const char* local_status(std::string_view value) const {
+    // 日志和统计保留原始状态文本，显示时才选择语言。
+    static constexpr struct { const char* source; const char* zh; const char* en; } rows[]={
+        {"关闭","已关闭","Off"},{"未加载","未加载","Not loaded"},{"冷启动","首次加载","First run"},
+        {"重建","重新生成中","Rebuilding"},{"校验通过","校验通过","Verified"},
+        {"驱动不可用","驱动不可用","Driver unavailable"},{"驱动拒绝，重建","缓存不兼容，正在重建","Incompatible cache. Rebuilding"},
+        {"载入成功","已加载","Loaded"},{"缓存大小异常","缓存大小异常","Invalid cache size"},
+        {"内存不足","内存不足","Out of memory"},{"快照失败","读取失败","Read failed"},
+        {"写入失败","写入失败","Write failed"},{"已保存","已保存","Saved"},
+        {"显存不足，未启用","显存不足","Out of graphics memory"},
+        {"加载失败，请检查模型和显存","加载失败，请检查模型和显存","Check the model and available graphics memory"},
+        {"需要 SDR 和空闲交换链图像","需要 SDR 输出和空闲画面缓冲","Requires SDR and a free image buffer"},
+        {"设备不支持 LSFG","不支持 LSFG","LSFG unavailable"},
+        {"信号量分配失败","同步失败","Synchronization failed"},
+        {"正在加载","加载中","Loading"},{"菜单暂停","菜单中暂停","Paused in menu"},
+        {"界面分离","已分离界面","Separate HUD"},{"整帧回退","暂时对全画面补帧","Full-frame fallback"},
+        {"整帧","全画面补帧","Full frame"},{"暂无空闲图像","等待可用画面缓冲","Waiting for a free buffer"},
+        {"切换失败，沿用原算法","切换失败，保留原算法","Switch failed. Previous method retained"}
+    };
+    for (auto& row:rows) if (value==row.source) return tr(row.zh,row.en);
+    return tr("未知","Unknown");
+}
+#include "menu_style.inc"
 bool compact_hud=false;
 int last_hud_pos=1;
 int page=0;
@@ -12,11 +37,11 @@ bool lead_one{},initial_lead{};
 double last_real{},last_gen{},last_out{};
 bool save_navigation(bool enabled) {
     if (!config_write("xc2","nav_overlay",enabled?"true":"false")) {
-        status_msg="写入失败，请检查配置目录";
+        status_msg=tr("配置写入失败","Could not save settings");
         return false;
     }
     ::xc2::nav::set_enabled(enabled);
-    status_msg="已保存";
+    status_msg=tr("已保存","Saved");
     return true;
 }
 void handle_shortcuts(bool blocked) {
@@ -43,21 +68,30 @@ void draw_ps5_menu(const FrameInfo& f) {
         if (dir) { flush_sliders(); page=(page+dir+5)%5; focus=true; }
     }
     ImGui::PushFont(nullptr,22.f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{32*ui_scale,24*ui_scale});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{34*ui_scale,24*ui_scale});
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{12*ui_scale,7*ui_scale});
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{14*ui_scale,8*ui_scale});
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,5*ui_scale);
-    ImGui::PushStyleColor(ImGuiCol_WindowBg,{.032f,.068f,.115f,.97f});
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{16*ui_scale,8*ui_scale});
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,7*ui_scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,18*ui_scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize,0.f);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg,{.073f,.135f,.208f,.99f});
+    ImGui::PushStyleColor(ImGuiCol_Text,{.93f,.96f,1.f,1.f});
     ImGui::PushStyleColor(ImGuiCol_TextDisabled,{.68f,.77f,.84f,1.f});
     ImGui::PushStyleColor(ImGuiCol_NavCursor,{1.f,.81f,.39f,1.f});
-    ImGui::PushStyleColor(ImGuiCol_CheckMark,{.50f,.88f,.88f,1.f});
+    ImGui::PushStyleColor(ImGuiCol_CheckMark,{.35f,.97f,.88f,1.f});
+    ImGui::PushStyleColor(ImGuiCol_Separator,{.22f,.33f,.43f,.85f});
+    ImGui::PushStyleColor(ImGuiCol_FrameBg,{.15f,.24f,.33f,1.f});
+    ImGui::PushStyleColor(ImGuiCol_Button,{.12f,.29f,.38f,1.f});
+    ImGui::PushStyleColor(ImGuiCol_Header,{.10f,.31f,.40f,1.f});
+    ImGui::PushStyleColor(ImGuiCol_SliderGrab,{.38f,.88f,.81f,1.f});
+    ImGui::GetBackgroundDrawList()->AddRectFilled({0,0},{w,h},IM_COL32(0,6,16,115));
     ImGui::SetNextWindowPos({w*.5f,h*.5f},ImGuiCond_Always,{.5f,.5f});
-    ImGui::SetNextWindowSize({std::min(w*.94f,1040.f*ui_scale),std::min(h*.92f,850.f*ui_scale)},ImGuiCond_Always);
+    ImGui::SetNextWindowSize({std::min(w*.94f,1340.f*ui_scale),std::min(h*.92f,870.f*ui_scale)},ImGuiCond_Always);
     if (focus) ImGui::SetNextWindowScroll({0,0});
-    if (ImGui::Begin("异度之刃 2   /   PS5 设置",nullptr,ImGuiWindowFlags_NoResize |
+    if (ImGui::Begin(tr("异度之刃 2   /   PS5 设置","Xenoblade Chronicles 2   /   PS5 Settings"),nullptr,ImGuiWindowFlags_NoResize |
             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove)) {
         auto saved=[&](bool ok,bool restart=false) {
-            status_msg=ok ? (restart ? "已保存游戏启动设置" : "已保存") : "写入失败，请检查配置目录";
+            status_msg=ok ? (restart ? tr("已保存，重启后生效","Saved for next launch") : tr("已保存","Saved")) : tr("配置写入失败","Could not save settings");
         };
         auto save=[&](const char* group,const char* key,const std::string& value,bool restart=false) {
             bool ok=config_write(group,key,value);
@@ -74,40 +108,31 @@ void draw_ps5_menu(const FrameInfo& f) {
         ensure_legal_notice();
         const ImVec4 gold(.95f,.84f,.58f,1.f);
         const ImVec4 aqua(.50f,.88f,.88f,1.f);
-        ImGui::PushFont(nullptr,28.f);
-        ImGui::TextUnformatted("异度之刃 2    /    PS5 设置");
+        const char* tabs[]={tr("快捷设置","Quick Settings"),tr("画面","Graphics"),tr("手柄","Controller"),tr("游戏辅助","Assists"),tr("系统","System")};
+        draw_sidebar(tabs);
+        ImGui::Indent(254*ui_scale);
+        ImGui::PushFont(nullptr,32.f);
+        ImGui::TextUnformatted(tabs[page]);
         ImGui::PopFont();
-        ImGui::SameLine(565*ui_scale);
-        ImGui::TextDisabled("方向键  选择      ×  确认      ○  返回");
-        ImGui::Spacing();
-        ImGui::TextColored(gold,"L1");
-        const char* tabs[]={"快捷设置","画面","手柄","游戏辅助","系统"};
-        for (int i=0;i<5;++i) {
-            ImGui::SameLine((94+i*170)*ui_scale);
-            ImGui::TextColored(i==page?gold:ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled),"%s",tabs[i]);
-            if (i==page) {
-                auto lo=ImGui::GetItemRectMin(),hi=ImGui::GetItemRectMax();
-                ImGui::GetWindowDrawList()->AddLine({lo.x,hi.y+4*ui_scale},{hi.x,hi.y+4*ui_scale},
-                    ImGui::GetColorU32(gold),3*ui_scale);
-            }
-        }
-        ImGui::SameLine(946*ui_scale);
-        ImGui::TextColored(gold,"R1");
-        ImGui::Separator();
         const bool pending=boot_res!=res_idx || boot_rate!=fps_idx || boot_lang!=lang_idx ||
                            initial_warm!=boot_warm || initial_lead!=lead_one || initial_detail!=detailed_log;
-        ImGui::TextColored(pending?gold:aqua,"%s",pending?"有设置等待重启":"更改后自动保存");
-        ImGui::SameLine(330*ui_scale);
-        ImGui::TextDisabled("%s",status_msg.empty()?"按 L1 / R1 切换页面":status_msg.c_str());
+        const char* notice=pending?tr("重启后生效","Restart required"):tr("自动保存","Auto-save");
+        ImGui::SameLine(ImGui::GetWindowWidth()-34*ui_scale-ImGui::CalcTextSize(notice).x);
+        ImGui::TextColored(pending?gold:aqua,"%s",notice);
+        if (!status_msg.empty()) {
+            ImGui::SameLine(650*ui_scale);
+            ImGui::TextDisabled("%s",status_msg.c_str());
+        }
+        ImGui::Spacing();
         ImGui::PushItemWidth(530*ui_scale);
         if (page==0) {
         if (last_out>0)
-            ImGui::TextColored(aqua,"打开前    实帧 %.1f     生成 %.1f     输出 %.1f FPS",last_real,last_gen,last_out);
-        else ImGui::TextDisabled("等待游戏帧率采样");
+            ImGui::TextColored(aqua,tr("游戏 %.1f FPS      生成 %.1f FPS      输出 %.1f FPS","Game %.1f FPS      Generated %.1f FPS      Output %.1f FPS"),last_real,last_gen,last_out);
+        else ImGui::TextDisabled("%s",tr("等待帧率数据","Waiting for FPS data"));
         const auto dims=fg::render_extent.load();
-        if (dims) ImGui::Text("渲染 %u × %u     输出 %u × %u",unsigned(dims>>32),unsigned(dims),f.extent.width,f.extent.height);
-        ImGui::SeparatorText("帧生成");
-        const char* methods[]={"关闭##fg","MihawkGen","小黄鸭 LSFG"};
+        if (dims) ImGui::Text(tr("渲染 %u × %u     输出 %u × %u","Render %u × %u     Output %u × %u"),unsigned(dims>>32),unsigned(dims),f.extent.width,f.extent.height);
+        group_title(tr("帧生成","Frame generation"));
+        const char* methods[]={tr("关闭##fg","Off##fg"),"MihawkGen",tr("小黄鸭 LSFG","LSFG")};
         for (int i=0;i<3;i++) {
             if (i) ImGui::SameLine(0,30*ui_scale);
             if (focus && fg::method==i) ImGui::SetKeyboardFocusHere();
@@ -119,20 +144,20 @@ void draw_ps5_menu(const FrameInfo& f) {
             if (fg::method==i) ImGui::SetItemDefaultFocus();
         }
         ImGui::BeginDisabled(!fg::method);
-        option("自适应补至 60 帧","adaptive",fg::adaptive);
+        option(tr("自适应补帧至 60 FPS","Adaptive 60 FPS"),"adaptive",fg::adaptive);
         ImGui::SameLine();
-        option("低延迟","low_latency",fg::low_latency);
+        option(tr("低延迟模式","Low latency"),"low_latency",fg::low_latency);
         ImGui::SameLine();
-        option("界面分离","split_hud",fg::split_hud);
+        option(tr("分离游戏界面","Separate HUD"),"split_hud",fg::split_hud);
         ImGui::EndDisabled();
-        if (!fg::method) ImGui::TextDisabled("选择算法即可开启。关闭时只使用游戏真实帧。");
+        if (!fg::method) ImGui::TextDisabled("%s",tr("关闭时只显示游戏实际渲染的帧。","Only rendered frames are shown."));
         else {
-            const char* running=fg::running_method==2?"小黄鸭 LSFG":fg::running_method==1?"MihawkGen":"未启用";
-            ImGui::Text("实际算法  %s    状态  %s",running,fg::status);
-            ImGui::TextDisabled("%s",fg::adaptive?"实帧不足时按需补帧，已达目标时生成数可以为零。":"固定倍帧模式，建议搭配游戏 30 FPS。");
+            const char* running=fg::running_method==2?tr("小黄鸭 LSFG","LSFG"):fg::running_method==1?"MihawkGen":tr("未启用","Off");
+            ImGui::Text(tr("当前  %s    %s","Active  %s    %s"),running,local_status(fg::status));
+            ImGui::TextDisabled("%s",fg::adaptive?tr("渲染帧率不足 60 FPS 时自动补帧。","Adds frames when rendering falls below 60 FPS."):tr("固定两倍补帧，建议将游戏帧率设为 30 FPS。","Doubles the frame rate. Set the game to 30 FPS for a 60 FPS target."));
         }
-        ImGui::SeparatorText("屏幕性能信息");
-        const char* views[]={"关闭##hud","精简帧率","详细调试"};
+        group_title(tr("性能显示","Performance overlay"));
+        const char* views[]={tr("关闭##hud","Off##hud"),tr("仅帧率","FPS only"),tr("详细信息","Detailed")};
         const int mode=!hud_pos ? 0 : compact_hud ? 1 : 2;
         for (int i=0;i<3;i++) {
             if (i) ImGui::SameLine(0,30*ui_scale);
@@ -146,121 +171,122 @@ void draw_ps5_menu(const FrameInfo& f) {
             }
         }
         if (hud_pos) {
-            const char* positions[]={"左上","顶部居中","右上","左下","右下"};
+            const char* positions[]={tr("左上","Top left"),tr("顶部居中","Top center"),tr("右上","Top right"),tr("左下","Bottom left"),tr("右下","Bottom right")};
             int pos=hud_pos-1;
             ImGui::SetNextItemWidth(185.f*ui_scale);
-            if (ImGui::Combo("显示位置",&pos,positions,5)) {
+            if (ImGui::Combo(tr("显示位置","Position"),&pos,positions,5)) {
                 bool ok=config_write("ps5","fps_hud_pos",std::to_string(pos+1));
                 if (ok) last_hud_pos=hud_pos=pos+1;
                 saved(ok);
             }
             if (!compact_hud) {
                 ImGui::SameLine();
-                option("显示帧时间","show_frametime",show_frametime);
+                option(tr("显示帧时间","Frame time"),"show_frametime",show_frametime);
             }
         }
-        ImGui::TextDisabled("屏幕显示与文件日志独立。关闭显示不会停止记录日志。");
-        ImGui::SeparatorText("任务导航    /    移植自 GitHub    weile10000/xc2-ns2-recomp");
+        group_title(tr("任务导航","Quest guidance"),
+                    tr("移植自 GitHub    weile10000/xc2-ns2-recomp","Ported from GitHub    weile10000/xc2-ns2-recomp"));
         bool navigation=::xc2::nav::enabled();
-        if (ImGui::Checkbox("显示任务导航",&navigation)) {
+        if (ImGui::Checkbox(tr("显示任务导航","Quest guidance"),&navigation)) {
             if (!save_navigation(navigation)) navigation=::xc2::nav::enabled();
         }
         ImGui::SameLine();
-        ImGui::TextDisabled("游戏中按 R1 + 触摸板或 L1 + 触摸板切换");
+        ImGui::TextDisabled("%s",tr("游戏中按 R1 + 触摸板或 L1 + 触摸板切换","Toggle with R1 + Touchpad or L1 + Touchpad"));
         ImGui::BeginDisabled(!navigation);
         int nav_style=fg::route_available?fg::nav_mode.load()-1:0;
-        const char* nav_styles[]={"仅目标标记","目标标记和地面引导线"};
+        const char* nav_styles[]={tr("仅目标标记","Marker only"),tr("目标标记和地面引导线","Marker and route")};
         ImGui::SetNextItemWidth(310*ui_scale);
-        if (ImGui::Combo("导航模式",&nav_style,nav_styles,fg::route_available?2:1) &&
+        if (ImGui::Combo(tr("导航模式","Guidance mode"),&nav_style,nav_styles,fg::route_available?2:1) &&
             save("xc2","nav_mode",std::to_string(nav_style+1))) {
             fg::nav_mode=nav_style+1;
         }
         ImGui::SameLine();
-        ImGui::TextDisabled(fg::route_available?"有可用路线时显示引导线":"当前仅支持目标标记");
-        option("推荐传送地标","landmark_hint",fg::landmark_hint);
+        ImGui::TextDisabled("%s",fg::route_available?tr("找到路线时才显示引导线","Routes appear when a path is available."):tr("当前仅支持目标标记","Only markers are available."));
+        option(tr("推荐传送地标","Fast travel hints"),"landmark_hint",fg::landmark_hint);
         ImGui::SameLine();
-        ImGui::TextDisabled("在目标距离下方显示附近的传送点");
-        option("顶部导航提示","nav_banner",fg::nav_banner);
+        ImGui::TextDisabled("%s",tr("在距离下方显示附近的传送点","Show a nearby landmark below the distance."));
+        option(tr("顶部导航提示","Guidance banner"),"nav_banner",fg::nav_banner);
         ImGui::SameLine();
-        ImGui::TextDisabled("显示进场、跨地图和导航模式提示");
+        ImGui::TextDisabled("%s",tr("显示进场和跨地图提示","Show area and destination hints."));
         ImGui::EndDisabled();
-        if (ImGui::Button("返回游戏",{-1,0})) visible.store(false,std::memory_order_release);
+        if (ImGui::Button(tr("返回游戏","Resume"),{-1,0})) visible.store(false,std::memory_order_release);
         }
         if (page==2) {
-            ImGui::SeparatorText("手柄与快捷键");
+            group_title(tr("按键布局","Button layout"));
             if (focus) ImGui::SetKeyboardFocusHere();
-            const char* layouts[]={"自动（沿用原配置）","PS5 位置  × 确认","任天堂位置  ○ 确认，PS 图标","任天堂位置  ○ 确认，ABXY 图标"};
+            const char* layouts[]={tr("自动（沿用原设置）","Auto"),tr("PS5 位置  × 确认","PS5 layout    × confirm"),tr("任天堂位置  ○ 确认，PS 图标","Nintendo layout    ○ confirm, PS icons"),tr("任天堂位置  ○ 确认，ABXY 图标","Nintendo layout    ○ confirm, ABXY icons")};
             int layout=fg::layout.load();
-            if (ImGui::Combo("游戏按键布局",&layout,layouts,4)) {
+            if (ImGui::Combo(tr("游戏按键布局","In-game layout"),&layout,layouts,4)) {
                 bool ok=config_write("ps5","button_layout",std::to_string(layout));
                 if (ok) fg::layout=layout;
                 saved(ok);
             }
             if (fg::layout.load()>=2) {
-                ImGui::TextColored(gold,"游戏内   ○ = A    × = B    △ = X    □ = Y");
+                ImGui::TextColored(gold,"%s",tr("游戏内   ○ = A    × = B    △ = X    □ = Y","In game    ○ = A    × = B    △ = X    □ = Y"));
             } else if (fg::layout.load()==1) {
-                ImGui::TextColored(gold,"非战斗   × = A    ○ = B    △ = X    □ = Y");
+                ImGui::TextColored(gold,"%s",tr("非战斗   × = A    ○ = B    △ = X    □ = Y","Outside combat    × = A    ○ = B    △ = X    □ = Y"));
             }
-            ImGui::TextUnformatted("L1 / R1 对应 L / R，L2 / R2 对应 ZL / ZR。");
-            ImGui::TextUnformatted("长按触摸板 0.65 秒打开 PS5 设置。");
-            ImGui::TextUnformatted("切换任务导航    R1 + 触摸板    或    L1 + 触摸板");
-            ImGui::TextUnformatted("短按触摸板打开地图（减号），Options 打开菜单（加号）。");
-            ImGui::TextUnformatted("设置内固定 × 确认、○ 返回。战斗按游戏提示操作。");
+            ImGui::TextUnformatted(tr("L1 / R1 对应 L / R，L2 / R2 对应 ZL / ZR。","L1 / R1 = L / R       L2 / R2 = ZL / ZR"));
+            group_title(tr("快捷键","Shortcuts"));
+            ImGui::TextUnformatted(tr("长按触摸板 0.65 秒打开设置","Hold the Touchpad for 0.65 s to open settings."));
+            ImGui::TextUnformatted(tr("切换任务导航    R1 + 触摸板    或    L1 + 触摸板","Toggle guidance    R1 + Touchpad    or    L1 + Touchpad"));
+            ImGui::TextUnformatted(tr("短按触摸板打开地图，按选项键打开游戏菜单。","Tap the Touchpad for the map. Press Options for the game menu."));
+            group_title(tr("震动","Vibration"));
             int vibration=fg::strength.load();
-            if (ImGui::SliderInt("手柄振动",&vibration,0,100,"%d%%")) {
+            if (ImGui::SliderInt(tr("震动强度","Vibration intensity"),&vibration,0,100,"%d%%")) {
                 if (!vibration_dirty) old_vibration=fg::strength.load();
                 fg::strength=vibration;
                 vibration_dirty=true;
             }
             if (vibration_dirty && !ImGui::IsItemActive()) flush_sliders();
-            if (ImGui::Button("测试振动")) fg::pulse=true;
+            if (ImGui::Button(tr("测试震动","Test vibration"))) fg::pulse=true;
         }
         if (page==3) {
             auto& builtin=xc::builtin::session;
-            ImGui::SeparatorText("内置金手指   /   3.0.1");
+            group_title(tr("内置金手指    /    3.0.1","Built-in cheats    /    3.0.1"));
             if (focus) ImGui::SetKeyboardFocusHere();
             if (!builtin.ready.load()) {
-                ImGui::TextDisabled("当前模块未就绪，内置辅助不可用。");
+                ImGui::TextDisabled("%s",tr("内置金手指暂不可用","Built-in cheats are unavailable."));
             } else {
-                ImGui::TextColored(gold,"仅本次运行有效。已获得的经验和金钱会随游戏存档保留。");
+                ImGui::TextColored(gold,"%s",tr("重启后关闭。已获得的经验和金钱会保留。","Resets on restart. Earned EXP and money are kept."));
                 bool protect=builtin.protect.load();
-                if (ImGui::Checkbox("战斗无敌（己方）",&protect)) builtin.protect=protect;
-                ImGui::TextDisabled("仅阻止常规战斗扣血，不干预剧情和强制倒地。");
-                auto multiplier=[](const char* label,std::atomic<unsigned>& factor) {
-                    const char* labels[]={"1 倍（关闭）","2 倍","4 倍","8 倍","16 倍"};
+                if (ImGui::Checkbox(tr("战斗无敌（己方）","Party invincibility"),&protect)) builtin.protect=protect;
+                ImGui::TextDisabled("%s",tr("剧情伤害和强制倒地不受影响。","Scripted damage and knockdowns still apply."));
+                auto multiplier=[&](const char* label,std::atomic<unsigned>& factor) {
+                    const char* labels[]={tr("1 倍（关闭）","1× (Off)"),tr("2 倍","2×"),tr("4 倍","4×"),tr("8 倍","8×"),tr("16 倍","16×")};
                     int index=0;
                     const unsigned current=factor.load();
                     for (int i=1;i<5;i++) if (xc::builtin::factors[i]==current) index=i;
                     ImGui::SetNextItemWidth(220*ImGui::GetFontSize()/18.f);
                     if (ImGui::Combo(label,&index,labels,5)) factor=xc::builtin::factors[index];
                 };
-                multiplier("经验倍率",builtin.exp);
-                multiplier("金钱倍率",builtin.money);
-                ImGui::TextDisabled("仅放大新增的直接经验与收入，保留原上限。消费照常扣除。");
-                ImGui::Text("本次生效次数    免伤 %u    经验 %u    金钱 %u",
+                multiplier(tr("经验倍率","EXP multiplier"),builtin.exp);
+                multiplier(tr("金钱倍率","Money multiplier"),builtin.money);
+                ImGui::TextDisabled("%s",tr("仅影响新增经验和收入，上限不变。","Only affects new gains. Original caps still apply."));
+                ImGui::Text(tr("生效次数    免伤 %u    经验 %u    金钱 %u","Activations    Damage blocked %u    EXP %u    Money %u"),
                     builtin.protected_hits.load(),builtin.exp_hits.load(),builtin.money_hits.load());
-                if (ImGui::Button("关闭全部内置金手指")) builtin.reset();
+                if (ImGui::Button(tr("关闭内置金手指","Disable built-in cheats"))) builtin.reset();
             }
-            ImGui::SeparatorText("探索与队伍");
+            group_title(tr("探索与队伍","Exploration"));
             auto assist=[&](const char* label,const char* key) {
                 bool value=config_get_bool("xc2",key,false);
                 if (ImGui::Checkbox(label,&value)) save("xc2",key,value?"true":"false");
             };
-            assist("即时切换队伍领袖","party_switch");
-            ImGui::TextDisabled("按住 L1，□ / ○ 切换御刃者，探索时 × / △ 切换异刃。");
-            assist("光焰同屏","dual_aegis");
-            ImGui::TextDisabled("仅在符合剧情和队伍条件的探索场景生效。");
-            ImGui::SeparatorText("外部金手指");
+            assist(tr("即时切换队伍领袖","Quick leader switch"),"party_switch");
+            ImGui::TextDisabled("%s",tr("按住 L1，□ / ○ 切换御刃者，探索时 × / △ 切换异刃。","Hold L1. Use □ / ○ for Drivers, × / △ for Blades while exploring."));
+            assist(tr("光焰同屏","Show Pyra and Mythra together"),"dual_aegis");
+            ImGui::TextDisabled("%s",tr("需要满足剧情和队伍条件。","Requires the right story progress and party."));
+            group_title(tr("外部金手指","External cheats"));
             auto entries=nxrt::cheats::runtime_entries();
             if (entries.empty()) {
-                ImGui::TextDisabled("尚未加载与本版本匹配的本地金手指。");
+                ImGui::TextDisabled("%s",tr("未加载匹配的金手指","No matching cheats loaded."));
             } else {
-                ImGui::TextWrapped("勾选表示运行。暂停仅对本次游戏有效，已改变的数值不会还原。");
+                ImGui::TextWrapped("%s",tr("取消勾选可暂停，已改变的数值会保留。","Uncheck to pause. Previous changes will remain."));
                 for (std::size_t i=0;i<entries.size();i++) {
                     auto& row=entries[i];
                     ImGui::PushID(int(i));
                     if (ImGui::Checkbox("##running",&row.running))
-                        status_msg=nxrt::cheats::set_running(i,row)?"本次游戏生效":"列表已变化，请重试";
+                        status_msg=nxrt::cheats::set_running(i,row)?tr("本次游戏生效","Active for this session"):tr("列表已变更，请重试","List changed. Try again.");
                     ImGui::SameLine();
                     ImGui::TextWrapped("%s / %s",row.mod.c_str(),row.title.c_str());
                     ImGui::PopID();
@@ -268,53 +294,54 @@ void draw_ps5_menu(const FrameInfo& f) {
             }
         }
         if (page==1) {
-            ImGui::SeparatorText("时域重建    /    即时生效");
+            group_title(tr("抗锯齿和超分","Anti-Aliasing & Upscaling"));
             if (focus) ImGui::SetKeyboardFocusHere();
-            const char* modes[]={"关闭（双线性）","TAAU","FSR 3.1.4"};
-            const char* levels[]={"原版","低","中","高"};
+            const char* modes[]={tr("关闭（双线性）","Off (Bilinear)"),"TAAU","FSR 3.1.4"};
+            const char* levels[]={tr("原版","Original"),tr("低","Low"),tr("中","Medium"),tr("高","High")};
             int mode=fg::temporal_mode.load(),level=fg::anti_ghost.load();
-            if (ImGui::Combo("时域重建",&mode,modes,IM_ARRAYSIZE(modes))) {
+            if (ImGui::Combo(tr("超分方式","Upscaling method"),&mode,modes,IM_ARRAYSIZE(modes))) {
                 bool ok=config_write("ps5","temporal_mode",std::to_string(mode));
                 if (ok) fg::select_temporal(mode,level);
                 else mode=fg::temporal_mode.load();
                 saved(ok);
             }
-            if (mode==1 && ImGui::Combo("抗重影",&level,levels,IM_ARRAYSIZE(levels))) {
+            if (mode==1 && ImGui::Combo(tr("减少拖影","Ghosting reduction"),&level,levels,IM_ARRAYSIZE(levels))) {
                 bool ok=config_write("ps5","anti_ghost",std::to_string(level));
                 if (ok) fg::select_temporal(mode,level);
                 saved(ok);
             }
+            if (mode==1) ImGui::TextDisabled("%s",tr("转动镜头时有拖影，可调高一档。","Increase this if you see trails when turning the camera."));
             int active=fg::temporal_active.load();
-            if (fg::temporal_dirty || active<0) ImGui::TextDisabled("等待下一帧场景更新");
-            else if (active!=mode) ImGui::TextColored(gold,"已回退到 %s",modes[active]);
-            else ImGui::TextDisabled("实际运行  %s    时域重建可即时切换",modes[active]);
-            ImGui::SeparatorText("游戏渲染    /    重启生效");
+            if (fg::temporal_dirty || active<0) ImGui::TextDisabled("%s",tr("切换中","Switching"));
+            else if (active!=mode) ImGui::TextColored(gold,tr("已回退到 %s","Using %s as fallback"),modes[active]);
+
+            group_title(tr("渲染设置","Rendering"),tr("重启后生效","Restart required"));
             const auto current=fg::render_extent.load();
-            if (current) ImGui::TextDisabled("当前渲染 %u × %u     输出 %u × %u",unsigned(current>>32),unsigned(current),f.extent.width,f.extent.height);
-            const char* dims[]={"1440p (2560 × 1440)","1800p (3200 × 1800)","原生 4K (3840 × 2160)","自动"};
+            if (current) ImGui::TextDisabled(tr("当前渲染 %u × %u     输出 %u × %u","Rendering %u × %u     Output %u × %u"),unsigned(current>>32),unsigned(current),f.extent.width,f.extent.height);
+            const char* dims[]={"1440p (2560 × 1440)","1800p (3200 × 1800)",tr("原生 4K (3840 × 2160)","Native 4K (3840 × 2160)"),tr("自动","Auto")};
             static_assert(IM_ARRAYSIZE(dims)==fg::automatic+1);
             int selected=res_idx;
-            if (ImGui::Combo("内部分辨率",&selected,dims,IM_ARRAYSIZE(dims))) {
+            if (ImGui::Combo(tr("渲染分辨率","Render resolution"),&selected,dims,IM_ARRAYSIZE(dims))) {
                 bool ok=fg::save_resolution(selected);
                 if (ok) res_idx=selected;
                 saved(ok,true);
             }
-            const char* rates[]={"30 FPS","60 FPS","默认"};
+            const char* rates[]={"30 FPS","60 FPS",tr("默认","Default")};
             int fps=fps_idx;
-            if (ImGui::Combo("游戏帧率",&fps,rates,3) &&
+            if (ImGui::Combo(tr("游戏帧率","Game frame rate"),&fps,rates,3) &&
                 save("xc2","fps",fps==2?"0":fps?"60":"30",true)) fps_idx=fps;
             bool lead=lead_one;
-            if (ImGui::Checkbox("提前提交一帧（实验）",&lead)) {
+            if (ImGui::Checkbox(tr("提前提交一帧（实验）","Render one frame ahead (experimental)"),&lead)) {
                 bool ok=lead ? config_write_keys("nvn",{{"present_ahead","1"},{"acquire_wait","true"},{"snapshot_instances","true"}})
                              : config_write("nvn","present_ahead","0");
                 if (ok) lead_one=lead;
                 saved(ok,true);
             }
-            ImGui::TextDisabled("重启后生效。可减少渲染等待，出现闪烁或模型错乱时请关闭。");
-            ImGui::SeparatorText("空间放大    /    即时生效");
-            const char* scales[]={"关闭","FSR 1"};
+            ImGui::TextDisabled("%s",tr("可减少等待。画面闪烁或模型异常时请关闭。","May reduce stalls. Turn off if you see flicker or distorted models."));
+            group_title(tr("输出缩放","Output scaling"));
+            const char* scales[]={tr("关闭","Off"),"FSR 1"};
             int spatial=upscale_idx;
-            if (ImGui::Combo("空间放大",&spatial,scales,2) &&
+            if (ImGui::Combo(tr("画面放大","Image upscaling"),&spatial,scales,2) &&
                 save("upscale","mode",spatial?"fsr1":"off")) {
                 upscale_idx=spatial;
                 auto es=nxrt::extras::settings();
@@ -322,11 +349,11 @@ void draw_ps5_menu(const FrameInfo& f) {
                 nxrt::extras::set_settings(es);
             }
             if (upscale_idx)
-                ImGui::TextDisabled(fg::clock_ms()-fg::spatial_last_ms.load()<1000
-                    ? "FSR 1 正在放大画面" : "FSR 1 待命，仅在需要放大时运行");
+                ImGui::TextDisabled("%s",fg::clock_ms()-fg::spatial_last_ms.load()<1000
+                    ? tr("FSR 1 正在放大画面","FSR 1 is active.") : tr("仅在输出分辨率更高时启用 FSR 1。","FSR 1 runs only when upscaling is needed."));
             int sharp=sharp_pct;
             ImGui::BeginDisabled(!upscale_idx);
-            if (ImGui::SliderInt("FSR 1 锐化",&sharp,0,100,"%d%%")) {
+            if (ImGui::SliderInt(tr("锐化强度","Sharpness"),&sharp,0,100,"%d%%")) {
                 if (!sharp_dirty) old_sharp=sharp_pct;
                 sharp_pct=sharp;
                 auto es=nxrt::extras::settings();
@@ -338,43 +365,43 @@ void draw_ps5_menu(const FrameInfo& f) {
             if (sharp_dirty && !ImGui::IsItemActive()) flush_sliders();
         }
         if (page==4) {
-            ImGui::SeparatorText("启动与调试日志");
-            ImGui::Text("P99 %.1f ms    游戏映射 %u MiB    分配失败 %u 次",fg::monitor.times.summarize().p99_us/1000.,
+            group_title(tr("启动与日志","Startup and logs"));
+            ImGui::Text(tr("P99 帧时间 %.1f ms    内存映射 %u MiB    分配失败 %u 次","P99 %.1f ms    Mapped %u MiB    Allocation failures %u"),fg::monitor.times.summarize().p99_us/1000.,
                 fg::vamm_mib.load(),fg::dmem_failures.load());
             if (focus) ImGui::SetKeyboardFocusHere();
             bool warm=boot_warm;
-            if (ImGui::Checkbox("启动时预热已记录的管线",&warm) &&
+            if (ImGui::Checkbox(tr("启动时预加载图形管线","Preload used graphics pipelines"),&warm) &&
                 save("nvn","prewarm_boot",warm?"true":"false",true)) boot_warm=warm;
-            ImGui::Text("管线缓存  %s",fg::cache_status.load());
-            option("写入性能日志文件","debug_log",fg::monitor.logging);
-            if (fg::monitor.logging && fg::log_failed) ImGui::TextUnformatted("日志写入失败");
+            ImGui::Text(tr("管线缓存    %s","Pipeline cache    %s"),local_status(fg::cache_status.load()));
+            option(tr("记录性能日志","Log performance"),"debug_log",fg::monitor.logging);
+            if (fg::monitor.logging && fg::log_failed) ImGui::TextUnformatted(tr("日志写入失败","Could not write log"));
             bool detail=detailed_log;
-            if (ImGui::Checkbox("详细调试日志",&detail) &&
+            if (ImGui::Checkbox(tr("详细调试日志","Detailed debug logs"),&detail) &&
                 save("ps5","detailed_log",detail?"true":"false",true)) detailed_log=detail;
-            ImGui::TextDisabled("预热、详细日志与游戏语言在重启后生效。");
-            ImGui::SeparatorText("声音与语言");
+            ImGui::TextDisabled("%s",tr("预加载、详细日志和游戏语言重启后生效。","Restart to apply preloading, debug logs and game language."));
+            group_title(tr("声音和语言","Audio and language"));
             int volume=audio_vol;
-            if (ImGui::SliderInt("主音量",&volume,0,100,"%d%%")) {
+            if (ImGui::SliderInt(tr("主音量","Master volume"),&volume,0,100,"%d%%")) {
                 if (!volume_dirty) old_volume=audio_vol;
                 audio_vol=volume;
                 nxrt::audio::set_master_volume(audio_vol*.01f);
                 volume_dirty=true;
             }
             if (volume_dirty && !ImGui::IsItemActive()) flush_sliders();
-            const char* langs[]={"自动","西班牙语（拉美）","西班牙语（西班牙）","英语（美国）","英语（英国）",
-                                 "法语","德语","意大利语","日语","韩语","简体中文","繁体中文"};
+            const char* langs[]={tr("自动","Auto"),tr("西班牙语（拉美）","Spanish (Latin America)"),tr("西班牙语（西班牙）","Spanish (Spain)"),tr("英语（美国）","English (US)"),tr("英语（英国）","English (UK)"),
+                                 tr("法语","French"),tr("德语","German"),tr("意大利语","Italian"),tr("日语","Japanese"),tr("韩语","Korean"),tr("简体中文","Simplified Chinese"),tr("繁体中文","Traditional Chinese")};
             int lang=lang_idx;
-            if (ImGui::Combo("游戏语言",&lang,langs,12) &&
+            if (ImGui::Combo(tr("游戏语言","Game language"),&lang,langs,12) &&
                 save("system","language",language_keys[lang],true)) lang_idx=lang;
         if (show_port_credit) ImGui::TextDisabled("PS5 Port  |  %s",legal_notice.credit_url);
         ImGui::Separator();
-        if (ImGui::Button("退出到 PS5 桌面",{-1,0})) ImGui::OpenPopup("退出游戏");
-        if (ImGui::BeginPopupModal("退出游戏",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::TextUnformatted("未保存的进度会丢失。确认退出吗？");
-            if (ImGui::Button("取消") || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight,false)) ImGui::CloseCurrentPopup();
+        if (ImGui::Button(tr("退出到 PS5 主画面","Exit to PS5 home screen"),{-1,0})) ImGui::OpenPopup(tr("退出游戏","Exit game"));
+        if (ImGui::BeginPopupModal(tr("退出游戏","Exit game"),nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::TextUnformatted(tr("未保存的进度会丢失。确认退出吗？","Unsaved progress will be lost. Exit the game?"));
+            if (ImGui::Button(tr("取消","Cancel")) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight,false)) ImGui::CloseCurrentPopup();
             ImGui::SetItemDefaultFocus();
             ImGui::SameLine();
-            if (ImGui::Button("确认退出")) {
+            if (ImGui::Button(tr("确认退出","Exit"))) {
                 flush_sliders();
                 nxrt::nvn::be::gpu::pipeline_cache_save();
                 fg::reporter.close();
@@ -386,10 +413,11 @@ void draw_ps5_menu(const FrameInfo& f) {
         }
         }
         ImGui::PopItemWidth();
+        ImGui::Unindent(254*ui_scale);
     }
     ImGui::End();
-    ImGui::PopStyleColor(4);
-    ImGui::PopStyleVar(4);
+    ImGui::PopStyleColor(10);
+    ImGui::PopStyleVar(6);
     ImGui::PopFont();
 }
 static constexpr const char* language_keys[12]={"auto","es-419","es","en-US","en-GB","fr","de","it","ja","ko","zh-Hans","zh-Hant"};
@@ -415,6 +443,6 @@ void flush_sliders() {
         xc::ps5::strength=old_vibration;
         ok=false;
     }
-    status_msg=ok?"已保存":"写入失败，已还原未保存项";
+    status_msg=ok?tr("已保存","Saved"):tr("写入失败，已撤销更改","Save failed. Changes reverted.");
     sharp_dirty=volume_dirty=vibration_dirty=false;
 }
