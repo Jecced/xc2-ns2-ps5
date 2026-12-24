@@ -57,6 +57,13 @@
 *.xc2pack.*
 **/shader_cache/
 **/radv-shader-cache/
+**/spirv/
+*.preload.pack
+*.preload.pack.*
+results.tsv
+pipeline_cache.bin.*
+pipeline_keys.bin.*
+*.spv.*
 **/sce_sys/
 icon0.png
 pic0.dds
