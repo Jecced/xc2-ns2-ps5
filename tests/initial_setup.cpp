@@ -23,6 +23,17 @@ int main(int argc,char** argv) {
         std::chrono::steady_clock::now()-start).count(),setup.failures.load());
     std::fflush(stdout);
     assert(!setup.failures && setup.finished);
+    if(auto sys=std::getenv("XC_HOME_TEST")) {
+        using art::Result;
+        const auto& id=pack::catalog().archive_id;
+        const auto& src=setup.art_dir;
+        static int tries=0;
+        auto register_once=[] { return ++tries==1?-1:0; };
+        assert(art::install(sys,src,id,register_once)==Result::declined);
+        assert(art::install(sys,src,id,register_once)==Result::registered);
+        assert(art::install(sys,src,id,register_once)==Result::unmanaged);
+        assert(tries==2);
+    }
     assert(pack::IndexPlan{}.jobs.empty());
     assert(pack::load_audio_pages());
     std::vector<uint8_t> data(286024);

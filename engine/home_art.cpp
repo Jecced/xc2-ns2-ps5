@@ -175,4 +175,47 @@ bool build(const std::string& dir,const Id& id,std::atomic<unsigned>& progress,c
     progress=21;
     return ready(dir,id);
 }
+
+// 只操作带有打包标记的新安装。没有标记的旧版、自定义素材和其他标题不参与。
+// 标记会在系统接受重新登记后改名。中断后可从生成缓存补齐，不把写盘等同于登记。
+Result install(const std::string& sys,const std::string& src,const Id& id,Register reg) {
+    auto pending=sys+"/xc2-art.pending";
+    struct stat s{};
+    if(lstat(sys.c_str(),&s) || !S_ISDIR(s.st_mode)) return Result::unavailable;
+    struct Marker { char magic[8]; uint32_t meta_size,meta_crc,icon_size,icon_crc; } m{};
+    auto load=[](const std::string& path,void* data,size_t n) {
+        int f=open(path.c_str(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+        if(f<0) return false;
+        struct stat st{};
+        auto ok=!fstat(f,&st) && S_ISREG(st.st_mode) && size_t(st.st_size)==n && pack::fetch(f,0,data,n);
+        close(f);
+        return ok;
+    };
+    if(lstat(pending.c_str(),&s)) return errno==ENOENT?Result::unmanaged:Result::unavailable;
+    Record r{};
+    if(!load(pending,&m,sizeof m) || std::memcmp(m.magic,"XC2HOME1",8) ||
+       m.meta_size==0 || m.meta_size>65536 || m.icon_size==0 || m.icon_size>(2u<<20) ||
+       !valid(sys+"/param.json",m.meta_size,m.meta_crc) || !reg ||
+       !load(src+"/art-v1.bin",&r,sizeof r) || !ready(src,id)) return Result::invalid;
+    const char* names[]={"/pic0.dds","/pic1.dds","/icon0.png"};
+    const uint32_t sizes[]={dds_size,dds_size,r.png_size},checks[]={r.dds_crc,r.dds_crc,r.png_crc};
+    bool replace[3]{};
+    for(int i=0;i<3;i++) {
+        const auto target=sys+names[i];
+        if(valid(target,sizes[i],checks[i])) continue;
+        bool missing=lstat(target.c_str(),&s)!=0 && errno==ENOENT;
+        if(i==2?!valid(target,m.icon_size,m.icon_crc):!missing) return Result::custom;
+        replace[i]=true;
+    }
+    for(int i=0;i<3;i++) if(replace[i]) {
+        Bytes data(sizes[i]);
+        if(!load(src+names[i],data.data(),data.size()) ||
+           mz_crc32(0,data.data(),data.size())!=checks[i] ||
+           !save(sys+names[i],data.data(),data.size()) ||
+           !valid(sys+names[i],sizes[i],checks[i])) return Result::unavailable;
+    }
+    if(reg()!=0) return Result::declined;
+    if(std::rename(pending.c_str(),(sys+"/xc2-art.done").c_str())) return Result::unavailable;
+    return Result::registered;
+}
 }

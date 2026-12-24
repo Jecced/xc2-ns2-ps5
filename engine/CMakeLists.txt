@@ -80,3 +80,7 @@ target_include_directories(xc_launcher PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
   "${U}/third_party/fefw-recomp/recomp/include")
 target_compile_definitions(xc_launcher PRIVATE XC2_MODULES_7=1 XC2_BUILD_STAMP="xc2-ps5-1e1c3e2")
 target_link_libraries(xc_launcher PUBLIC xc_engine)
+# 仅托管图片的安装版引入应用登记服务。旧版更新保持原来的系统导入。
+if("$ENV{XC_MANAGED_HOME}" STREQUAL "1")
+  target_compile_definitions(xc_launcher PRIVATE XC_MANAGED_HOME=1)
+endif()

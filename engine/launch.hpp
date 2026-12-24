@@ -1,6 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "paths.hpp"
+#ifdef XC_MANAGED_HOME
+#include "home_art.hpp"
+extern "C" int sceAppInstUtilInitialize();
+extern "C" int sceAppInstUtilAppInstallTitleDir(const char*,const char*,void*);
+extern "C" int sceAppInstUtilTerminate();
+static int register_home_art() {
+    int rc=sceAppInstUtilInitialize();
+    if(rc) return rc;
+    rc=sceAppInstUtilAppInstallTitleDir("PPSA89202","/data/homebrew/",nullptr);
+    sceAppInstUtilTerminate();
+    std::fprintf(stderr,"XC2: home registration result=%08x\n",unsigned(rc));
+    return rc;
+}
+#endif
 #include <cstdlib>
 #include <unistd.h>
 #include <cerrno>
@@ -19,6 +33,9 @@ int xc2_registered_main(int argc,char** argv);
 
 // 由上游 xc2_stub.cpp 的模块表提供链接和构建版本校验。
 int main(int,char**) {
+#ifdef XC_MANAGED_HOME
+    xc::art::register_title=register_home_art;
+#endif
     auto root=xc3n2_ps5_writable_root();
     if (!root || !*root) return 4;
     auto paths=xc::host::select_input(root,"/app0");

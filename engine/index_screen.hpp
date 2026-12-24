@@ -25,7 +25,17 @@ inline void prepare(nxrt::gfx::Renderer& renderer,bool audio_missing) {
     auto& plan=setup.index;
     NXLOG_I("package","index plan pending=%zu reused=%u bytes=%llu",
             plan.jobs.size(),plan.reused,(unsigned long long)plan.total);
-    if (!setup.count) return;
+    auto publish=[&] {
+        if(!art::register_title) return;
+        try {
+            auto result=art::install("/data/homebrew/PPSA89202/sce_sys",setup.art_dir,
+                                     pack::catalog().archive_id,art::register_title);
+            if(result==art::Result::registered) NXLOG_I("package","home registration accepted, shell unverified");
+            else if(result!=art::Result::unmanaged)
+                NXLOG_W("package","home registration pending status=%d",int(result));
+        } catch (...) { NXLOG_W("package","home registration failed"); }
+    };
+    if (!setup.count) { publish(); return; }
     const bool zh=use_chinese();
     NXLOG_I("package","setup begin steps=%u locale=%s",setup.count,zh?"zh":"en");
     auto start=steady_clock::now();
@@ -91,6 +101,7 @@ inline void prepare(nxrt::gfx::Renderer& renderer,bool audio_missing) {
     const bool cancelled=plan.stop.load()!=0;
     plan.stop=1;
     worker.join();
+    if(!cancelled) publish();
     if(setup.stats.records) NXLOG_I("package","shader sources records=%u distinct=%u embedded=%u",
         setup.stats.records,setup.stats.distinct,setup.stats.embedded);
     NXLOG_I("package","setup finish failures=%u cancelled=%d bytes=%llu presented=%u painted=%u elapsed_ms=%lld",
