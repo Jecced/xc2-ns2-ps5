@@ -1,6 +1,7 @@
 """使用离屏 OpenGL 计算着色器验证 TAAU。只改绑定布局，不改重建数学。"""
 import ctypes as c
 import math
+import random
 from pathlib import Path
 import runpy
 import sys
@@ -24,21 +25,29 @@ assert ctx and call("eglMakeCurrent", uint, ptr, ptr, ptr, ptr)(display, None, N
 print(call("glGetString", c.c_char_p, uint)(0x1F01))
 adapt = runpy.run_path("engine/temporal_shader.py")["adapt"]
 original = runpy.run_path(str(Path(sys.argv[1]) / "scripts/gen_taau_shaders.py"))["TAAU"]
-src = adapt(original).replace("set = 0, ", "").replace("push_constant", "std430, binding = 6").replace(
-    "uniform Push", "readonly buffer Push")
-src_bytes = c.c_char_p(src.encode("utf-8"))
-shader = gl.glCreateShader(0x91B9)
-gl.glShaderSource(shader, 1, c.byref(src_bytes), None)
-gl.glCompileShader(shader)
-ok, log = i32(), c.create_string_buffer(4096)
-gl.glGetShaderiv(shader, 0x8B81, c.byref(ok))
-gl.glGetShaderInfoLog(shader, len(log), None, log)
-assert ok.value, log.value
-program = gl.glCreateProgram()
-gl.glAttachShader(program, shader)
-gl.glLinkProgram(program)
-gl.glGetProgramiv(program, 0x8B82, c.byref(ok))
-assert ok.value
+
+
+def compile_shader(unroll):
+    src = adapt(original, unroll=unroll).replace("set = 0, ", "").replace("push_constant", "std430, binding = 6").replace(
+        "uniform Push", "readonly buffer Push")
+    src_bytes = c.c_char_p(src.encode("utf-8"))
+    shader = gl.glCreateShader(0x91B9)
+    gl.glShaderSource(shader, 1, c.byref(src_bytes), None)
+    gl.glCompileShader(shader)
+    ok, log = i32(), c.create_string_buffer(4096)
+    gl.glGetShaderiv(shader, 0x8B81, c.byref(ok))
+    gl.glGetShaderInfoLog(shader, len(log), None, log)
+    assert ok.value, log.value
+    program = gl.glCreateProgram()
+    gl.glAttachShader(program, shader)
+    gl.glLinkProgram(program)
+    gl.glGetProgramiv(program, 0x8B82, c.byref(ok))
+    assert ok.value
+    return program
+
+
+reference = compile_shader(False)
+program = compile_shader(True)
 gl.glUseProgram(program)
 N = 16
 pixels = c.c_float * (N*N*4)
@@ -57,7 +66,7 @@ buf = uint()
 gl.glGenBuffers(1, c.byref(buf))
 gl.glBindBufferBase(0x90D2, 6, buf)
 
-def run(flags, color, hist, mv=0.0, edge=False):
+def run(flags, color, hist, mv=0.0, edge=False, full=False):
     import struct
     params = struct.pack("=24fIf", N,N,0,0,N,N,0,0,1,1,0,0,0,0,1,1,0,0,1,1,0,0,1,1,flags,8)
     gl.glBufferData(0x90D2, len(params), params, 0x88E0)
@@ -77,7 +86,7 @@ def run(flags, color, hist, mv=0.0, edge=False):
     assert gl.glGetError() == 0
     assert all(0 <= v <= 65000 and math.isfinite(v) for v in result)
     k = (8*N+8)*4
-    return result[k:k+4]
+    return result[:] if full else result[k:k+4]
 
 
 flat = pixels(*([0.25,0.5,0.75,1]*N*N))
@@ -100,3 +109,18 @@ changed = run(512, flat, pixels(*([1,0,0,7]*N*N)), edge=True)
 # 大位移时历史上限为 2，中档同色速度分歧只削减 0.85 × 0.35。
 assert abs(same[3] - (1 + 2*(1 - 0.85*0.35))) < 0.01 and changed[3] == 1
 print("PASS", same, changed)
+
+# 逐像素比较展开前后，覆盖边缘、非零运动、重置和多种抗重影强度。
+rng = random.Random(301)
+worst = 0.0
+for flag in (0, 1, 2, 4, 8, 16, 256, 512, 768, 514, 520):
+    for move in (0.0, 0.02, -0.05):
+        color = pixels(*(rng.random()*3 for _ in range(N*N*4)))
+        hist = pixels(*(rng.random()*2 for _ in range(N*N*4)))
+        gl.glUseProgram(reference)
+        before = run(flag, color, hist, move, edge=True, full=True)
+        gl.glUseProgram(program)
+        after = run(flag, color, hist, move, edge=True, full=True)
+        worst = max(worst, max(abs(a-b) for a,b in zip(before, after)))
+assert worst < 0.003, worst
+print("邻域循环展开前后 RGBA 最大绝对差", worst)

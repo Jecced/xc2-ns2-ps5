@@ -11,7 +11,28 @@ def patch(source, anchor, replacement):
     return source.replace(anchor, replacement)
 
 
-def adapt(s):
+def unroll_neighborhood(s):
+    # 让编译器在生成 SPIR-V 前看到常量下标。保留取样顺序和同深度时的选择规则。
+    def expand(source, marker, end, definitions):
+        begin = source.index(marker)
+        stop = source.index(end, begin + len(marker))
+        body = source[begin + len(marker):stop]
+        if body.count("{") != body.count("}"):
+            raise ValueError("TAAU 邻域循环边界发生变化")
+        blocks = "".join("    { " + definition + body + "\n    }\n" for definition in definitions)
+        return source[:begin] + blocks + source[stop + len(end):]
+
+    marker = "    for (int i = 0; i < 9; ++i) {"
+    if s.count(marker) != 2:
+        raise ValueError("TAAU 亮度循环数量发生变化")
+    for _ in range(2):
+        s = expand(s, marker, "\n    }\n", (f"const int i = {i};" for i in range(9)))
+    return expand(s, "    for (int dy = -1; dy <= 1; ++dy) {\n        for (int dx = -1; dx <= 1; ++dx) {",
+                  "\n        }\n    }\n", (f"const int dy = {y}, dx = {x};"
+                                            for y in range(-1, 2) for x in range(-1, 2)))
+
+
+def adapt(s, *, unroll=True):
     # YCoCg 轴对齐裁剪后转回 RGB 可能得到负数或大于 1 的分量。
     # 在反色调映射前用当前邻域的最亮值约束，避免高亮边缘放大到半浮点溢出。
     s = patch(s, "            bmax = max(bmax, y);", """
@@ -25,7 +46,7 @@ def adapt(s):
     float centreDepth = best_z, brightest = 0.0;
     float wsum = 0.0, wmax = 0.0;""")
     anchor = "    float total = min(hw + wmax, pc.max_weight);"
-    return patch(s, anchor, r"""
+    s = patch(s, anchor, r"""
     uint level = (pc.flags >> 8) & 3u;
     if (level != 0u && hw > 0.0) {
         // 使用归一化运动在 1440p 下的像素位移。低速保留静态细节，高速提高当前帧占比。
@@ -55,6 +76,7 @@ def adapt(s):
     }
     if (isnan(hw) || isinf(hw)) hw = 0.0;
 """ + anchor)
+    return unroll_neighborhood(s) if unroll else s
 
 
 if __name__ == "__main__":
