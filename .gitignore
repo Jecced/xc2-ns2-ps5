@@ -51,6 +51,17 @@
 *.fgw
 *.cache
 *.cache.partial
+*.cache.build-*
+*.cache.tmp-*
+*.nup.*
+*.xc2pack.*
+**/shader_cache/
+**/radv-shader-cache/
+**/sce_sys/
+icon0.png
+pic0.dds
+pic1.dds
+*.profraw
 *.spv
 *.log
 *.klog

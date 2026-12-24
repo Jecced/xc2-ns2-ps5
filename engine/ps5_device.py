@@ -20,9 +20,15 @@ def live_controls(s, once):
 
 def defaults(s, once):
     load = '    config_load_file(ini && *ini ? ini : "nxrt.ini");'
-    s = 'extern "C" const char* xc3n2_ps5_writable_root();\n' + s
+    s = '#include <unistd.h>\nextern "C" const char* xc3n2_ps5_writable_root();\n' + s
     return once(s, load, load + """
     xc::ps5::apply_defaults();
+    // 自备着色器与个人数据同目录时无需再手填路径。保留显式配置及原有安装目录回退。
+    if (!config_has("nvn","shader_cache")) {
+        const auto shaders=std::string(xc3n2_ps5_writable_root())+"/shader_cache/spirv";
+        if (access((shaders+"/results.tsv").c_str(),R_OK)==0)
+            config_set("nvn","shader_cache",shaders.c_str());
+    }
     // 标题进程的工作目录可能只读，管线缓存与预热索引应落在应用可写目录。
     for (auto key : {"pipeline_cache","pipeline_keys"}) {
         auto path=config_get_str("nvn",key,(std::string(key)+".bin").c_str());
