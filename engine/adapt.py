@@ -20,6 +20,7 @@ import streaming
 import pacing
 import movie
 import home_pause
+import movie_crop
 
 
 def once(text, old, new):
@@ -585,6 +586,7 @@ int xc3n2_vamm_contains(uint64_t addr) {""")
         s = s.replace('"xc3n2"', '"xc2ns2"').replace("Xenoblade Chronicles 3", "Xenoblade Chronicles 2")
         s = s.replace("xc3n2_boot.log", "xc2ns2_boot.log")
     s = home_pause.apply(path, package_port.apply(path, s, once, section), once)
+    s = movie_crop.apply(path, s, once)
     if os.getenv("XC_DIAG165") == "1":
         from diag165 import runtime
         s = runtime(path, s, once)
