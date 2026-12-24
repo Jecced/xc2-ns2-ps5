@@ -17,6 +17,7 @@ import navigation
 import physical
 import streaming
 import pacing
+import movie
 
 
 def once(text, old, new):
@@ -120,6 +121,7 @@ def adapt(path, s):
         s = once(s, 'GetThreadId(handle 0x%x) -> tid %u", h, t->id',
                  'GetThreadId(handle 0x%x) -> tid %llu", h, static_cast<unsigned long long>(t->id)')
     elif name == "video_codec.cpp":
+        s = movie.video(s, once, section)
         s = once(s, "pool image %zux%zu, y0", "pool image %dx%d, y0")
         s = once(s, "pool 0x%llx %zux%zu image", "pool 0x%llx %dx%d image")
     elif name == "play_ui_about.cpp":
@@ -540,6 +542,7 @@ int xc3n2_vamm_contains(uint64_t addr) {""")
             i = s.index("    g_heap_epoch.fetch_add", s.index("bool " + fn + "("))
             s = s[:i] + "    " + action + "\n" + s[i:]
     elif name == "xc3n2_stubs_ps5.cpp":
+        s = movie.terminate(s, once, section)
         s = once(s, "        char legal_banner[256];\n", "")
         s = section(s, "        if (port_legal_notice_format_banner(legal_banner, sizeof(legal_banner)) > 0) {",
                     "        std::fflush(fp);", "")

@@ -15,11 +15,11 @@ constexpr bool same_program(const uint64_t (&record)[3],const uint64_t (&program
     return program[0] && program[1] && record[0]==program[0] &&
            record[1]==program[1] && record[2]==program[2];
 }
-// 超限直接回到整管线。为输入和输出两个绘制状态部件预留位置。
-constexpr std::size_t part_limit=1024;
+// 超限直接回到整管线。为绘制时才确定的输入输出状态预留 64 个位置。
+constexpr std::size_t part_limit=384;
 constexpr bool schedule_parts(std::size_t parts,std::size_t queued,std::size_t rasters) {
-    return rasters<=3 && queued<=128 && queued+1+rasters<=128 &&
-           parts<=part_limit-2 && parts+queued+1+rasters<=part_limit-2;
+    return rasters<=3 && queued<=64 && queued+1+rasters<=64 &&
+           parts<=part_limit-64 && parts+queued+1+rasters<=part_limit-64;
 }
 inline constexpr std::size_t key_batch=128;
 }

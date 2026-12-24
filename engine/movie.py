@@ -1,0 +1,88 @@
+"""限制 4K 过场的预读，直接向客户端的输出池转换。"""
+
+
+def terminate(s, once, section):
+    # 使用同一个预打开的追加描述符，退出阶段的次生信号不能覆盖原始异常。
+    s = '#include <new>\n#include <system_error>\n#include <ps5platform/heap.h>\n' + s
+    s = once(s, 'g_ps5_crash_fd = open(crash_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);',
+             'g_ps5_crash_fd = open(crash_path, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND, 0644);')
+    s = once(s, 'write(fd, "[xc3n2-ps5] SIG_ENTER\\n", 21)',
+             'write(fd, "[xc2-ns2-ps5] SIG_ENTER\\n", sizeof("[xc2-ns2-ps5] SIG_ENTER\\n")-1)')
+    return section(s, '    std::set_terminate([]() {', '        nxrt::log_flush();', r'''    std::set_terminate([]() {
+        const int fd=g_ps5_crash_fd;
+        if (fd>=0) {
+            constexpr char marker[]="[xc2-ns2-ps5] std::terminate\n";
+            (void)write(fd,marker,sizeof(marker)-1);
+            const char* cause="no_active_exception";
+            int code=0;
+            if (auto e=std::current_exception()) {
+                try { std::rethrow_exception(e); }
+                catch (const std::bad_alloc&) { cause="bad_alloc"; }
+                catch (const std::system_error& ex) { cause="system_error"; code=ex.code().value(); }
+                catch (const std::out_of_range&) { cause="out_of_range"; }
+                catch (const std::length_error&) { cause="length_error"; }
+                catch (const std::exception&) { cause="std_exception"; }
+                catch (...) { cause="other"; }
+            }
+            char msg[256];
+            int n=std::snprintf(msg,sizeof msg,"exception=%s code=%d thread=%llu\n",cause,code,
+                (unsigned long long)(uintptr_t)pthread_self());
+            if (n>0 && size_t(n)<sizeof msg) (void)write(fd,msg,n);
+            struct ps5_heap_stats heap{};
+            ps5_heap_stats(&heap);
+            n=std::snprintf(msg,sizeof msg,"heap_mib=%llu peak_mib=%llu segments=%u fallbacks=%llu\n",
+                (unsigned long long)(heap.mapped_bytes>>20),(unsigned long long)(heap.peak_bytes>>20),
+                heap.segments,(unsigned long long)heap.libc_fallbacks);
+            if (n>0 && size_t(n)<sizeof msg) (void)write(fd,msg,n);
+        }
+''')
+
+
+def video(s, once, section):
+    s = '#include "av1_queue.hpp"\n' + s
+    s = once(s, 'struct Picture {', '''struct Picture {
+    xc::ps5::MovieFrame frame;''')
+    s = once(s, '                Dav1dPicture pic{};', '''                Picture p;
+                auto& pic=p.frame.pic;''')
+    s = section(s, '''                    Picture p;
+                    p.w = static_cast<uint16_t>((pic.p.w''', '                    if (d.pictures++ == 0)', '''
+                    if (pic.p.w<=0 || pic.p.h<=0 || pic.p.w>65534 || pic.p.h>65534) {
+                        note_error("decoder %u: invalid frame dimensions",d.id);
+                        continue;
+                    }
+                    p.w=static_cast<uint16_t>((pic.p.w+1)&~1);
+                    p.h=static_cast<uint16_t>((pic.p.h+1)&~1);
+                    p.pts=pic.m.timestamp;
+                    if (!d.pictures) NXLOG_I("vcodec","direct NV12 output, startup watermark %zu",
+                        xc::ps5::movie_ahead(p.w,p.h,kAheadStartup));
+''')
+    s = once(s, '                dav1d_picture_unref(&pic);', '')
+    # 尺寸相同时直接写满已有缓冲区。不同尺寸仍保留原来的黑边、裁切和奇数补齐。
+    anchor = '    image.assign(pw * ph + pw * ph / 2, 0);'
+    s = once(s, anchor, '''    const auto& src=p.frame.pic;
+    if (src.data[0] && pw && ph) {
+        image.resize(pw*ph+pw*ph/2);
+        const auto w=std::min<size_t>(pw,src.p.w), h=std::min<size_t>(ph,src.p.h);
+        i420_to_nv12(image.data(),pw,ph,w,h,
+            static_cast<const uint8_t*>(src.data[0]),src.stride[0],
+            static_cast<const uint8_t*>(src.data[1]),src.stride[1],
+            static_cast<const uint8_t*>(src.data[2]),src.stride[1]);
+        if (pw>p.w || ph>p.h) {
+            const auto cw=std::min<size_t>(pw,p.w),ch=std::min<size_t>(ph,p.h);
+            for (size_t y=0;y<ph;++y) {
+                const size_t x=y<ch?cw:0;
+                if (x<pw) std::memset(image.data()+y*pw+x,16,pw-x);
+            }
+            for (size_t y=0;y<ph/2;++y) {
+                const size_t x=y<ch/2?cw:0;
+                if (x<pw) std::memset(image.data()+pw*ph+y*pw+x,128,pw-x);
+            }
+        }
+        return;
+    }
+''' + anchor)
+    return once(s, '            return d.ready.size() < ahead;', '''            if (d.codec==10 && !d.ready.empty()) {
+                const auto& p=d.ready.front();
+                return d.ready.size()<xc::ps5::movie_ahead(p.w,p.h,ahead);
+            }
+            return d.ready.size() < ahead;''')

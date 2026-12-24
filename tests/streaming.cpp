@@ -11,8 +11,8 @@ int main() {
     constexpr uint64_t known[]={1,2,3}, changed[]={1,2,0}, other[]={4,2,3}, single[]={1,0,0};
     static_assert(same_program(known,known) && !same_program(known,changed));
     static_assert(!same_program(known,other) && !same_program(single,single));
-    static_assert(schedule_parts(100,124,3) && !schedule_parts(100,125,3));
-    static_assert(!schedule_parts(1020,1,1) && !schedule_parts(0,0,4));
+    static_assert(schedule_parts(100,60,3) && !schedule_parts(100,61,3));
+    static_assert(schedule_parts(318,0,1) && !schedule_parts(318,1,1) && !schedule_parts(0,0,4));
     std::atomic<uint64_t> done{10};
     assert(publish_completed(done,12)==12);
     assert(publish_completed(done,11)==12 && done==12);

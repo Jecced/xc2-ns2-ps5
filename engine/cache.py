@@ -150,11 +150,11 @@ def first_use(s, once):
     if (limited) {
         g_lto=g_retain=g_cold=false;
         g_up_mode=UpMode::Off;
-        NXLOG_I(kTag,"PS5 first-use parts: ready only, no skipped draws, 128 jobs, 1024 parts");
+        NXLOG_I(kTag,"PS5 first-use parts: bound only, no skipped draws, 64 jobs, 384 parts");
     }
     g_on.store(g_enabled, std::memory_order_release);''')
     s = once(s, 'const int64_t want = config_get_int("nvn", "gpl_threads",',
-             'const int64_t want = limited ? 2 : config_get_int("nvn", "gpl_threads",')
+             'const int64_t want = limited ? 1 : config_get_int("nvn", "gpl_threads",')
     # 预热文件的旧组合已经由整管线工作线程负责，避免整张表重复提交。
     anchor = 'void gpl_prebuild(std::function<bool(GraphicsKey&, const ProgLayout*&)> resolve, bool front) {'
     s = once(s, anchor, anchor + '\n    if (xc::ps5::first_use) return;')
@@ -165,15 +165,8 @@ def first_use(s, once):
     g_rasters.push_back(r);''')
     s = once(s, '    Entry& e = g_libs[key];', '''    if (xc::ps5::first_use && g_libs.size()>=xc::ps5::part_limit) return VK_NULL_HANDLE;
     Entry& e = g_libs[key];''')
-    # 设定着色器时即开始。命令录制端也能补漏，同一组合不重复排队。
-    s = once(s, '    if (!g_seen.insert(prog).second) return;', '''    if (xc::ps5::first_use) {
-        if (xc::ps5::schedule_parts(g_libs.size(),g_hot_q.size(),g_rasters.size()) &&
-            g_hot.insert(prog).second) {
-            ++g_stats.prog_new;
-            queue_program(prog,true);
-        }
-        return;
-    }
+    # 只在首次绑定时准备新程序。仅设定过、未参与绘制的着色器不占用部件缓存。
+    s = once(s, '    if (!g_seen.insert(prog).second) return;', '''    if (xc::ps5::first_use) return;
     if (!g_seen.insert(prog).second) return;''')
     anchor = '    ++g_stats.prog_bound;'
     s = once(s, anchor, anchor + '''
