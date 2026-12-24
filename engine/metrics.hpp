@@ -2,6 +2,7 @@
 #pragma once
 #include <xc/runtime.hpp>
 #include "scene.hpp"
+#include "home_pause.hpp"
 #include <atomic>
 #include <cstdio>
 #include <utility>
@@ -61,6 +62,7 @@ struct Monitor {
         primed=true;
     }
     uint64_t span{},last{};
+    uint64_t home_epoch=home.seq.load();
     unsigned bases{},extras{},repeats{},skips{},queued{},deferred{};
     double real{},gen{},rep{},out{},present_ms{},fg_ms{},hz{};
     uint32_t width{},height{},source_w{},source_h{};
@@ -73,6 +75,17 @@ struct Monitor {
         else if (!gpu_stamp || now<gpu_stamp || now-gpu_stamp>=500000000) { fg_ms=0; gpu_stamp=0; }
     }
     bool sample(uint64_t ns,bool accepted,bool inserted,bool repeated,bool skipped) {
+        // 由送显线程自己丢弃跨主画面的窗口，主线程不直接改动统计容器。
+        const auto epoch=home.seq.load();
+        if (epoch!=home_epoch) {
+            home_epoch=epoch;
+            clear_history();
+            span=bases=extras=repeats=skips=0;
+            no_image=busy=cuts=0;
+            primed=false;
+            turning={};
+        }
+        if ((epoch&1) || home.paused.load()) return false;
         if (!span) { span=ns; last=accepted && !repeated ? ns : 0; return false; }
         if (accepted) ++(repeated ? repeats : bases);
         if (inserted) ++extras;

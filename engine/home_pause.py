@@ -4,10 +4,25 @@
 def apply(path, s, once):
     name = path.name
     header = '#include "home_pause.hpp"\n'
+    if name == "xc3n2_stubs_ps5.cpp":
+        return header + once(s, 'if (now_ns > last_ns && (now_ns - last_ns) > 6000000000ULL) {',
+            'if (xc::ps5::home.stalled(last_ns,now_ns) && last_ns==g_ps5_last_frame_ns.load()) {')
+    if name == "gauge.cpp" and path.parent.name == "diag":
+        # 卡顿统计只使用前台时间。真实系统时钟与退出监控继续工作。
+        s = header + once(s, '''    LARGE_INTEGER v;
+    QueryPerformanceCounter(&v);
+    return (uint64_t)v.QuadPart;''', '''    return xc::ps5::home.tick([] {
+        LARGE_INTEGER v;
+        QueryPerformanceCounter(&v);
+        return uint64_t(v.QuadPart);
+    });''')
+        return once(s, '            } else if (seen_frames) {',
+                    '            } else if (seen_frames && !xc::ps5::home.paused.load()) {')
     if name == "xc2_frame_rate.cpp":
         s = header + '#include "nxrt/diag.h"\n' + s
         s = once(s, 'void arm_frame_boundary(uint64_t main_base) {', '''
 extern "C" int sceSystemServiceGetStatus(void*);
+extern "C" void xc3n2_ps5_frame_heartbeat(void);
 static bool home_wait() {
     using namespace std::chrono;
     static const bool enabled=nxrt::config_get_bool("ps5","pause_on_home",true);
@@ -35,6 +50,8 @@ static bool home_wait() {
         nxrt::diag_progress();
         std::this_thread::sleep_for(milliseconds(32));
     } while (query());
+    // 恢复前刷新独立的 GPU 监测计时，避免在第一帧提交之前误报。
+    xc3n2_ps5_frame_heartbeat();
     xc::ps5::home.change(false,now);
     xc::ps5::scene_cut();
     if (auto* limiter=nxrt::play::limiter()) limiter->reset_schedule();

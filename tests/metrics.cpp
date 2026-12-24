@@ -16,6 +16,16 @@ int main() {
     assert(repeated.fg_ms==2);
     repeated.gpu_sample(500000001,false,0);
     assert(!repeated.gpu_stamp && !repeated.fg_ms);
+    uint64_t ns=2016666667ull;
+    auto read=[&]{ return ns; };
+    home.change(true,read);
+    ns+=11814000000ull;
+    assert(!repeated.sample(ns,true,false,false,false));
+    home.change(false,read);
+    for (unsigned i=0;i<=60;++i)
+        assert(repeated.sample(ns+i*1000000000ull/60,true,false,false,false)==(i==60));
+    assert(repeated.real==60 && repeated.rep==0 && repeated.times.summarize().p99_us==16666);
+    assert(!repeated.primed);
     Monitor m;
     Camera cam;
     float vp[16]{};

@@ -10,6 +10,9 @@ namespace xc::ps5 {
 struct HomeClock {
     std::atomic<uint64_t> seq{}, frozen_at{}, removed{};
     std::atomic<bool> paused{};
+    bool stalled(uint64_t last,uint64_t now) const {
+        return last && now>last && now-last>6000000000ull && !paused.load();
+    }
     template<class Read>
     void change(bool pause,Read now) {
         if (paused.load()==pause) return;

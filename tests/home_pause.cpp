@@ -14,6 +14,7 @@ int main() {
     uint64_t raw=123;
     auto read=[&]{return raw;};
     clock.change(true,read);
+    assert(!clock.stalled(100,11814000100ull));
     raw+=600000;
     clock.change(true,read);
     assert(clock.tick(read)==123);
@@ -23,6 +24,9 @@ int main() {
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
     assert(!out);
     clock.change(false,read);
+    assert(!clock.stalled(11814000100ull,11814000101ull));
+    assert(!clock.stalled(100,6000000100ull));
+    assert(clock.stalled(100,6000000101ull));
     media.join();
     assert(clock.tick(read)==123 && out);
     for (unsigned i=0;i<1000;++i) {
