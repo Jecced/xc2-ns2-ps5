@@ -3,7 +3,7 @@
 
 def memory_log(s, once):
     # 导入的游戏内存与原页共享，导入范围可重叠。单列映射量，避免当作额外物理占用。
-    s = once(s, '#include "nvn_pool_policy.h"', '#include "nvn_pool_policy.h"\n#include <vk_mem_alloc.h>')
+    s = once(s, '#include "nvn_pool_policy.h"', '#include "nvn_pool_policy.h"\n#include <vk_mem_alloc.h>\n#include <ps5platform/heap.h>')
     # 当前 RADV 把同一计数填入两个堆字段，APU 路径又相加。只纠正展示，不改驱动预算策略。
     s = once(s, "VramLiveInfo vram_live_info_impl() {", """
 extern "C" void radv_ps5_winsys_heap_usage(uint64_t*, uint64_t*, uint64_t*) __attribute__((weak));
@@ -13,6 +13,11 @@ VramLiveInfo vram_live_info_impl(bool report = false) {""")
                     uint64_t pool=0, available=0, driver=0;
                     radv_ps5_winsys_heap_usage(&pool,&available,&driver);
                     if (report) {
+                        struct ps5_heap_stats heap{};
+                        ps5_heap_stats(&heap);
+                        NXLOG_I(kTag, "host heap mapped_mib=%llu peak_mib=%llu segments=%u arenas=%u libc_fallbacks=%llu",
+                            (unsigned long long)(heap.mapped_bytes>>20),(unsigned long long)(heap.peak_bytes>>20),
+                            heap.segments,heap.arenas,heap.libc_fallbacks);
                         NXLOG_I(kTag, "RADV driver_kib=%llu vk_heap_usage_kib=%llu direct_pool_mib=%llu available_range_mib=%llu",
                             (unsigned long long)(driver>>10),(unsigned long long)(used>>10),
                             (unsigned long long)(pool>>20),(unsigned long long)(available>>20));
@@ -26,10 +31,10 @@ VramLiveInfo vram_live_info_impl(bool report = false) {""")
     vmaCalculateStatistics(device().allocator(), &stats);
     const auto& mem=stats.total.statistics;
     const auto textures=device().stream_texture_pool_stats();
-    NXLOG_I(kTag, "VMA stats blocks=%u allocations=%u used_mib=%llu stream_mib=%llu reserved_mib=%llu host_import_mib=%lld",
+    NXLOG_I(kTag, "VMA stats blocks=%u allocations=%u used_mib=%llu stream_mib=%llu reserved_mib=%llu host_import_mib=%lld stream_blocks=%llu",
         mem.blockCount,mem.allocationCount,(unsigned long long)(mem.allocationBytes>>20),
         (unsigned long long)(textures.bytes>>20),(unsigned long long)(mem.blockBytes>>20),
-        (long long)(vk_gauge_memory_bytes().get()>>20));""")
+        (long long)(vk_gauge_memory_bytes().get()>>20),(unsigned long long)textures.blocks);""")
 
 
 def pool(s, once):

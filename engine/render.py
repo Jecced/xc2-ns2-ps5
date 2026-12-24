@@ -3,6 +3,9 @@
 
 def device(s, once):
     s = '#include "options.hpp"\n' + s
+    # 让流式纹理池按更小的连续块增长。超大纹理仍可走原来的默认分配器。
+    s = once(s, "constexpr VkDeviceSize kStreamTextureBlock = 64ull << 20;",
+             "constexpr VkDeviceSize kStreamTextureBlock = 32ull << 20;")
     # PS5 共用内存。缩小默认池增长粒度，保留独立分配和纹理专用池。
     s = once(s, "    aci.physicalDevice = physical_;", """
     aci.preferredLargeHeapBlockSize = 64ull << 20;
