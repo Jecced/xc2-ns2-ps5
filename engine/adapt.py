@@ -96,9 +96,14 @@ def adapt(path, s):
     elif name == "nvn_pipeline.cpp":
         s = cache.pipeline(s, once, section)
     elif name == "nvn_prewarm.cpp":
-        s = cache.prewarm(s, once)
+        s = cache.key_writer(cache.prewarm(s, once), once)
+    elif name == "nvn_gpl.cpp":
+        s = cache.first_use(s, once)
     elif name == "vk_device.cpp":
         s = render.device(s, once)
+        s = '#include "first_use.hpp"\n' + s
+        anchor = '        features_.graphics_pipeline_library = gp.graphicsPipelineLibraryIndependentInterpolationDecoration == VK_TRUE;'
+        s = once(s, anchor, anchor + '\n        xc::ps5::fast_link = gp.graphicsPipelineLibraryFastLinking == VK_TRUE;')
     elif name == "vk_renderer.cpp":
         s = guard.guard(render.renderer(s, once), once)
         s = pacing.renderer(s, once)

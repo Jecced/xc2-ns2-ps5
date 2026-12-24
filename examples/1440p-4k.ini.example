@@ -22,6 +22,7 @@ async_pipeline_threads = 1
 tex_prep_mb = 32
 
 [ps5]
+first_use_parts = true
 fps_hud_pos = 1
 show_frametime = true
 debug_log = true

@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../engine/upload_budget.hpp"
 #include "../engine/gpu_wait.hpp"
+#include "../engine/first_use.hpp"
 #include <cassert>
 using namespace xc::ps5;
 int main() {
+    static_assert(use_parts(false,true,true,true));
+    static_assert(!use_parts(true,true,true,true) && !use_parts(false,true,false,true));
+    static_assert(!use_parts(false,false,true,true) && !use_parts(false,true,true,false));
+    constexpr uint64_t known[]={1,2,3}, changed[]={1,2,0}, other[]={4,2,3}, single[]={1,0,0};
+    static_assert(same_program(known,known) && !same_program(known,changed));
+    static_assert(!same_program(known,other) && !same_program(single,single));
+    static_assert(schedule_parts(100,124,3) && !schedule_parts(100,125,3));
+    static_assert(!schedule_parts(1020,1,1) && !schedule_parts(0,0,4));
     std::atomic<uint64_t> done{10};
     assert(publish_completed(done,12)==12);
     assert(publish_completed(done,11)==12 && done==12);

@@ -137,6 +137,112 @@ xc::ps5::PipelineKey xc_key;''')
     xc::ps5::cache_status="已保存";""")
 
 
+def first_use(s, once):
+    s = '#include "first_use.hpp"\n' + s
+    s = once(s, '    g_enabled = config_get_bool("nvn", "gpl", true) && device().features().graphics_pipeline_library;', '''
+    const bool full=config_get_bool("nvn","gpl",true);
+    const bool support=device().features().graphics_pipeline_library;
+    const bool limited=xc::ps5::use_parts(full,support,xc::ps5::fast_link.load(),
+        config_get_bool("ps5","first_use_parts",true));
+    xc::ps5::first_use=limited;
+    g_enabled=(full && support) || limited;''')
+    s = once(s, '    g_on.store(g_enabled, std::memory_order_release);', '''
+    if (limited) {
+        g_lto=g_retain=g_cold=false;
+        g_up_mode=UpMode::Off;
+        NXLOG_I(kTag,"PS5 first-use parts: ready only, no skipped draws, 128 jobs, 1024 parts");
+    }
+    g_on.store(g_enabled, std::memory_order_release);''')
+    s = once(s, 'const int64_t want = config_get_int("nvn", "gpl_threads",',
+             'const int64_t want = limited ? 2 : config_get_int("nvn", "gpl_threads",')
+    # 预热文件的旧组合已经由整管线工作线程负责，避免整张表重复提交。
+    anchor = 'void gpl_prebuild(std::function<bool(GraphicsKey&, const ProgLayout*&)> resolve, bool front) {'
+    s = once(s, anchor, anchor + '\n    if (xc::ps5::first_use) return;')
+    s = once(s, '    g_rasters.push_back(r);', '''    if (xc::ps5::first_use) {
+        if (g_rasters.size()<3) g_rasters.push_back(r);
+        return;
+    }
+    g_rasters.push_back(r);''')
+    s = once(s, '    Entry& e = g_libs[key];', '''    if (xc::ps5::first_use && g_libs.size()>=xc::ps5::part_limit) return VK_NULL_HANDLE;
+    Entry& e = g_libs[key];''')
+    # 设定着色器时即开始。命令录制端也能补漏，同一组合不重复排队。
+    s = once(s, '    if (!g_seen.insert(prog).second) return;', '''    if (xc::ps5::first_use) {
+        if (xc::ps5::schedule_parts(g_libs.size(),g_hot_q.size(),g_rasters.size()) &&
+            g_hot.insert(prog).second) {
+            ++g_stats.prog_new;
+            queue_program(prog,true);
+        }
+        return;
+    }
+    if (!g_seen.insert(prog).second) return;''')
+    anchor = '    ++g_stats.prog_bound;'
+    s = once(s, anchor, anchor + '''
+    if (xc::ps5::first_use && !xc::ps5::schedule_parts(g_libs.size(),g_hot_q.size(),g_rasters.size())) return;''')
+    s = once(s, '    if (async && pending && frames_flowing()) {',
+             '    if (!xc::ps5::first_use && async && pending && frames_flowing()) {')
+    # 部件键依赖实际的着色器变体和布局，预测失败不能复用错误的版本。
+    s = once(s, '    t_link_key = &key;', '''    if (xc::ps5::first_use) {
+        const auto pk=pre_key(sm,layout,r), fk=fs_key(sm,layout);
+        std::lock_guard<std::mutex> lk(g_mu);
+        if (g_stop || g_libs.size()>xc::ps5::part_limit-2 ||
+            !part_done_locked(pk) || !part_done_locked(fk) ||
+            !g_libs.at(pk).pipe || !g_libs.at(fk).pipe) return VK_NULL_HANDLE;
+    }
+    t_link_key = &key;''')
+    return s
+
+
+def key_writer(s, once):
+    s = '#include "first_use.hpp"\n' + s
+    # 上游返回的是被提到队首的任务数。已完成的预热任务也能覆盖程序，
+    # 且仅共享一个阶段的记录不能代表这个程序。
+    s = once(s, '    gpl_program(stages, prewarm_program(stages) != 0);', '''
+    bool covered=prewarm_program(stages)!=0;
+    if (xc::ps5::first_use && stages && stages[0] && stages[1]) {
+        const uint64_t program[]={parse_hash(stages[0]->hash),parse_hash(stages[1]->hash),
+                                  stages[2]?parse_hash(stages[2]->hash):0};
+        std::lock_guard<std::mutex> lk(g_mu);
+        const auto range=g_by_any.equal_range(program[0]);
+        covered=false;
+        for (auto it=range.first;it!=range.second;++it) {
+            if (xc::ps5::same_program(g_recs[it->second].h,program)) { covered=true; break; }
+        }
+    }
+    gpl_program(stages,covered);''')
+    # 新键已在 g_recs，保存线程只在持锁时拷贝一小批。正常退出时排空。
+    s = once(s, 'void append_record(const Rec& r) {', 'bool append_records(const Rec* records,size_t count) {')
+    s = once(s, '''    if (!f) return;
+    if (fresh) {''', '''    if (!f) return false;
+    if (fresh) {''')
+    s = once(s, '    f.write(reinterpret_cast<const char*>(&r), sizeof r);', '''
+    f.write(reinterpret_cast<const char*>(records),sizeof(Rec)*count);
+    f.close();
+    return bool(f);''')
+    s = once(s, '    append_record(r);', '    // 由保存线程在锁外合并落盘。')
+    s = once(s, '''    while (!g_stop) {
+        g_cv.wait_for(lk, std::chrono::seconds(2), [] { return g_stop; });
+        if (g_stop) break;''', '''
+    size_t saved=g_stats.loaded;
+    bool writable=true;
+    Rec batch[xc::ps5::key_batch];
+    auto next_report=std::chrono::steady_clock::now()+std::chrono::seconds(2);
+    for (;;) {
+        g_cv.wait_for(lk,std::chrono::milliseconds(250),[]{ return g_stop; });
+        while (writable && saved<g_recs.size()) {
+            const size_t count=std::min(xc::ps5::key_batch,g_recs.size()-saved);
+            std::memcpy(batch,g_recs.data()+saved,sizeof(Rec)*count);
+            lk.unlock();
+            writable=append_records(batch,count);
+            if (!writable) NXLOG_W(kTag,"key append failed, pausing writes until restart");
+            lk.lock();
+            if (writable) saved+=count;
+        }
+        if (g_stop) break;
+        if (std::chrono::steady_clock::now()<next_report) continue;
+        next_report=std::chrono::steady_clock::now()+std::chrono::seconds(2);''')
+    return s
+
+
 def prewarm(s, once):
     s = '#include "pipeline.hpp"\n' + s
     s = once(s, '    uint64_t logged = 0;', '''    uint64_t logged = 0;
