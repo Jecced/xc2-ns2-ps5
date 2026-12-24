@@ -126,6 +126,7 @@ def adapt(path, s):
                  'GetThreadId(handle 0x%x) -> tid %llu", h, static_cast<unsigned long long>(t->id)')
     elif name == "video_codec.cpp":
         s = movie.video(s, once, section)
+        s = movie.diagnostics(s, once, section)
         s = once(s, "pool image %zux%zu, y0", "pool image %dx%d, y0")
         s = once(s, "pool 0x%llx %zux%zu image", "pool 0x%llx %dx%d image")
     elif name == "play_ui_about.cpp":
@@ -395,7 +396,7 @@ bool scan(Node& dir, std::string& msg) {
     if (v.amp_high>=st.vib[1-hand][1].load()) xc::ps5::high_hz=v.freq_high;
 """ + anchor)
     elif name == "xc2_frame_rate.cpp":
-        s = '#include "render_budget.hpp"\n#include "scene.hpp"\n#include "xc2_game_state.h"\n' + s
+        s = '#include "detail_log.hpp"\n#include "render_budget.hpp"\n#include "scene.hpp"\n#include "xc2_game_state.h"\n' + s
         # 只在逐帧交接期间延长跟随窗口，减小五帧均值受在途帧抖动和单侧截断的影响。
         s = once(s, "limiter->recent_mean_ms(5, 250.0)",
                  "limiter->recent_mean_ms(xc::ps5::fifo_clock.load(std::memory_order_relaxed) ? 20 : 5, 250.0)")
@@ -423,7 +424,7 @@ bool scan(Node& dir, std::string& msg) {
                 std::chrono::steady_clock::now().time_since_epoch()).count());
             if (!gate.start) gate.start=now;
             if (now-gate.start>=1000000000ull) {
-                NXLOG_I("xc2.clock","frames=%u external=%u polls=%u steps=%u ratio=%.4f fifo=%u event=%d",
+                XC_DETAIL_I("xc2.clock","frames=%u external=%u polls=%u steps=%u ratio=%.4f fifo=%u event=%d",
                     gate.frames,gate.handed,gate.polls,gate.steps,gate.seconds*1e9/(now-gate.start),gate.synced,int(event));
                 gate={};
                 gate.start=now;
@@ -574,6 +575,8 @@ int xc3n2_vamm_contains(uint64_t addr) {""")
         s = s.replace('"xc3n2"', '"xc2ns2"').replace("Xenoblade Chronicles 3", "Xenoblade Chronicles 2")
         s = s.replace("xc3n2_boot.log", "xc2ns2_boot.log")
     s = home_pause.apply(path, package_port.apply(path, s, once, section), once)
+    if name=="api_device.cpp" and path.parent.name=="nvn":
+        s = '#include "detail_log.hpp"\n' + once(s,'NXLOG_I("nvn.gprof",','XC_DETAIL_I("nvn.gprof",')
     s = movie_crop.apply(path, s, once)
     return s
 

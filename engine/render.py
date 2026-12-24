@@ -104,6 +104,7 @@ def menu(s, once, section):
         s.show_port_credit=config_get_bool("ps5","show_boot_credit",true);
         s.toast_done=!s.show_port_credit;
         xc::ps5::monitor.logging=config_get_bool("ps5","debug_log",false);
+        s.detailed_log=config_get_bool("ps5","detailed_log",false);
         s.show_frametime=config_get_bool("ps5","show_frametime",true);
         xc::ps5::hold_menu=config_get_bool("ps5","hold_menu",true);
         xc::ps5::layout=std::clamp<int64_t>(config_get_int("ps5","button_layout",0),0,3);

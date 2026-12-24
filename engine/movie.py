@@ -59,19 +59,6 @@ def video(s, once, section):
             }''')
     s = once(s, '        d->eos_queued = false;', '''        d->playback={};
         d->eos_queued = false;''')
-    # 取帧计数在参数校验前已经增加，只有成功写入目标平面才能作为交付证据。
-    s = once(s, '    nxrt::nvn::be::textures_cpu_wrote(ydst, static_cast<uint64_t>(h) * ystride);',
-             '''    if (cw && ystride>=cw && h && y0+h<=ph && ysize>=h*ystride) {
-        static std::atomic<unsigned> copied{0};
-        const unsigned n=++copied;
-        if (n<=4 || !(n%60)) {
-            uint32_t sample=0;
-            for (size_t y=0;y<h;y+=37)
-                for (size_t x=0;x<cw;x+=67) sample=sample*33u+ydst[y*ystride+x];
-            NXLOG_I("vcodec","NV12 copied=%u luma_sample=%08x",n,sample);
-        }
-    }
-    nxrt::nvn::be::textures_cpu_wrote(ydst, static_cast<uint64_t>(h) * ystride);''')
     s = '#include "av1_queue.hpp"\n#include "movie_pool.hpp"\n#include "texture_pressure.hpp"\nextern "C" unsigned dav1d_cpu_flags;\n' + s
     s = once(s, '    if (d.codec == 10 && d.pictures == 0) NXLOG_I(',
              '''    ++xc::ps5::av1_sessions;
@@ -151,3 +138,20 @@ def video(s, once, section):
                 return d.ready.size()<xc::ps5::movie_ahead(p.w,p.h,ahead);
             }
             return d.ready.size() < ahead;''')
+
+
+def diagnostics(s, once, section):
+    # 正式版不读回像素做摘要。保留解码器生命周期、片尾统计和所有警告与错误。
+    s = section(s, "    // NXRT_FILM_HASH=1:", "    const size_t pw = p->w, ph = p->h;", "")
+    s = section(s, """        {
+            static std::atomic<uint32_t> n{0};
+            const uint32_t k = n.fetch_add(1, std::memory_order_relaxed);
+            if (k < 40) {""", """        {
+            static std::atomic<uint32_t> n{0};
+            if (n.fetch_add(1, std::memory_order_relaxed) < 8)""", "")
+    s = once(s, 'config_get_bool("media", "movie_trace", true)', 'xc::ps5::detailed_log()')
+    s = s.replace('NXLOG_I("vcodec",', 'XC_DETAIL_I("vcodec",')
+    for prefix in ('"timeline end ', ' "decoder %u AV1 peak_kib=', ' "AV1 decoder %u created', ' "decoder %u finalized'):
+        key = 'XC_DETAIL_I("vcodec",' + prefix
+        s = once(s, key, 'NXLOG_I("vcodec",' + prefix)
+    return '#include "detail_log.hpp"\n' + s

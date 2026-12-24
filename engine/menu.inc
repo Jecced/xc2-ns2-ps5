@@ -6,6 +6,7 @@ int page=0;
 bool menu_session=false,boot_captured=false;
 int boot_res{},boot_rate{},boot_lang{};
 bool initial_warm{};
+bool detailed_log{},initial_detail{};
 bool show_port_credit=true;
 bool lead_one{},initial_lead{};
 double last_real{},last_gen{},last_out{};
@@ -14,7 +15,7 @@ void draw_ps5_menu(const FrameInfo& f) {
     float w=float(f.extent.width),h=float(f.extent.height);
     if (!boot_captured) {
         boot_res=res_idx; boot_rate=fps_idx; boot_lang=lang_idx;
-        initial_warm=boot_warm; initial_lead=lead_one; boot_captured=true;
+        initial_warm=boot_warm; initial_lead=lead_one; initial_detail=detailed_log; boot_captured=true;
     }
     bool focus=!menu_session;
     if (focus) {
@@ -78,7 +79,7 @@ void draw_ps5_menu(const FrameInfo& f) {
         ImGui::TextColored(gold,"R1");
         ImGui::Separator();
         const bool pending=boot_res!=res_idx || boot_rate!=fps_idx || boot_lang!=lang_idx ||
-                           initial_warm!=boot_warm || initial_lead!=lead_one;
+                           initial_warm!=boot_warm || initial_lead!=lead_one || initial_detail!=detailed_log;
         ImGui::TextColored(pending?gold:aqua,"%s",pending?"有设置等待重启":"更改后自动保存");
         ImGui::SameLine(330*ui_scale);
         ImGui::TextDisabled("%s",status_msg.empty()?"按 L1 / R1 切换页面":status_msg.c_str());
@@ -329,7 +330,10 @@ void draw_ps5_menu(const FrameInfo& f) {
             ImGui::Text("管线缓存  %s",fg::cache_status.load());
             option("写入性能日志文件","debug_log",fg::monitor.logging);
             if (fg::monitor.logging && fg::log_failed) ImGui::TextUnformatted("日志写入失败");
-            ImGui::TextDisabled("预热与游戏语言在重启后生效。");
+            bool detail=detailed_log;
+            if (ImGui::Checkbox("详细调试日志",&detail) &&
+                save("ps5","detailed_log",detail?"true":"false",true)) detailed_log=detail;
+            ImGui::TextDisabled("预热、详细日志与游戏语言在重启后生效。");
             ImGui::SeparatorText("声音与语言");
             int volume=audio_vol;
             if (ImGui::SliderInt("主音量",&volume,0,100,"%d%%")) {
