@@ -905,6 +905,38 @@ PS5 11.60 正式程序 CRC32 为 853394499。保留主归档完整索引和已�
 - 启用托管图片的个人构建通过正式链接、旧 SPIR-V 包检查和 SELF 完整性校验，`eboot.bin` 为 159,463,535 字节，SHA256 为 `9fbb783013240fdbe4d4255c9d7f6ce509962c498e2e1570329d71f4d202ce3a`。该产物仍依赖个人游戏代码和外部着色器。未安装、未发布。
 - 13 项基础测试、中英文设置四档尺寸、按键映射、导航、暂停、管线键、画面重建及视频裁剪回归通过。
 
+## 第 183～190 批的独立试验（2026-12-25）
+
+目标是仅用主机和用户自己的原包完成准备。以下均为本地构建或 WSL 测试，没有安装到 PS5。脚本使用仓库外的私有构建目录，不发布测试输入、生成对象、标题美术或着色器。
+
+### CPU
+
+- `bash engine/compiler/build.sh "$out"` 编译本机和 PS5 目标的 Clang 18.1.8 接口。测试故意包含一次缺失头文件错误，之后重复编译同一单元得到相同的 ELF。LLVM 和 Capstone 依赖由本地 Savage Wind 构建提供。
+- `bash engine/compiler/lift.sh "$out" "$work/port/xc2/third_party/fefw-recomp/recomp/include"` 从 Savage Wind 的 `9abe0fb672ad3394cef85037640ef05edefb1183` 读取转换器。函数边界规则参照 XC2 上游的 `nxrecomp/funcs.py` 和 3.0.1 回调表。运行 `"$out/lift-scan" "$XC_EXEFS" "$private/lift"`，逐入口对照已有私有转换结果。main 48973、sdk 45922、subsdk0 2033、rtld 46、subsdk1 2154、subsdk2 9970、subsdk3 1533，共 110631 项，无缺漏或多余。
+- 去掉最后一个参考目录参数后做实际翻译检查，当前应返回失败。main、sdk、subsdk2 的间接跳转分析遇到未支持的 PACIBSP 或 AUTIBSP。其余模块仍有异常分支。诊断发射器使用 Savage Wind 的 Cpu 布局，和现有引擎的 Ctx、异常恢复及站点回调还有差异。
+- `bash engine/compiler/trial.sh "$out" "$XC_EXEFS/rtld"` 在本机生成 PS5 目标文件，验证 46 个函数和缺失引用。原 36 个异常位置中有 20 个 UDF 和 16 个 RETAB，不能把它们全算成有效路径上的错误。后续补入 3 个原本会调用不存在函数的越界处理，变为 39 个位置。对象 90592 字节。仅剩 rt_dispatch、rt_svc、rt_udf 三个宿主依赖。首次 0.397 秒、再次 0.013 秒，截断缓存后重建。诊断缓存没有执行权限或可信性保证，严禁直接用于加载游戏。
+- `XC_COMPILER_DIR="$out" bash engine/link_title.sh "$work" --check-compiler "$dest"` 只生成 compiler-only.elf，校验 SDK 导入、主入口和 LLVM 存在，排除静态来宾模块。它仅检查原包、编译 rtld、准备数据和写测量日志，禁止作为可玩版本安装。
+
+### 图形
+
+- 参考 [DKB 的 Eglantine 源码](https://github.com/teasergames/dbk-recomp/tree/39037e9a662cf24f5ccd6d39aa5c6ebdc124b08b/runtime/third_party/eglantine)，在 `$out/ampere/` 放入 `common/common_types.h` 和 `shader_recompiler/frontend/ampere/lower_to_maxwell.h`，后者直接放在该目录根部。保留上游许可证。脚本核验 SHA-256，在构建目录内应用适配。
+- `python3 -B tests/ampere_input.py "$blocks" "$results" | bash tests/ampere.sh "$out"` 用原有参考清单中的 12137 个有效样本。第一轮 12052 个通过，补移位、地址和原子运算后均可产生中间指令。此阶段没有做图形等价验证。
+- 将上条命令末尾脚本改为 `tests/spirv_trial.sh`，用本机 shaderc 和 SPIRV-Tools 验证。另编译了 PS5 目标的独立对象。最终 12115 项通过 Vulkan 1.3 结构检查。20 个包含矩阵乘法的计算程序展开后编译成本过高，放宽长度的试验在 130 秒超时。2 个几何程序尚无后端。整套测试保持失败状态。未把输出接入引擎，需要继续校对资源绑定、计算组大小、子组行为和画面。
+
+### 同一原包连续两次准备的计时
+
+在 WSL 运行 `XC_COMPILER_DIR="$out" SW_SOURCE="$sw" bash tests/input_probe.sh "$work" "$input"`。每组均从新的空目录开始，在该目录再跑一次。表内采用命令的实际耗时（real），不含构建诊断程序。没有清空操作系统文件缓存，每组一次，不能用组间差值推算编译成本。
+
+| 检查范围 | 首次（秒） | 再次（秒） |
+| --- | ---: | ---: |
+| 仅准备原包数据，不传 XC_COMPILER_DIR | 170.783 | 0.375 |
+| 增加七模块入口扫描和 rtld 编译，未复用目标文件 | 172.446 | 0.930 |
+| 同上，复用 rtld 目标文件（434191f） | 175.661 | 0.555 |
+
+三组均从 6 项待处理变为 0 项，两轮均无准备失败。最后一组 rtld 缓存命中数由 0 变为 1，计时在提交 3143506 修正尾调用之前完成。另行验证了修正后的 rtld 单独编译和复用，见上文。上述计时均不含其他六个模块编译、SPIR-V 生成、游戏执行及进入标题画面。
+
+第 191 批完整首启流程和第 192 批真机双启动尚未验收。先验证七模块可正确执行并接入引擎，再在无外部着色器时验证原生图形路径。真机应使用独立空缓存，记录启动至同一标题画面的时间，再保留缓存重复启动，最后关闭游戏。
+
 ## 后续验证
 
 - 参照[验收目标](ACCEPTANCE.md)，核验剧情进度保存与读回、多语言切换和战斗提示。
