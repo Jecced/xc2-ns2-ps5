@@ -96,6 +96,23 @@ int main(int argc,char** argv) {
     for (char32_t ch : U"格尔特蒙特返航港·ΔY推荐传送地标")
         if (ch) assert(font->IsGlyphInFont(ch));
     OverlayTest s;
+    s.visible=false;
+    xc::ps5::nav_requests=1;
+    s.handle_shortcuts(false);
+    assert(!xc2::nav::enabled() && ini.at("xc2.nav_overlay")=="false");
+    writable=false;
+    xc::ps5::nav_requests=1;
+    s.handle_shortcuts(false);
+    assert(!xc2::nav::enabled());
+    writable=true;
+    xc::ps5::nav_requests=1;
+    xc::ps5::open_requested=true;
+    s.handle_shortcuts(false);
+    assert(s.visible && xc2::nav::enabled() && ini.at("xc2.nav_overlay")=="true");
+    xc::ps5::nav_requests=1;
+    s.handle_shortcuts(false);
+    assert(s.visible && xc2::nav::enabled());
+    s.status_msg.clear();
     auto frame=[&] {
         io.DisplaySize={1920*s.ui_scale,1080*s.ui_scale};
         ImGui::NewFrame();
@@ -236,7 +253,7 @@ int main(int argc,char** argv) {
     assert(s.sharp_pct==67 && nxrt::extras::current.upscale.sharpness==0.67);
     assert(s.audio_vol==50 && nxrt::audio::gain==0.5f && xc::ps5::strength==85);
     tap(prev);tap(prev);assert(s.page==4);
-    focus("启动时预热着色器");tap(press);assert(s.boot_warm);
+    focus("启动时预热已记录的管线");tap(press);assert(s.boot_warm);
     focus("游戏语言");tap(press);tap(down);tap(press);assert(s.lang_idx==0);
     focus("退出到 PS5 桌面");tap(press);
     tap(next);assert(s.page==4);

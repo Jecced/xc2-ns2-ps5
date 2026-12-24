@@ -10,6 +10,22 @@ bool detailed_log{},initial_detail{};
 bool show_port_credit=true;
 bool lead_one{},initial_lead{};
 double last_real{},last_gen{},last_out{};
+bool save_navigation(bool enabled) {
+    if (!config_write("xc2","nav_overlay",enabled?"true":"false")) {
+        status_msg="写入失败，请检查配置目录";
+        return false;
+    }
+    ::xc2::nav::set_enabled(enabled);
+    status_msg="已保存";
+    return true;
+}
+void handle_shortcuts(bool blocked) {
+    const bool open=xc::ps5::open_requested.exchange(false);
+    const auto changes=xc::ps5::nav_requests.exchange(0);
+    if (blocked || visible.load()) return;
+    if (changes&1) save_navigation(!::xc2::nav::enabled());
+    if (open) visible.store(true,std::memory_order_release);
+}
 void draw_ps5_menu(const FrameInfo& f) {
     namespace fg=xc::ps5;
     float w=float(f.extent.width),h=float(f.extent.height);
@@ -144,14 +160,13 @@ void draw_ps5_menu(const FrameInfo& f) {
             }
         }
         ImGui::TextDisabled("屏幕显示与文件日志独立。关闭显示不会停止记录日志。");
-        ImGui::SeparatorText("任务导航");
+        ImGui::SeparatorText("任务导航    /    移植自 GitHub    weile10000/xc2-ns2-recomp");
         bool navigation=::xc2::nav::enabled();
         if (ImGui::Checkbox("显示任务导航",&navigation)) {
-            if (save("xc2","nav_overlay",navigation?"true":"false")) ::xc2::nav::set_enabled(navigation);
-            else navigation=::xc2::nav::enabled();
+            if (!save_navigation(navigation)) navigation=::xc2::nav::enabled();
         }
         ImGui::SameLine();
-        ImGui::TextDisabled("控制目标菱形、距离、方向和下方两项提示");
+        ImGui::TextDisabled("游戏中按 R1 + 触摸板或 L1 + 触摸板切换");
         ImGui::BeginDisabled(!navigation);
         option("推荐传送地标","landmark_hint",fg::landmark_hint);
         ImGui::SameLine();
@@ -178,14 +193,8 @@ void draw_ps5_menu(const FrameInfo& f) {
                 ImGui::TextColored(gold,"非战斗   × = A    ○ = B    △ = X    □ = Y");
             }
             ImGui::TextUnformatted("L1 / R1 对应 L / R，L2 / R2 对应 ZL / ZR。");
-            bool hold=fg::hold_menu.load();
-            if (ImGui::Checkbox("长按触摸板打开设置",&hold)) {
-                bool ok=config_write("ps5","hold_menu",hold?"true":"false");
-                if (ok) fg::hold_menu=hold;
-                saved(ok);
-            }
-
-            ImGui::TextUnformatted("备用入口    触摸板 + Options    或    L1 + R1 + Options");
+            ImGui::TextUnformatted("长按触摸板 0.65 秒打开 PS5 设置。");
+            ImGui::TextUnformatted("切换任务导航    R1 + 触摸板    或    L1 + 触摸板");
             ImGui::TextUnformatted("短按触摸板打开地图（减号），Options 打开菜单（加号）。");
             ImGui::TextUnformatted("设置内固定 × 确认、○ 返回。战斗按游戏提示操作。");
             int vibration=fg::strength.load();
@@ -325,7 +334,7 @@ void draw_ps5_menu(const FrameInfo& f) {
                 fg::vamm_mib.load(),fg::dmem_failures.load());
             if (focus) ImGui::SetKeyboardFocusHere();
             bool warm=boot_warm;
-            if (ImGui::Checkbox("启动时预热着色器",&warm) &&
+            if (ImGui::Checkbox("启动时预热已记录的管线",&warm) &&
                 save("nvn","prewarm_boot",warm?"true":"false",true)) boot_warm=warm;
             ImGui::Text("管线缓存  %s",fg::cache_status.load());
             option("写入性能日志文件","debug_log",fg::monitor.logging);

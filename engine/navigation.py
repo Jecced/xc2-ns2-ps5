@@ -3,6 +3,9 @@
 
 def apply(s, once, section):
     s = '#include "imgui.h"\n#include "scene.hpp"\n' + s
+    s = section(s, "void toggle() {", "void cycle_color() {", "")
+    s = once(s, ", toggle=F3, color=Shift+F3", "")
+    s = once(s, "const char* nav_key_hint = S.key_hint;", 'const char* nav_key_hint = "";')
     # 菜单和快捷键共用当前模式。关闭总开关不会删除自定义标记。
     s = once(s, "bool enabled() {", """void set_enabled(bool on) {
     g_mode.store(on ? 2 : 0, std::memory_order_relaxed);

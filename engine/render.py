@@ -78,10 +78,18 @@ def menu(s, once, section):
              "bs.dispatches));\n        if (n == 1) nxrt::log_flush();")
     s = 'namespace xc2::nav { bool enabled(); void set_enabled(bool); }\n' + s
     s = '#include "menu_pad.hpp"\n#include "runtime_entries.hpp"\n#include "builtin.hpp"\n' + s
+    # 设置入口限定为实体触摸板长按，不再识别手柄位组合或外部打开请求。
+    s = section(s, "    const uint64_t chord1 =", "    s.prev_buttons = buttons;", "")
+    s = once(s, "if (impl_) impl_->visible.store(v, std::memory_order_release);",
+             "if (impl_ && !v) impl_->visible.store(false, std::memory_order_release);")
+    s = once(s, "if (impl_) impl_->visible.store(!visible(), std::memory_order_release);", "request_hide();")
+    s = once(s, "    const bool show_menu = s.visible.load(std::memory_order_acquire);",
+             """    s.handle_shortcuts(keyboard_open() || xc::pack::preparing.load());
+    const bool show_menu = s.visible.load(std::memory_order_acquire);""")
     s = once(s, "    s.prev_buttons = buttons;", """    const bool back=(buttons & hid::btn(hid::kBtnB)) && !(s.prev_buttons & hid::btn(hid::kBtnB));
     s.prev_buttons = buttons;""")
     s = once(s, "    if ((buttons & hid::btn(hid::kBtnB)) && !(s.swallow_mask & hid::btn(hid::kBtnB))) {",
-             "    if (back && !hit1 && !hit2 && !ImGui::IsAnyItemActive()) {")
+             "    if (back && !ImGui::IsAnyItemActive()) {")
     s = once(s, "ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)",
              "ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)")
     s = once(s, "    io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;",
@@ -106,7 +114,6 @@ def menu(s, once, section):
         xc::ps5::monitor.logging=config_get_bool("ps5","debug_log",false);
         s.detailed_log=config_get_bool("ps5","detailed_log",false);
         s.show_frametime=config_get_bool("ps5","show_frametime",true);
-        xc::ps5::hold_menu=config_get_bool("ps5","hold_menu",true);
         xc::ps5::layout=std::clamp<int64_t>(config_get_int("ps5","button_layout",0),0,3);
 
         s.compact_hud=config_get_bool("ps5","compact_hud",false);

@@ -460,7 +460,7 @@ bool scan(Node& dir, std::string& msg) {
         s = s.replace("::GetForegroundWindow()", "nullptr")
         if name == "xc2_live_input.cpp":
             s = section(s, "    // mouse -> touch (HANDOVER", "    // gamepad: play mode", "")
-            s = ps5_device.live_controls(s, once)
+            s = ps5_device.live_controls(s, once, section)
     elif name == "port_plat_ps5.h":
         s = s.replace('"PPSA89208"', '"UNASSIGNED"').replace('"port-ps5"', '"xc2-ns2-ps5"')
         s = s.replace('"port.ini"', '"xc2ns2.ini"').replace('"port"', '"xc2ns2"')
