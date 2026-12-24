@@ -7,7 +7,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
 engine=$(realpath "${1:?引擎工作目录}")
 probe=0
-if [[ ${2:-} == --check-inputs ]]; then
+if [[ ${2:-} == --check-inputs || ${2:-} == --check-compiler ]]; then
     probe=1
     [[ -z ${XC_BENCH_DIR:-} && -z ${XC_BENCH_KEYS:-} ]] || exit 2
 else
@@ -62,7 +62,15 @@ for ((i=0;i<${#link_flags[@]};i++)); do
 done
 if (( probe )); then
     xc="$engine/port/xc2"
-    "$sdk/bin/prospero-clang++" -std=c++20 -Os -fvisibility=hidden -D__PROSPERO__ \
+    probe_flags=()
+    if [[ $2 == --check-compiler ]]; then
+        trial=$(realpath "${XC_COMPILER_DIR:?指定独立编译器测试目录}")
+        probe_flags+=(-DXC_COMPILER_TEST)
+        "$sdk/bin/prospero-clang" -c "$trial/reference/ps5/probe/s8_compat.c" -o compatibility.o
+        libs+=(compatibility.o "$trial/include.o" "$trial/clang-target.o" "$trial/lift-target.o"
+              "$sw/build/ps5/capstone/libcapstone.a" --start-group "$sw"/build/ps5/llvm/target/lib/lib{clang,LLVM}*.a --end-group)
+    fi
+    "$sdk/bin/prospero-clang++" "${probe_flags[@]}" -std=c++20 -Os -fvisibility=hidden -D__PROSPERO__ \
         -I"$engine/port/ps5base/third_party/zstd/lib" -I"$here" -I"$xc/third_party/fefw-recomp/recomp/include" -I"$xc/xc2/src" \
         -c "$root/tests/input_probe.cpp" -o probe.o
     "$sdk/bin/ld.lld" -r "$engine/bin/joined.o" probe.o -o host-check.o
@@ -118,8 +126,13 @@ if (( probe )); then
     grep -q ' T main$' symbols.txt
     grep -q ' T _ZN2xc7shaders4scan' symbols.txt
     grep -q ' T _ZN2xc3art5build' symbols.txt
-    mv xc2.elf inputs-only.elf
-    sha256sum inputs-only.elf
+    name=inputs-only.elf
+    if [[ $2 == --check-compiler ]]; then
+        grep -q 'LLVMInitializeX86Target' symbols.txt
+        name=compiler-only.elf
+    fi
+    mv xc2.elf "$name"
+    sha256sum "$name"
     echo "仅供首启输入验证，不能启动游戏"
     exit 0
 fi

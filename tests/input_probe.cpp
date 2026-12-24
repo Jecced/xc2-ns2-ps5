@@ -12,22 +12,52 @@ extern "C" const char* xc3n2_ps5_writable_root();
 namespace nxrt { void logf(LogLevel,const char*,const char*,...) {} }
 #endif
 
+#ifdef XC_COMPILER_TEST
+#include "compiler/unit.hpp"
+#include <chrono>
+namespace xc::pack { bool mount_trial(const std::string&,const std::string&); }
+#endif
 int main(int argc,char** argv) {
     using namespace xc;
 #ifdef __PROSPERO__
     const auto* base=xc3n2_ps5_writable_root();
     if(!base || !*base) return 1;
-    const std::string root=base;
+    std::string root=base;
     auto input=host::find_nup(root,true);
+#ifdef XC_COMPILER_TEST
+    root+="/trial-185";
+    struct stat status{};
+    if ((mkdir(root.c_str(),0700) && errno!=EEXIST) ||
+        lstat(root.c_str(),&status) || !S_ISDIR(status.st_mode)) return 8;
+    if(!std::freopen((root+"/measure.log").c_str(),"a",stderr)) return 8;
+    std::setvbuf(stderr,nullptr,_IONBF,0);
+#endif
 #else
     if(argc!=3) return 1;
     const std::string root=argv[1],input=argv[2];
 #endif
+#ifdef XC_COMPILER_TEST
+    const auto start=std::chrono::steady_clock::now();
+    if(input.empty() || !pack::mount_trial(input,root)) return 2;
+#else
     if(input.empty() || !pack::mount(input)) return 2;
+#endif
     for(unsigned i=0;i<std::size(boot::profiles);i++) {
         const auto& spec=boot::profiles[i];
         std::vector<uint8_t> bytes;
         if(!pack::module(spec.name,bytes) || !boot::compatible(i,bytes)) return 3;
+#ifdef XC_COMPILER_TEST
+        try {
+            auto addrs=compiler::entries(i,bytes);
+            std::fprintf(stderr,"module %s entries=%zu\n",spec.name,addrs.size());
+            if(i==3) {
+                compiler::Trial test;
+                auto r=compiler::lift(i,bytes,test.compile,&test);
+                if(addrs.size()!=46 || r.functions!=addrs.size() || test.objects.size()!=r.units) return 7;
+                std::fprintf(stderr,"rtld units=%zu traps=%zu\n",r.units,r.traps);
+            }
+        } catch(const std::exception& e) {std::fprintf(stderr,"%s\n",e.what());return 6;}
+#endif
         std::fprintf(stderr,"input-check NSO %s bytes=%zu\n",spec.name,bytes.size());
     }
     const auto cache=root+"/shader_cache";
@@ -42,6 +72,11 @@ int main(int argc,char** argv) {
     if (!setup.finished || setup.failures ||
         !shaders::existing_programs(cache+"/programs.bin") ||
         !art::ready(setup.art_dir,pack::catalog().archive_id)) return 4;
+#ifdef XC_COMPILER_TEST
+    std::fprintf(stderr,"compiler-only ms=%lld (no guest execution)\n",
+                 (long long)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-start).count());
+#else
     std::fprintf(stderr,"input-check complete (no guest code or SPIR-V generated)\n");
+#endif
     return 0;
 }

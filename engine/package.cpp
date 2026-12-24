@@ -30,14 +30,14 @@ bool active() { return state().fd>=0; }
 const std::string& source() { return state().path; }
 const std::string& cache_base() { return state().base; }
 const Index& catalog() { return state().index; }
-bool mount(const std::string& path) {
-    if (active()) return source()==path;
+static bool mount_at(const std::string& path,const std::string& prefix) {
+    if (active()) return source()==path && cache_base()==prefix;
     int fd=open(path.c_str(),O_RDONLY);
     if (fd<0) return false;
     auto& s=state();
     if (!parse(fd,s.index)) { close(fd); return false; }
     s.path=path;
-    s.base=cache_prefix(path);
+    s.base=prefix;
     if (nup_name(path)) {
         s.hot=std::make_unique<NupPages>(s.base+".pages-v1.cache");
         for (auto& [id,tree]:s.index.images) for (auto& [name,e]:tree) {
@@ -50,6 +50,11 @@ bool mount(const std::string& path) {
     s.reader=std::make_unique<Readers>(fd,s.base+".seek-"+std::to_string(getpid()),s.hot!=nullptr);
     s.fd=fd;
     return true;
+}
+bool mount(const std::string& path) { return mount_at(path,cache_prefix(path)); }
+// 测试入口仅重定向派生缓存。原包路径必须保持不变，导航模块会再次用它查找映像。
+bool mount_trial(const std::string& path,const std::string& dir) {
+    return nup_name(path) && !dir.empty() && mount_at(path,dir+"/input.nup");
 }
 std::string addon(uint64_t id) {
     char suffix[24];
