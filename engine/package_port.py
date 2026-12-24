@@ -178,6 +178,8 @@ std::vector<uint32_t> texture_find_by_content(""")
         s = once(s,s[begin:end],batch)
         return '#include "package.hpp"\n#include "prompt_cache.hpp"\n' + s
     elif name in ("xc2_nav_mesh.cpp", "xc2_toon_grad.cpp"):
+        if name == "xc2_nav_mesh.cpp":
+            s = once(s, "#define MINIZ_NO_DEFLATE_APIS", "// 同一份 miniz 同时用于生成 PNG 图标。")
         # 这两处使用流迭代器、末尾定位和 64 位绝对定位，不经过游戏文件服务。
         patterns = ("f(arh_path,", "ard(arh.ard_path,", "ard(ard_path,") if name == "xc2_nav_mesh.cpp" else (
             "f(path,", "f(ard_path,", "(ard,")

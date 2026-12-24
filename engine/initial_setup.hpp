@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "package.hpp"
+#include "home_art.hpp"
 #include "setup_text.hpp"
 #include "prompt_cache.hpp"
 #include "xc2_nav_mesh.h"
@@ -39,9 +40,11 @@ inline bool prepare_buttons(std::atomic<unsigned>& done,const std::atomic<unsign
 // 仅在创建游戏线程前运行，已有缓存按照内容标识复用。每个可选阶段独立回退。
 struct Setup {
     pack::IndexPlan index;
-    std::array<Step,4> steps{};
+    static constexpr auto limit=unsigned(Step::count);
+    std::string art_dir;
+    std::array<Step,limit> steps{};
     unsigned count{};
-    std::atomic<unsigned> current{},progress[4]{},failures{};
+    std::atomic<unsigned> current{},progress[limit]{},failures{};
     std::atomic<bool> finished{};
     explicit Setup(bool audio_missing) {
         if (!index.jobs.empty()) steps[count++]=Step::index;
@@ -49,12 +52,15 @@ struct Setup {
         if (audio_missing) steps[count++]=Step::audio;
         prompt::Features sig{};
         if (!prompt::load(button_path(),pack::catalog().archive_id,sig)) steps[count++]=Step::buttons;
+        art_dir=pack::cache_base()+".home";
+        if (!art::ready(art_dir,pack::catalog().archive_id)) steps[count++]=Step::art;
     }
     bool run_one(unsigned i) {
         switch (steps[i]) {
         case Step::index: index.run(); return index.ok;
         case Step::startup: return pack::prepare_startup(progress[i],index.stop);
         case Step::audio: return pack::prepare_audio(progress[i],index.stop);
+        case Step::art: return art::build(art_dir,pack::catalog().archive_id,progress[i],index.stop);
         case Step::buttons: return prepare_buttons(progress[i],index.stop);
         default: return false;
         }

@@ -41,7 +41,7 @@ target_compile_definitions(xc_framegen PRIVATE VK_NO_PROTOTYPES)
 target_include_directories(xc_framegen BEFORE PRIVATE "${T}/vulkan-headers/include" "${T}/volk")
 list(FILTER nx EXCLUDE REGEX "/temporal_ffx[.]cpp$")
 include(fsr.cmake)
-add_library(xc_engine STATIC compat.cpp pack.cpp seek.cpp package.cpp ${nx} ${modules}
+add_library(xc_engine STATIC compat.cpp home_art.cpp pack.cpp seek.cpp package.cpp ${nx} ${modules}
   fsr_ps5.cpp $<TARGET_OBJECTS:xc_fsr>
   "${E}/games/xc2ns2/xc2ns2_core.cpp" "${E}/games/xc2ns2/xc2ns2_data.cpp"
   "${P}/xc3n2_memory_ps5.cpp" "${P}/xc3n2_audio_ps5.cpp" "${P}/xc3n2_platform_ps5.cpp"
@@ -54,7 +54,7 @@ target_include_directories(xc_engine PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
   "${E}/include" "${E}/src" "${E}/src/gfx" "${E}/src/gfx/play"
   "${E}/src/gfx/nvn/third_party" "${E}/games" "${U}/xc2/src"
   "${U}/third_party/fefw-recomp/recomp/include" "${T}/tiling/include"
-  "${T}/textures/include" "${T}/vma" "${T}/imgui" "${T}/imgui/backends" "${T}/zstd/lib")
+  "${U}/third_party/miniz" "${T}/textures/include" "${T}/vma" "${T}/imgui" "${T}/imgui/backends" "${T}/zstd/lib")
 target_compile_definitions(xc_engine PRIVATE __PROSPERO__ NOMINMAX WIN32_LEAN_AND_MEAN
   VK_NO_PROTOTYPES IMGUI_IMPL_VULKAN_USE_VOLK ZSTD_DISABLE_ASM NXRT_HAVE_DAV1D=1
   NXRT_HAVE_LIBVPX=0 NXRT_HAVE_VORBIS=1 XC2_MODULES_7=1 XC2_BUILD_STAMP="xc2-ps5-1e1c3e2")

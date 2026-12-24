@@ -63,7 +63,7 @@ inline void prepare(nxrt::gfx::Renderer& renderer,bool audio_missing) {
         }
         const bool indexing=step==Step::index;
         const auto done=setup.progress[i].load();
-        const unsigned count=step==Step::buttons?buttons:step==Step::audio?pack::audio_count:pack::startup_count;
+        const unsigned count=step==Step::art?21:step==Step::buttons?buttons:step==Step::audio?pack::audio_count:pack::startup_count;
         const bool failed=finished && setup.failures.load()!=0;
         v={indexing?plan.jobs[plan.current.load()].label:"",i+1,setup.count,
             indexing?double(plan.scanned()):double(done),indexing?double(plan.total):double(count),
