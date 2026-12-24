@@ -17,7 +17,7 @@ int main(int argc,char** argv) {
         return 1;
     }
     const auto& tree=index.images.at(0);
-    std::string source=argv[1];
+    std::string source=cache_prefix(argv[1]);
     std::string dest=std::string(argv[2])+"/"+source.substr(source.rfind('/')+1)+".audio-v2.cache";
     auto cache=std::make_unique<BootCache>();
     if (std::strcmp(cache->start(dest,index.archive_id),"recording")) return 1;

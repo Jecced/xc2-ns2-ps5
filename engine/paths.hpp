@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "pack.hpp"
+#include <algorithm>
+#include <dirent.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include <cerrno>
 #include <string>
 #include <sys/stat.h>
@@ -25,18 +30,73 @@ inline Paths locate(const std::string& root) {
         if (!valid_module(p.exefs+"/"+file)) return {};
     return p;
 }
-// 默认分块包优先。可用独立标志选择原包，不改名也不修改游戏配置。
-inline Paths select_input(const std::string& root,const std::string& app) {
-    bool prefer=valid_module(root+"/prefer-nup.flag");
-    for (auto file:{prefer?"/input.nup":"/input.xc2pack",prefer?"/input.xc2pack":"/input.nup"}) {
-        const auto path=root+file;
-        struct stat s{};
-        if (stat(path.c_str(),&s)==0) {
-            if (!S_ISREG(s.st_mode) || s.st_size<128) return {};
-            return {path,path};
+// 保留分块包与旧优先级标志。根目录选择和实际启动走同一套发现规则。
+inline std::string find_nup(const std::string& root,bool validate_duplicates) {
+    auto close_dir=[](DIR* d){ closedir(d); };
+    std::unique_ptr<DIR,decltype(close_dir)> dir(opendir(root.c_str()),close_dir);
+    if (!dir) return {};
+    std::vector<std::string> candidates;
+    for (;;) {
+        errno=0;
+        auto* e=readdir(dir.get());
+        if (!e) {
+            if (errno) return {};
+            break;
         }
+        if (e->d_name[0]=='.' || !pack::nup_name(e->d_name)) continue;
+        auto path=root+"/"+e->d_name;
+        struct stat st{};
+        if (stat(path.c_str(),&st) || !S_ISREG(st.st_mode)) continue;
+        int fd=open(path.c_str(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+        if (fd<0) continue;
+        bool match=pack::probe_nup(fd);
+        close(fd);
+        if (!match) continue;
+        if (!validate_duplicates) return path;
+        candidates.push_back(std::move(path));
+    }
+    if (candidates.empty()) return {};
+    if (candidates.size()==1) return candidates.front();
+    const auto legacy=root+"/input.nup";
+    std::sort(candidates.begin(),candidates.end(),[&](const auto& a,const auto& b) {
+        if ((a==legacy)!=(b==legacy)) return a==legacy;
+        return a<b;
+    });
+    // 有多个同版本候选时，不能让破损副本挡住后面的完整包。
+    for (const auto& path:candidates) {
+        int fd=open(path.c_str(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+        if (fd<0) continue;
+        pack::Index checked;
+        bool ok=pack::parse(fd,checked);
+        close(fd);
+        if (ok) return path;
+    }
+    return {};
+}
+inline std::string package_path(const std::string& root,bool validate_duplicates=true) {
+    if (root.empty()) return {};
+    const auto packed=root+"/input.xc2pack";
+    const bool prefer=valid_module(root+"/prefer-nup.flag");
+    struct stat s{};
+    if (!prefer) {
+        if (stat(packed.c_str(),&s)==0) return S_ISREG(s.st_mode)?packed:std::string{};
         if (errno!=ENOENT) return {};
     }
+    auto nup=find_nup(root,validate_duplicates);
+    if (!nup.empty()) return nup;
+    if (!prefer || stat((root+"/input.nup").c_str(),&s)==0 || errno!=ENOENT) return {};
+    return valid_module(packed)?packed:std::string{};
+}
+inline Paths select_input(const std::string& root,const std::string& app) {
+    if (root.empty()) return {};
+    const auto path=package_path(root);
+    struct stat s{};
+    if (!path.empty()) {
+        if (stat(path.c_str(),&s) || !S_ISREG(s.st_mode) || s.st_size<128) return {};
+        return {path,path};
+    }
+    for (auto file:{"/input.nup","/input.xc2pack"})
+        if (stat((root+file).c_str(),&s)==0 || errno!=ENOENT) return {};
     return locate(directory(app+"/game")?app:root);
 }
 }

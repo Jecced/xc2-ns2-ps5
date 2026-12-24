@@ -8,7 +8,7 @@
 
 namespace xc::loading {
 constexpr unsigned buttons=5;
-inline std::string button_path() { return pack::source()+".prompts-v1.cache"; }
+inline std::string button_path() { return pack::cache_base()+".prompts-v1.cache"; }
 
 inline bool prepare_buttons(std::atomic<unsigned>& done,const std::atomic<unsigned>& stop) {
     using namespace xc::prompt;

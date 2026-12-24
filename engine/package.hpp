@@ -7,6 +7,7 @@ namespace xc::pack {
 bool mount(const std::string& path);
 bool active();
 const std::string& source();
+const std::string& cache_base();
 const Index& catalog();
 std::string addon(uint64_t id);
 const Tree* image(const std::string& path);

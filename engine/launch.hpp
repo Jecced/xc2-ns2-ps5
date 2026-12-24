@@ -23,7 +23,7 @@ int main(int,char**) {
     if (!root || !*root) return 4;
     auto paths=xc::host::select_input(root,"/app0");
     if (paths.exefs.empty()) {
-        std::fprintf(stderr,"XC2: missing Program 1 ExeFS or RomFS\n");
+        std::fprintf(stderr,"XC2: no compatible XC2 3.0.1 package or Program 1 in %s\n",root);
         return 4;
     }
     for (const auto& module:kModules) {

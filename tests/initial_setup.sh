@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 work=$(realpath "${1:?指定引擎工作目录}")
 input=$(realpath "${2:?指定增强版原包}")
-[[ -f $input && $input == *.nup ]]
+[[ -f $input && ${input,,} == *.nup ]]
 out=$(mktemp -d "$work/setup-XXXXXXXX")
 trap 'rm -rf -- "$out"' EXIT
 cd "$(dirname "$0")/.."
@@ -21,7 +21,11 @@ c++ "${flags[@]}" tests/initial_setup.cpp "$src/xc2_nav_mesh.cpp" engine/{pack,s
 f="$out/input.nup"
 ln -s "$input" "$f"
 "$out/check" "$f" 4 0
-"$out/check" "$f" 0 1
+# 同一原包换名，确认初始化不会从头开始。只重命名临时目录内的测试链接。
+renamed="$out/异度之刃 2 Switch 2 Edition.NUP"
+mv -- "$f" "$renamed"
+"$out/check" "$renamed" 0 1
+mv -- "$renamed" "$f"
 "$out/check" "$f" 0 1
 printf 'bad' > "$f.audio-v2.cache"
 "$out/check" "$f" 1 1

@@ -23,6 +23,9 @@ namespace {
 using U=uint64_t;
 unsigned u32(const uint8_t* p) { uint32_t v; std::memcpy(&v,p,4); return v; }
 U u64(const uint8_t* p) { U v; std::memcpy(&v,p,8); return v; }
+bool program_one(const uint8_t* p) {
+    return u64(p)==0x0400e95004038001ull && p[24]<=1 && u32(p+20)==1114112;
+}
 bool chunks(int fd,Entry& e) {
     uint8_t h[32];
     static_assert(sizeof(Chunk)==16);
@@ -81,6 +84,24 @@ struct Table {
     }
 };
 }
+// 选盘时只读取头部与程序记录，完整目录仍由挂载过程校验。
+bool probe_nup(int fd) {
+    uint8_t header[128],toc[48],record[64];
+    struct stat st{};
+    if (fstat(fd,&st) || !S_ISREG(st.st_mode) || st.st_size<128 ||
+        !fetch(fd,0,header,sizeof header) || std::memcmp(header,"NUP\x01",4) ||
+        u32(header+76) || u64(header+64)!=U(st.st_size)) return false;
+    const U at=u64(header+8), len=u64(header+16);
+    if (at<128 || at>U(st.st_size) || len<48 || len>64u<<20 || len>U(st.st_size)-at ||
+        !fetch(fd,at,toc,sizeof toc) || std::memcmp(toc,"TOC\x01",4)) return false;
+    const U count=u32(toc+4);
+    if (count>4096 || count*64+48>len) return false;
+    for (U i=0;i<count;++i) {
+        if (!fetch(fd,at+48+i*64,record,sizeof record)) return false;
+        if (program_one(record)) return true;
+    }
+    return false;
+}
 bool parse(int fd,Index& result) {
     uint8_t h[128];
     struct stat st{};
@@ -107,7 +128,7 @@ bool parse(int fd,Index& result) {
     for (U i=0;i<count;++i) {
         auto p=b+48+64*i;
         U id=u64(p);
-        if (id==0x0400e95004038001ull && p[24]<=1 && u32(p+20)==1114112) {
+        if (program_one(p)) {
             if (fresh.images.count(0) || !t.walk(u32(p+12),fresh.modules,"") ||
                 !t.walk(u32(p+16),fresh.images[0],"",0,&fresh.archive_id)) return false;
         } else if (p[24]==2 && (id>>12)==(0x0100e95004039000ull>>12) &&

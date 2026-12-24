@@ -7,7 +7,7 @@ def apply(path, s, once, section):
         s = '#include "index_screen.hpp"\n' + s
         anchor = '        nxrt::play::start(po);'
         s = once(s, anchor, anchor + '''
-        if (!headless && exefs.ends_with(".nup") && nxrt::config_get_bool("fs","full_index",true))
+        if (!headless && xc::pack::nup_name(exefs) && nxrt::config_get_bool("fs","full_index",true))
             xc::loading::prepare(*gfx_renderer,xc_audio_missing);''')
         anchor = '                xc2::prompts::tick();'
         s = once(s, anchor, anchor + '''
@@ -42,7 +42,7 @@ def apply(path, s, once, section):
         anchor = '    if (!nxrt::init(opt)) die("runtime start-up failed (address-space layout)");'
         s = once(s, anchor, anchor + '''
     bool xc_audio_missing=false;
-    if (exefs.ends_with(".nup") || exefs.ends_with(".xc2pack")) {
+    if (xc::pack::nup_name(exefs) || exefs.ends_with(".xc2pack")) {
         if (!xc::pack::mount(exefs)) die("invalid XC2 Program 1 package");
         const bool pages=nxrt::config_get_bool("fs","audio_pages",true);
         xc_audio_missing=pages && !xc::pack::load_audio_pages();
@@ -53,7 +53,7 @@ def apply(path, s, once, section):
         NXLOG_I("package","%s direct: modules=%zu images=%zu base=%zu no directory fallback",
                 cat.images.at(0).at("bf2.ard").chunks?"XC2Pack":"NUP",
                 cat.modules.size(),cat.images.size(),cat.images.at(0).size());
-    } else if (nxrt::config_get_bool("fs","require_nup",false)) die("input.nup required");''')
+    } else if (nxrt::config_get_bool("fs","require_nup",false)) die("XC2 3.0.1 NUP required");''')
         s = once(s, "if (!file_exists(path))", "if (!xc::pack::active() && !file_exists(path))")
         s = once(s, "nxrt::Module *m = nxrt::module_load_nso_file(path.c_str(), lo, &err);", '''
         nxrt::Module *m=nullptr;
@@ -124,7 +124,7 @@ std::vector<uint32_t> texture_find_by_content(""")
         s = once(s, "    ++s.sig_attempts;", """    ++s.sig_attempts;
     static_assert(kSingleAtlasCount==4 && kPushSlotCount==8);
     const bool packaged=xc::pack::active();
-    const auto cache=packaged ? xc::pack::source()+".prompts-v1.cache" : std::string{};
+    const auto cache=packaged ? xc::pack::cache_base()+".prompts-v1.cache" : std::string{};
     if (packaged && s.sig_attempts==1) {
         if (xc::prompt::load(cache,xc::pack::catalog().archive_id,s.features)) {
             for (auto& sig:s.sigs) sig.loaded=true;
@@ -190,11 +190,9 @@ std::vector<uint32_t> texture_find_by_content(""")
                  'const std::string romfs = xc::pack::active() ? xc::pack::source() : nxrt::config_get_str("fs", "romfs", "game/romfs");')
     elif name == "xc3n2_stubs_ps5.cpp":
         anchor = "    for (const char *r : kRoots) {"
+        s = '#include "paths.hpp"\n' + s
         return once(s, anchor, '''    for (const char *r : kRoots) {
-        char candidate[256];
-        std::snprintf(candidate,sizeof candidate,"%s/input.xc2pack",r);
-        if (access(candidate,F_OK)!=0) std::snprintf(candidate,sizeof candidate,"%s/input.nup",r);
-        if (access(candidate,F_OK)==0) {
+        if (!xc::host::package_path(r,false).empty()) {
             std::snprintf(g_wroot,sizeof g_wroot,"%s",r);
             return g_wroot;
         }

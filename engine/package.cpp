@@ -13,7 +13,7 @@ namespace xc::pack {
 namespace {
 struct State {
     int fd=-1;
-    std::string path;
+    std::string path,base;
     Index index;
     std::vector<std::shared_ptr<NupIndex>> maps;
     BootCache cache;
@@ -28,6 +28,7 @@ State& state() { static State s; return s; }
 }
 bool active() { return state().fd>=0; }
 const std::string& source() { return state().path; }
+const std::string& cache_base() { return state().base; }
 const Index& catalog() { return state().index; }
 bool mount(const std::string& path) {
     if (active()) return source()==path;
@@ -36,16 +37,17 @@ bool mount(const std::string& path) {
     auto& s=state();
     if (!parse(fd,s.index)) { close(fd); return false; }
     s.path=path;
-    if (path.ends_with(".nup")) {
-        s.hot=std::make_unique<NupPages>(path+".pages-v1.cache");
+    s.base=cache_prefix(path);
+    if (nup_name(path)) {
+        s.hot=std::make_unique<NupPages>(s.base+".pages-v1.cache");
         for (auto& [id,tree]:s.index.images) for (auto& [name,e]:tree) {
             const bool sound=!id && name.starts_with("sound/") && name.ends_with(".pck");
             if (e.codec!=1 || !e.tag || !(sound || name.ends_with(".ard")) || s.maps.size()>=10) continue;
-            e.blocks=std::make_shared<NupIndex>(e,path);
+            e.blocks=std::make_shared<NupIndex>(e,s.base);
             s.maps.push_back(e.blocks);
         }
     }
-    s.reader=std::make_unique<Readers>(fd,path+".seek-"+std::to_string(getpid()),s.hot!=nullptr);
+    s.reader=std::make_unique<Readers>(fd,s.base+".seek-"+std::to_string(getpid()),s.hot!=nullptr);
     s.fd=fd;
     return true;
 }
@@ -80,7 +82,7 @@ bool read(const Tree& tree,const std::string& name,uint64_t offset,void* out,siz
     return reader.grouped(e,offset,out,n,&s.cache,s.hot.get());
 }
 bool load_audio_pages() {
-    return state().audio.load(catalog(),source()+".audio-v2.cache");
+    return state().audio.load(catalog(),cache_base()+".audio-v2.cache");
 }
 unsigned audio_page_hits() { return state().audio.hits(); }
 IndexPlan::IndexPlan() {
@@ -123,7 +125,7 @@ std::string read_stats() {
            " allocation_retries="+std::to_string(s.reader->pressure());
 }
 const char* start_cache() {
-    return state().cache.start(source()+".boot-v1.cache",catalog().archive_id,state().hot!=nullptr);
+    return state().cache.start(cache_base()+".boot-v1.cache",catalog().archive_id,state().hot!=nullptr);
 }
 bool needs_startup() { return state().cache.needs_initial(); }
 
@@ -156,7 +158,7 @@ bool prepare_audio(std::atomic<unsigned>& done,const std::atomic<unsigned>& stop
     static_assert(std::size(audio_sites)==audio_count);
     auto& s=state();
     const auto& tree=s.index.images.at(0);
-    const auto path=s.path+".audio-v2.cache";
+    const auto path=s.base+".audio-v2.cache";
     // 已有文件可能通过表头校验而数据损坏。先独立写入，再逐页校验后替换。
     const auto candidate=path+".build-"+std::to_string(getpid());
     if (access(candidate.c_str(),F_OK)==0 || errno!=ENOENT) return false;

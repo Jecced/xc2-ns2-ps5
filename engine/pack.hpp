@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace xc::pack {
@@ -28,4 +29,17 @@ struct Index {
 };
 bool parse(int fd, Index& result);
 bool fetch(int fd, uint64_t offset, void* dst, size_t count);
+bool probe_nup(int fd);
+inline bool nup_name(std::string_view name) {
+    if (name.size()<=4) return false;
+    auto ext=name.substr(name.size()-4);
+    return ext[0]=='.' && (ext[1]=='n'||ext[1]=='N') &&
+           (ext[2]=='u'||ext[2]=='U') && (ext[3]=='p'||ext[3]=='P');
+}
+// 每个游戏目录共用原来的缓存前缀，真实文件名只用于打开游戏包。
+inline std::string cache_prefix(const std::string& path) {
+    if (!nup_name(path)) return path;
+    const auto slash=path.rfind('/');
+    return path.substr(0,slash==std::string::npos ? 0 : slash+1)+"input.nup";
+}
 }
