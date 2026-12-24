@@ -33,6 +33,15 @@ def correlation(rows, lag):
     return round(st.correlation(a, b), 3)
 
 
+def periodic(rows):
+    # 与引擎分组保持一致，重合帧单列，缺失帧不改变后续相位。
+    groups = [[] for _ in range(4)]
+    for row in rows:
+        frame = row[0]
+        groups[int(frame % 31 == 0) + 2 * int(frame % 60 == 0)].append(row[2])
+    return [(len(v), sum(t > 18000 for t in v), st.median(v) if v else None) for v in groups]
+
+
 def report(log, start, stop):
     origin, data = decode(log)
     rows = [r for r in data if start <= origin+(r[1]-r[2])/1e6 and origin+r[1]/1e6 < stop]
@@ -44,6 +53,9 @@ def report(log, start, stop):
     print(f"真实提交 FPS {1e6/st.mean(dt):.2f}  1% Low {1e6/st.mean(dt[-math.ceil(n/100):]):.2f}"
           f"  P99 {dt[math.ceil(.99*n)-1]}  最大 {dt[-1]}")
     print("滞后 1–8 帧相关系数", [correlation(rows, k) for k in range(1, 9)])
+    for label, (count, slow, median) in zip(("普通", "31", "60", "重合"), periodic(rows)):
+        if count:
+            print("周期组", label, "帧数", count, "超过 18ms", slow, "中位数", median)
     for i, label in enumerate(("游戏缓冲", "渲染槽", "交换链图像"), 3):
         for slot in sorted(set(r[i] for r in rows)):
             part = [r for r in rows if r[i] == slot]

@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from pace_report import decode, correlation
+from pace_report import decode, correlation, periodic
 
 
 def sample(deltas):
@@ -20,6 +20,9 @@ origin, rows = decode(log)
 assert abs(origin-5) < 1e-6
 assert correlation(rows, 1) == -1 and correlation(rows, 2) == 1
 assert correlation(rows[::2], 1) is None
+assert periodic([(1,0,18000),(31,0,19000),(60,0,16667),(93,0,18001),(1860,0,20000)]) == [
+    (1,0,18000), (2,2,18500.5), (1,0,16667), (1,1,20000)]
+assert periodic([]) == [(0,0,None)]*4
 assert correlation(decode(sample([16667]*100))[1], 2) is None
 assert abs(correlation(decode(sample([16667]*50+[100000]+[16667]*49))[1], 2)) < .1
 try:
