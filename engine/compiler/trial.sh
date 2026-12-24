@@ -41,5 +41,9 @@ dir=$(mktemp -d "$out/check-rtld-XXXXXXXX")
 trap 'rm -f -- "$dir/rtld_0.trial"; rmdir "$dir"' EXIT
 time ./test-rtld "${2:?指定私有 rtld 路径}" "$dir" | grep 'hits=0$'
 time ./test-rtld "$2" "$dir" | grep 'hits=1$'
+# 去掉 64 字节测试缓存头，校验 ELF 符号。任何指向缺失来宾函数的引用均为失败。
+tail -c +65 "$dir/rtld_0.trial" | "$sdk/bin/llvm-nm" - > "$out/rtld-symbols.txt"
+[[ $(grep -c ' T f_' "$out/rtld-symbols.txt") == 46 ]]
+if grep ' U f_' "$out/rtld-symbols.txt"; then exit 1; fi
 printf 'broken' > "$dir/rtld_0.trial"
 ./test-rtld "$2" "$dir" | grep 'hits=0$'

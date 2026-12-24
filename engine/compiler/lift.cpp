@@ -34,7 +34,22 @@ xc::compiler::Report xc::compiler::lift(unsigned index,const Bytes& nso,Sink sin
     for(auto [start,finish]:rows) {
         const auto a=spec.base+start,b=spec.base+finish;
         auto scan=discovery.scan(a,b);
-        auto lines=emitter.function(a,b,scan,refs);
+        std::set<U> local;
+        auto lines=emitter.function(a,b,scan,local);
+        // nxrecomp 对没有后继函数的末尾走越界处理，不能产生不存在的外部引用。
+        for(U target:local) {
+            if(rows.count(target-spec.base)) {refs.insert(target); continue;}
+            if(target!=b) throw std::runtime_error("unresolved direct branch");
+            const auto jump="__attribute__((musttail)) return "+fn(target)+"(c);";
+            size_t replaced=0;
+            for(auto& line:lines) {
+                auto pos=line.find(jump);
+                if(pos==line.npos) continue;
+                line.replace(pos,jump.size(),"rt_udf(c, "+hx(target)+");");
+                ++replaced;
+            }
+            if(!replaced) throw std::runtime_error("unresolved tail");
+        }
         for(auto& line:lines) {
             if(line.find("rt_udf(")!=line.npos) ++r.traps;
             code+=line;
