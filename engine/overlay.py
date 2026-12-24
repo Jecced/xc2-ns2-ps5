@@ -2,7 +2,7 @@
 
 
 def overlay(ps5, nx, once):
-    ps5 = '#include "story_draw.hpp"\n#include "package.hpp"\n' + ps5
+    ps5 = '#include "package.hpp"\n' + ps5
     ps5 = once(ps5, '    const bool show_hud = (s.hud_pos > 0);',
                '    const bool show_hud = (s.hud_pos > 0) && !xc::pack::preparing.load();')
     ps5 = once(ps5, '    att.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;',
@@ -37,10 +37,7 @@ def overlay(ps5, nx, once):
     draw = part("    if (hud_on && !kb_on) {", "    if (show_counter) s.draw_counter")
     draw = draw.replace("hud_on && !kb_on", "s.has_hud_cb.load() && !show_kbd && !show_menu")
     draw = draw.replace("&s.ribbon_sink", "nullptr")
-    ps5 = once(ps5, "    ImGui::Render();", draw + """
-    if (s.has_hud_cb.load() && !show_menu && !show_kbd && !xc::pack::preparing.load())
-        xc::story::draw(float(f.extent.width),float(f.extent.height));
-    ImGui::Render();""")
+    ps5 = once(ps5, "    ImGui::Render();", draw + "    ImGui::Render();")
     return ps5 + "\nnamespace nxrt::gfx {\n" + part("void Overlay::set_hud_callback(", "void Overlay::set_picker(") + """
 // 桌面资源选择器和 PBR 编辑器依赖鼠标，不在手柄菜单中注册。
 void Overlay::set_picker(PickerCallbacks) {}
