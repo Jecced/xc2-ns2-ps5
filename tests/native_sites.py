@@ -20,3 +20,11 @@ assert "if (xc_native_caption(5, 0)) goto L_710077b964;" in f
 assert f.count("xc_native_caption(6,") == 2
 assert f.count("f_710090e730(c);") == f.count("f_710090e710(c);") == 1
 print("原生控件可见性、选项、样式与默认排版路径通过")
+voice = body("10e1c0")
+assert voice.index("xc_voice_edge(0,") < voice.index("f_710010eca0(c)") < voice.index("xc_issue_cue(c)")
+assert body("113520").count("xc_voice_edge(1,") == 2
+assert body("112880").count("xc_voice_cursor(") == 1
+assert "xc_voice_edge(1," not in body("112880")
+assert "f_7100788100(c);\n  xc_native_caption(7, 0);\nL_7100480428:" in body("480360")
+assert "f_710010df10(c);" in body("10d6c0")
+print("语音触发、播放游标、原生队列与原路径回退通过")

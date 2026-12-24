@@ -33,6 +33,10 @@ done
     exit 1
 }
 mkdir -p "$(dirname "$dest")"
+"$sdk/bin/llvm-nm" --undefined-only "$private/libxc2_main.a" | grep -E ' U xc_voice_edge$' >/dev/null || {
+    echo '主模块缺少原生语音同步适配' >&2
+    exit 1
+}
 mkdir "$dest"
 cp "$engine/bin/engine/BC7ENC-LICENSE.txt" "$dest/"
 cp "$sw/third_party/FidelityFX/LICENSE.txt" "$dest/FidelityFX-LICENSE.txt"

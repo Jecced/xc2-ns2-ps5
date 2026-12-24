@@ -48,6 +48,53 @@ def layout(s):
     return s
 
 
+def voice(s):
+    start = "c->x[30] = 0x710010e6e4ULL; f_710010eca0(c);"
+    return once(s, start, "xc_voice_edge(0,0,0);\n  " + start + "\n  xc_issue_cue(c);")
+
+
+def voice_sites(path):
+    s = path.read_text(encoding="utf-8")
+    for pc, fn, handle in (("36f0","199c10","c->x[22]"), ("375c","198c40","rd64(c->x[20]+1232ULL)")):
+        play = f"c->x[30] = 0x710011{pc}ULL; f_7100{fn}(c);"
+        s = once(s, play, play + f"\n  xc_voice_edge(1,{handle},0);")
+    cursor = """c->x[30] = 0x7100112ac8ULL; f_7100199970(c);
+  if (((c->x[0] >> 0) & 1) == 0) goto L_7100112a8c;
+  {  uint64_t a = c->x[26] + 76ULL; c->v[1] = rdv(a, 4);  }
+  {  uint64_t a = c->x[31] + 8ULL; c->v[0] = rdv(a, 4);  }"""
+    s = once(s, cursor, cursor + "\n  xc_voice_cursor(c->v[1].f[0],c->v[0].f[0]);")
+    path.write_text(s, encoding="utf-8", newline="\n")
+
+
+# 原生更新在倒计时严格小于零时才发送。零等待的即时语音复用相同的窗口门控和发送函数。
+# 已确认位 0 为事件窗口时不使用另一路的说话人参数。只改写已送入消息系统的状态位。
+ISSUE = """extern "C" uint32_t xc_voice_edge(uint32_t,uint64_t,uint32_t);
+extern "C" void xc_voice_cursor(float,float);
+static void xc_issue_cue(Ctx* c) {
+    const uint64_t obj=c->x[19];
+    if (!xc_voice_edge(2,rd32(obj+16),rd32(obj+888))) return;
+    const uint64_t init=rd64(0x7100e66390ULL);
+    if (!xc_voice_edge(3,init,1) || !(nx::ld_acq<uint8_t>(init)&1)) return;
+    const uint64_t gate=rd64(0x7100e66398ULL);
+    if (!xc_voice_edge(3,gate,17) || (rd8(gate+16)&1)) return;
+    const uint64_t table=rd64(obj+904);
+    const uint32_t row=rd32(obj+912);
+    if (!table || (row>>31) || !rd8(obj+984)) return;
+    Ctx local=*c;
+    local.x[0]=obj; local.x[1]=obj+984; local.x[2]=table; local.x[3]=row;
+    local.x[30]=0x710010d838ULL;
+    xc_voice_edge(4,0,0);
+    f_710010df10(&local);
+    if (xc_voice_edge(5,0,0)) wr32(obj+16,rd32(obj+16)|0x100u);
+}"""
+
+
 def adapt(target: Path):
     decl = 'extern "C" uint32_t xc_native_caption(uint32_t, uint64_t);'
-    return [modify(target, "480010", window, decl), modify(target, "77b8a0", layout, decl)]
+    widget = modify(target, "480010", window, decl)
+    post = "c->x[30] = 0x7100480428ULL; f_7100788100(c);"
+    s = once(widget.read_text(encoding="utf-8"), post, post + "\n  xc_native_caption(7, 0);")
+    widget.write_text(s, encoding="utf-8", newline="\n")
+    talk = modify(target, "10e1c0", voice, ISSUE)
+    voice_sites(talk)
+    return [widget, modify(target, "77b8a0", layout, decl), talk]

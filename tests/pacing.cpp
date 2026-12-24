@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <xc/pacing.hpp>
 #include "../engine/scene.hpp"
+#include "../engine/cue_sync.hpp"
 #include "../engine/render_budget.hpp"
 #include "../engine/main_wait.hpp"
 #include "../engine/tone_cache.hpp"
@@ -10,6 +11,19 @@
 using namespace xc;
 
 int main() {
+    ps5::CueSync cue;
+    for (unsigned flags=0; flags<512; ++flags) {
+        cue.begin(true);
+        cue.play(0);
+        assert(cue.ready(flags,0)==((flags&0x185)==0x85));
+        assert(!cue.ready(flags,0));
+    }
+    cue.begin(false); cue.play(1); assert(!cue.ready(0x85,0));
+    cue.begin(true); cue.play(UINT64_MAX); assert(!cue.ready(0x85,0));
+    cue.begin(true); cue.play(1); assert(!cue.ready(0x85,0x3f800000));
+    cue.begin(true); cue.play(1); assert(cue.ready(0x85,0x80000000));
+    cue.note_post(); cue.submit(); assert(!cue.finish());
+    cue.submit(); cue.note_post(); assert(cue.finish()); assert(!cue.finish());
     assert(ps5::wait_ticks(0,8,true,2,-1)==8);
     assert(ps5::wait_ticks(7,8,true,2,-1)==7);
     assert(!ps5::wait_ticks(0,8,false,2,-1));
