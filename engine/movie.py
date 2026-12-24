@@ -39,9 +39,12 @@ def terminate(s, once, section):
 
 
 def video(s, once, section):
-    s = '#include "av1_queue.hpp"\n#include "movie_pool.hpp"\n#include "texture_pressure.hpp"\n' + s
+    s = '#include "av1_queue.hpp"\n#include "movie_pool.hpp"\n#include "texture_pressure.hpp"\nextern "C" unsigned dav1d_cpu_flags;\n' + s
     s = once(s, '    if (d.codec == 10 && d.pictures == 0) NXLOG_I(',
-             '    ++xc::ps5::av1_sessions;\n    if (d.codec == 10 && d.pictures == 0) NXLOG_I(')
+             '''    ++xc::ps5::av1_sessions;
+    NXLOG_I("vcodec","dav1d SIMD flags=0x%x avx2=%d frame_delay=%d",dav1d_cpu_flags,
+        int((dav1d_cpu_flags&8u)!=0),s.max_frame_delay);
+    if (d.codec == 10 && d.pictures == 0) NXLOG_I(''')
     s = once(s, '    Dav1dContext* av1 = nullptr;', '''    xc::ps5::MoviePool surfaces;
     Dav1dContext* av1 = nullptr;''')
     s = section(s, '    if (d.av1) dav1d_close(&d.av1);', 'bool av1_open(Decoder& d)', '''    if (!d.av1) return;

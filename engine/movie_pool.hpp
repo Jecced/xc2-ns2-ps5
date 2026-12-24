@@ -56,7 +56,7 @@ struct MoviePool {
             return true;
         }
     };
-    // 单帧并行模式仍需保留 AV1 参考图、预读画面以及胶片颗粒的输出。
+    // 给正在解码的图像、AV1 参考图、预读画面和胶片颗粒输出保留槽位。
     Slot slots[16]{};
     std::mutex mu;
     size_t mapped=0,peak=0,active=0,highest=0,misses=0,fallbacks=0;
@@ -110,7 +110,8 @@ struct MoviePool {
         --self.active;
     }
     void configure(Dav1dSettings& settings) noexcept {
-        settings.max_frame_delay=1;
+        // 单帧模式遇到少分块的影片无法喂满线程。仍由预读水位限制外部队列。
+        settings.max_frame_delay=3;
         settings.allocator={this,get,put};
     }
 };

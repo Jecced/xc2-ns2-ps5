@@ -32,7 +32,8 @@ if grep -E ' (nxrt::|xc::|xc2::|xc2_|nxmod_|swls::|vk[A-Z]|SDL_|__real_|dav1d_|v
     exit 1
 fi
 for name in xc2_rt_main xc2_rt_set_modules xc2_rt_build_stamp 'nxrt::gfx::Renderer::end_frame(' \
-            'nxrt::games::xc2ns2::core_info(' 'xc::record(' 'xc::finish(' dav1d_open vorbis_synthesis; do
+            'nxrt::games::xc2ns2::core_info(' 'xc::record(' 'xc::finish(' dav1d_open \
+            dav1d_get_cpu_flags_x86 dav1d_ipred_dc_8bpc_avx2 vorbis_synthesis; do
     grep -Fq " T $name" defined.txt || { echo "缺少 $name" >&2; exit 1; }
 done
 # 核对调用来自实际渲染器目标文件，防止只把从未调用的后端链接进来。
