@@ -110,7 +110,7 @@ void IndexPlan::run() noexcept {
             current=static_cast<unsigned>(i);
             if (stop || !lane.scan(*j.file,j.main,progress[i],stop)) break;
             // 独立读回刚发布的块表。写盘失败时不把内存进度误报为已持久化。
-            NupIndex check(*j.file,source());
+            NupIndex check(*j.file,cache_base());
             if (check.bytes()!=j.file->size) break;
             if (i+1==jobs.size()) ok=true;
         }

@@ -15,7 +15,7 @@ int main(int argc,char** argv) {
     io.BackendFlags|=ImGuiBackendFlags_RendererHasTextures;
     auto* font=io.Fonts->AddFontFromFileTTF(argv[1],18.f);
     assert(font);
-    for (char32_t c:U"异度之刃正在建立资源索引主世界追加内容角色语音环境音效背景音乐已就绪未完成，下次启动继续加载游戏0123456789%./GB准备启动缓存频识别按键图标本步还需约秒骤处理地部分重试用时")
+    for (char32_t c:U"生成图标和背景整理着色器组合异度之刃正在建立资源索引主世界追加内容角色语音环境音效背景音乐已就绪未完成，下次启动继续加载游戏0123456789%./GB准备启动缓存频识别按键图标本步还需约秒骤处理地部分重试用时")
         if (c && !font->IsGlyphInFont(c)) {
             std::fprintf(stderr,"missing glyph U+%04X\n",unsigned(c));
             return 1;

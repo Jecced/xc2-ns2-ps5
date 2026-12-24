@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# 仅在新临时目录测试，原包只读，运行结束后清理测试生成的私有缓存。
+set -euo pipefail
+umask 077
+work=$(realpath "${1:?指定引擎工作目录}")
+input=$(realpath "${2:?指定增强版原包}")
+[[ -f $input && ${input,,} == *.nup ]]
+out=$(mktemp -d "$work/setup-XXXXXXXX")
+trap 'rm -rf -- "$out"' EXIT
+cd "$(dirname "$0")/.."
+lib="$work/port/ps5base/third_party/zstd/lib"
+rt="$work/port/xc2/third_party/fefw-recomp/runtime"
+src="$work/port/xc2/xc2/src"
+(cd "$out"; cc -O3 -DZSTD_DISABLE_ASM -c "$lib"/{common,decompress}/*.c; ar rcs zstd.a ./*.o)
+flags=(-std=c++20 -O3 -ffunction-sections -Wl,--gc-sections -DZSTD_DISABLE_ASM -pthread -Iengine -I"$src" -I"$rt/include" -I"$rt/../recomp/include" -I"$lib")
+bc="$work/bin/engine/bc7enc_rdo-b9438627eef73a1157e84201b6fa6eb2ffd6d9f0"
+bc=${BC7ENC_ROOT:-$bc}
+t="$work/port/ps5base/third_party"
+c++ "${flags[@]}" -I"$work/port/xc2/third_party/miniz" -I"$bc" -I"$t/tiling/include" -I"$t/textures/include" \
+    "$t/tiling/src/tegra_tiling.cpp" "$bc/bc7enc.cpp" engine/{home_art,buttons,shader_sources}.cpp tests/input_probe.cpp tests/shader_host.cpp "$src/xc2_nav_mesh.cpp" engine/{pack,seek,package}.cpp \
+    "$out/zstd.a" -lcrypto -l:liblz4.so.1 -o "$out/check"
+f="$out/测试.NUP"
+ln -s "$input" "$f"
+"$out/check" "$out" "$f" 2>"$out/first.log" || { cat "$out/first.log"; exit 1; }
+cat "$out/first.log"
+grep -q 'pending=6$' "$out/first.log"
+test "$(find "$out" -maxdepth 1 -name 'input.nup.blocks-v1-*' | wc -l)" -eq 10
+test "$(find "$out" -maxdepth 1 -name '测试.NUP.*' | wc -l)" -eq 0
+test "$(grep -c 'input-check NSO' "$out/first.log")" -eq 7
+"$out/check" "$out" "$f" 2>"$out/second.log" || { cat "$out/second.log"; exit 1; }
+cat "$out/second.log"
+grep -q 'pending=0$' "$out/second.log"
+test ! -e "$out/shader_cache/spirv.preload.pack"

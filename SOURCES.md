@@ -24,3 +24,9 @@
 - [bc7enc_rdo](https://github.com/richgel999/bc7enc_rdo/tree/b9438627eef73a1157e84201b6fa6eb2ffd6d9f0) 与 Savage Wind 使用同一提交，选用 MIT 许可。只链接 bc7enc.cpp，解码器仅用于本地回归。构建校验头文件、源文件和许可摘要，链接输出附带 BC7ENC-LICENSE.txt。打包时将该文件与程序放在一起。
 - 时域重建使用 `SW_SOURCE` 指向的本地 Savage Wind 提交 `4a603a27c3273d9bceb1935ea3252429c230509d`，取其 Vulkan 适配层、`tools/ffx_shaders.py` 和 `third_party/FidelityFX` 内 AMD FSR 3.1.4。构建依赖 glslangValidator 和 spirv-val，重新编译线性色彩、反向深度变体。外部源码不修改。链接输出附 AMD 的 MIT 声明 FidelityFX-LICENSE.txt，打包时一同保留。
 - 不包含任天堂游戏、商标素材、游戏着色器、私有 SDK 或用户文件。公开前须复核提交者信息、依赖声明、源文件及构建产物清单。
+
+## 首启依赖（第 178～182 批）
+
+- [XC2 增强版的提取器](https://github.com/weile10000/xc2-ns2-recomp/blob/1e1c3e2264b5ec66dbea72978fe20acb41ade0e0/tools/shader/cache/extract_embedded.py)提供归档、NDSR 与主程序的候选识别和配对规则。C++ 实现复用运行时的着色器标识与 LZ4 解码、同一份 miniz 和现有 Tegra 排列转换、BC7 编码器。
+- [Savage Wind 主机编译器](https://github.com/bizkut/SavageWindRecomp/blob/ps5-v0.2.1/runtime/gamecode_compile.cpp)的输入为三个模块，生成代码使用其自己的调用约定。当前只参考流程。XC2 的七模块转换器和 [Ampere 着色器转换器](https://github.com/weile10000/xc2-ns2-recomp/tree/1e1c3e2264b5ec66dbea72978fe20acb41ade0e0/third_party/fefw-recomp/tools/shaders/harness) 尚未在 PS5 上运行。
+- 新安装桌面登记调用方式参考[应用登记示例](https://github.com/itsPLK/ps5-payload-manager/blob/main/src/app_installer.c)。本项目只针对自身标题目录，未引入外部安装器、系统数据库写入或提权流程。

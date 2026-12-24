@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# 将已编译的个人模块与通过 build.sh 自测的 PS5 运行时链接。所有产物必须留在仓库外。
+# 正式链接需要个人模块。--check-inputs 仅验证首启准备，输出独立的 inputs-only.elf。
 set -euo pipefail
 umask 077
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
 engine=$(realpath "${1:?引擎工作目录}")
-private=$(realpath "${2:?包含七份静态库的个人目录}")
+probe=0
+if [[ ${2:-} == --check-inputs ]]; then
+    probe=1
+    [[ -z ${XC_BENCH_DIR:-} && -z ${XC_BENCH_KEYS:-} ]] || exit 2
+else
+    private=$(realpath "${2:?包含七份静态库的个人目录}")
+fi
 dest=$(realpath -m "${3:?新的输出目录}")
 sw=$(realpath "${SW_SOURCE:?本机 Savage Wind 只读参考路径}")
 sdk=$(realpath "${PS5_PAYLOAD_SDK:?PS5 SDK 目录}")
@@ -20,23 +26,25 @@ native="$sw/ps5/tooling/native"
 (cd "$engine/bin"; sha256sum -c SHA256SUMS.txt)
 echo "0513f789edf6702f5ae092e78d67c8baf526bc611bfb6edb5611992244180816  $driver" | sha256sum -c --status
 libs=()
-for mod in main rtld sdk subsdk0 subsdk1 subsdk2 subsdk3; do
-    test -s "$private/libxc2_$mod.a"
-    libs+=("$private/libxc2_$mod.a")
-done
-"$sdk/bin/llvm-nm" --defined-only "$private/libxc2_main.a" | grep -E ' T xc2_assist_sites_301$' >/dev/null || {
-    echo '主模块缺少 3.0.1 内置辅助回调，请先重新运行 engine/lift_modules.py' >&2
-    exit 1
-}
-"$sdk/bin/llvm-nm" --undefined-only "$private/libxc2_main.a" | grep -E ' U xc_native_caption$' >/dev/null || {
-    echo '主模块缺少原生字幕适配，请重新转换增强版 3.0.1' >&2
-    exit 1
-}
+if (( !probe )); then
+    for mod in main rtld sdk subsdk0 subsdk1 subsdk2 subsdk3; do
+        test -s "$private/libxc2_$mod.a"
+        libs+=("$private/libxc2_$mod.a")
+    done
+    "$sdk/bin/llvm-nm" --defined-only "$private/libxc2_main.a" | grep -E ' T xc2_assist_sites_301$' >/dev/null || {
+        echo '主模块缺少 3.0.1 内置辅助回调，请先重新运行 engine/lift_modules.py' >&2
+        exit 1
+    }
+    "$sdk/bin/llvm-nm" --undefined-only "$private/libxc2_main.a" | grep -E ' U xc_native_caption$' >/dev/null || {
+        echo '主模块缺少原生字幕适配，请重新转换增强版 3.0.1' >&2
+        exit 1
+    }
+    "$sdk/bin/llvm-nm" --undefined-only "$private/libxc2_main.a" | grep -E ' U xc_voice_edge$' >/dev/null || {
+        echo '主模块缺少原生语音同步适配' >&2
+        exit 1
+    }
+fi
 mkdir -p "$(dirname "$dest")"
-"$sdk/bin/llvm-nm" --undefined-only "$private/libxc2_main.a" | grep -E ' U xc_voice_edge$' >/dev/null || {
-    echo '主模块缺少原生语音同步适配' >&2
-    exit 1
-}
 mkdir "$dest"
 cp "$engine/bin/engine/BC7ENC-LICENSE.txt" "$dest/"
 cp "$sw/third_party/FidelityFX/LICENSE.txt" "$dest/FidelityFX-LICENSE.txt"
@@ -52,15 +60,23 @@ for ((i=0;i<${#link_flags[@]};i++)); do
     fi
     flags+=("${link_flags[i]}")
 done
-"$sdk/bin/ld.lld" -r "$engine/bin/joined.o" --whole-archive "$engine/bin/engine/libxc_launcher.a" \
-    --no-whole-archive -o host-check.o
+if (( probe )); then
+    xc="$engine/port/xc2"
+    "$sdk/bin/prospero-clang++" -std=c++20 -Os -fvisibility=hidden -D__PROSPERO__ \
+        -I"$engine/port/ps5base/third_party/zstd/lib" -I"$here" -I"$xc/third_party/fefw-recomp/recomp/include" -I"$xc/xc2/src" \
+        -c "$root/tests/input_probe.cpp" -o probe.o
+    "$sdk/bin/ld.lld" -r "$engine/bin/joined.o" probe.o -o host-check.o
+else
+    "$sdk/bin/ld.lld" -r "$engine/bin/joined.o" --whole-archive "$engine/bin/engine/libxc_launcher.a" \
+        --no-whole-archive -o host-check.o
+fi
 # 文件系统包装函数只在进程内调用。动态符号表中仅允许导入。
 printf '{ local: __wrap_lstat; __wrap_pathconf; __wrap_fopen; };\n' > xc2.map
 stubs=("$toolchain/stubs/libSceAgc.so" "$toolchain/stubs/libSceAgcDriver.so")
 extra=()
 checks=()
 mode=baseline
-if [[ -f $private/optimization.txt ]]; then
+if (( !probe )) && [[ -f $private/optimization.txt ]]; then
     read -r mode digest < "$private/optimization.txt"
     [[ $mode == generate || ( $mode =~ ^(use|thin)$ && $digest =~ ^[0-9a-f]{64}$ ) ]] || exit 2
 fi
@@ -96,6 +112,17 @@ fi
     "${stubs[@]}" --as-needed "${link_stubs[@]}"
 python3 -B "$sw/ps5/tools/check-title-imports.py" xc2.elf "$native/runtime/api-surface.txt" \
     "${stubs[@]}" "${link_stubs[@]}"
+if (( probe )); then
+    "$sdk/bin/llvm-nm" xc2.elf > symbols.txt
+    if grep -Eq ' (nxmod_|f_7[0-9a-f]{9,}$)' symbols.txt; then exit 1; fi
+    grep -q ' T main$' symbols.txt
+    grep -q ' T _ZN2xc7shaders4scan' symbols.txt
+    grep -q ' T _ZN2xc3art5build' symbols.txt
+    mv xc2.elf inputs-only.elf
+    sha256sum inputs-only.elf
+    echo "仅供首启输入验证，不能启动游戏"
+    exit 0
+fi
 python3 -B "$here/check_title.py" xc2.elf "${XC_EXEFS:?指定增强版原包或 Program 1 的 exefs 目录}" \
     "${XC_CONFIG:?指定固定版本的 xc2ns2/config.py}" --cache "${XC_CACHE:?指定 shader_cache 目录}" "${checks[@]}"
 sha256sum xc2.elf
