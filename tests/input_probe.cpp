@@ -52,9 +52,10 @@ int main(int argc,char** argv) {
             std::fprintf(stderr,"module %s entries=%zu\n",spec.name,addrs.size());
             if(i==3) {
                 compiler::Trial test;
+                test.directory=root;
                 auto r=compiler::lift(i,bytes,test.compile,&test);
                 if(addrs.size()!=46 || r.functions!=addrs.size() || test.objects.size()!=r.units) return 7;
-                std::fprintf(stderr,"rtld units=%zu traps=%zu\n",r.units,r.traps);
+                std::fprintf(stderr,"rtld units=%zu traps=%zu hits=%zu\n",r.units,r.traps,test.hits);
             }
         } catch(const std::exception& e) {std::fprintf(stderr,"%s\n",e.what());return 6;}
 #endif

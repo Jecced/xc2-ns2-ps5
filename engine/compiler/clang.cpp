@@ -51,3 +51,63 @@ bool object(const std::string& code, std::vector<char>& out, std::string& why) {
     return true;
 }
 }
+
+#include <llvm/Support/SHA256.h>
+#include <llvm/Config/llvm-config.h>
+#include <cstdio>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+namespace xc::compiler {
+namespace {
+using Hash=std::array<uint8_t,32>;
+struct Header { Hash source,content; };
+static_assert(sizeof(Header)==64);
+Hash digest(const std::vector<char>& out) {
+    llvm::SHA256 h;
+    h.update(llvm::StringRef(out.data(),out.size()));
+    return h.final();
+}
+bool load(const std::string& path,const Hash& key,std::vector<char>& out) {
+    const int fd=open(path.c_str(),O_RDONLY|O_NOFOLLOW);
+    if(fd<0) return false;
+    struct Close {int fd;~Close(){close(fd);}} guard{fd};
+    struct stat s{};
+    if(fstat(fd,&s) || !S_ISREG(s.st_mode) || s.st_size<128 || s.st_size>64*1024*1024) return false;
+    Header header;
+    if(read(fd,&header,sizeof header)!=sizeof header || header.source!=key) return false;
+    out.resize(size_t(s.st_size)-sizeof header);
+    for(size_t n=0;n<out.size();) {
+        auto count=read(fd,out.data()+n,out.size()-n);
+        if(count<=0) return false;
+        n+=count;
+    }
+    return !std::memcmp(out.data(),"\x7f" "ELF\x02\x01",6) &&
+        out[16]==1 && !out[17] && out[18]==62 && !out[19] && header.content==digest(out);
+}
+}
+bool cached(const std::string& path,const std::string& code,std::vector<char>& out,std::string& why,bool& hit) {
+    hit=false;
+    why.clear();
+    out.clear();
+    llvm::SHA256 h;
+    h.update(llvm::StringRef("xc2-trial-x64-ps5-v1-" LLVM_VERSION_STRING));
+    h.update(llvm::StringRef(code));
+    const auto key=h.final();
+    if(load(path,key,out)) {hit=true; return true;}
+    if(!object(code,out,why)) return false;
+    const Header head{key,digest(out)};
+    std::string tmp=path+".part.XXXXXX";
+    int fd=mkstemp(tmp.data());
+    if(fd<0) {why="temporary object";return false;}
+    FILE* f=fdopen(fd,"wb");
+    if(!f) {close(fd);unlink(tmp.c_str());why="object stream";return false;}
+    bool ok=std::fwrite(&head,1,sizeof head,f)==sizeof head &&
+            std::fwrite(out.data(),1,out.size(),f)==out.size() && !std::fflush(f) && !fsync(fd);
+    if(std::fclose(f) || !ok || std::rename(tmp.c_str(),path.c_str())) {
+        unlink(tmp.c_str());
+        why="commit object";return false;
+    }
+    return true;
+}
+}

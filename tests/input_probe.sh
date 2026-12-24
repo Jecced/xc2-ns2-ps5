@@ -41,3 +41,7 @@ time "$out/check" "$out" "$f" 2>"$out/second.log" || { cat "$out/second.log"; ex
 cat "$out/second.log"
 grep -q 'pending=0$' "$out/second.log"
 test ! -e "$out/shader_cache/spirv.preload.pack"
+if [[ -n ${XC_COMPILER_DIR:-} ]]; then
+    grep -q '^rtld units=1 .*hits=0$' "$out/first.log"
+    grep -q '^rtld units=1 .*hits=1$' "$out/second.log"
+fi

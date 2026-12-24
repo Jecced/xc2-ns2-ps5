@@ -37,4 +37,9 @@ clang++-18 -std=c++20 -I"$here" -fuse-ld=lld -Wl,--gc-sections "$root/tests/rtld
     clang-host.o lift-host.o include.o "$sw/build/s9-cpp/deps/capstone-build/libcapstone.a" \
     -Wl,--start-group "$host"/lib/libclang*.a "$host"/lib/libLLVM*.a -Wl,--end-group \
     "${system[@]}" -pthread -o test-rtld
-./test-rtld "${2:?指定私有 rtld 路径}"
+dir=$(mktemp -d "$out/check-rtld-XXXXXXXX")
+trap 'rm -f -- "$dir/rtld_0.trial"; rmdir "$dir"' EXIT
+time ./test-rtld "${2:?指定私有 rtld 路径}" "$dir" | grep 'hits=0$'
+time ./test-rtld "$2" "$dir" | grep 'hits=1$'
+printf 'broken' > "$dir/rtld_0.trial"
+./test-rtld "$2" "$dir" | grep 'hits=0$'
