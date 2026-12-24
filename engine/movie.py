@@ -39,6 +39,34 @@ def terminate(s, once, section):
 
 
 def video(s, once, section):
+    s = '#include "movie_clock.hpp"\n' + s
+    s = once(s, '    std::deque<Picture> ready;', '''    xc::ps5::MovieClock playback;
+    std::deque<Picture> ready;''')
+    s = once(s, '            s.ts = p.pts;', '''            s.ts=p.pts;
+            if (d.codec==10 && !p.eos) {
+                const uint64_t ticks=nxrt::kernel::system_tick(),hz=nxrt::kernel::tick_hz();
+                const int64_t now=(ticks/hz)*1000000000ull+(ticks%hz)*1000000000ull/hz;
+                s.ts=d.playback.present(p.pts,now);
+                if (d.playback.frames==2 || !(d.playback.frames%60))
+                    NXLOG_I("vcodec","timeline %u frames=%u source_ms=%lld present_ms=%lld adjusted=%u late_peak_ms=%lld",
+                        d.id,d.playback.frames,(long long)(p.pts/1000000),(long long)(s.ts/1000000),
+                        d.playback.adjusted,(long long)(d.playback.late_peak/1000000));
+            }''')
+    s = once(s, '        d->eos_queued = false;', '''        d->playback={};
+        d->eos_queued = false;''')
+    # 取帧计数在参数校验前已经增加，只有成功写入目标平面才能作为交付证据。
+    s = once(s, '    nxrt::nvn::be::textures_cpu_wrote(ydst, static_cast<uint64_t>(h) * ystride);',
+             '''    if (cw && ystride>=cw && h && y0+h<=ph && ysize>=h*ystride) {
+        static std::atomic<unsigned> copied{0};
+        const unsigned n=++copied;
+        if (n<=4 || !(n%60)) {
+            uint32_t sample=0;
+            for (size_t y=0;y<h;y+=37)
+                for (size_t x=0;x<cw;x+=67) sample=sample*33u+ydst[y*ystride+x];
+            NXLOG_I("vcodec","NV12 copied=%u luma_sample=%08x",n,sample);
+        }
+    }
+    nxrt::nvn::be::textures_cpu_wrote(ydst, static_cast<uint64_t>(h) * ystride);''')
     s = '#include "av1_queue.hpp"\n#include "movie_pool.hpp"\n#include "texture_pressure.hpp"\nextern "C" unsigned dav1d_cpu_flags;\n' + s
     s = once(s, '    if (d.codec == 10 && d.pictures == 0) NXLOG_I(',
              '''    ++xc::ps5::av1_sessions;
