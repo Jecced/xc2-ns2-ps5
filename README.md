@@ -144,6 +144,8 @@ bash tools/verify.sh ps5
 
 ## 编译引擎
 
+第 155 批起需要在 Linux 或 WSL 的 PATH 中提供 NASM。运行 `nasm -v` 可检查是否已安装。引擎使用固定版本 dav1d 自带的 x86 汇编，按主机能力选择指令集。脚本同时检查 CPU 检测和 AVX2 内核符号。实际启用情况见过场日志中的 `dav1d SIMD`。
+
 按钮图集依赖 [bc7enc_rdo](SOURCES.md)。首次配置时自动下载固定版本，也可以设置 `BC7ENC_ROOT` 指向同版本源码。打包时保留链接目录的 `BC7ENC-LICENSE.txt`。
 
 在 Linux 或 WSL 使用 Python 3.10+，沿用上面的三个依赖变量。把 [来源清单](SOURCES.md) 中的 xc2-ns2-recomp 和 xc3n2-ps5-recomp 放入同级 xc2-ps5-references。确保克隆包含固定提交。选一个全新的 Linux 工作目录。初次执行会下载固定版本 Ogg 与 Vorbis，可按 [media.sh](engine/media.sh) 预置干净克隆。
