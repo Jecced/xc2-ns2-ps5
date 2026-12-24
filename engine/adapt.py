@@ -18,6 +18,7 @@ import physical
 import streaming
 import pacing
 import movie
+import home_pause
 
 
 def once(text, old, new):
@@ -577,7 +578,7 @@ int xc3n2_vamm_contains(uint64_t addr) {""")
         s = s.replace("xc3n2-ps5", "xc2-ns2-ps5").replace("xc3n2.ini", "xc2ns2.ini")
         s = s.replace('"xc3n2"', '"xc2ns2"').replace("Xenoblade Chronicles 3", "Xenoblade Chronicles 2")
         s = s.replace("xc3n2_boot.log", "xc2ns2_boot.log")
-    return package_port.apply(path, s, once, section)
+    return home_pause.apply(path, package_port.apply(path, s, once, section), once)
 
 
 def prepare(source, output):
