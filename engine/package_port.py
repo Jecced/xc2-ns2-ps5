@@ -226,7 +226,7 @@ std::vector<uint32_t> texture_find_by_content(""")
     } else {
         const std::filesystem::path dir_path = aoc_path_from_str(dir);''')
     elif name == "fs_romfs.cpp":
-        s = '#include <chrono>\n' + s
+        s = '#include "event_text.hpp"\n#include <atomic>\n#include <chrono>\n' + s
         # 沿用上游目录排序和镜像合成，文件路径保持相对，只有实际读取时才解释压缩跨度。
         s = once(s, "struct Layout {", "struct Layout {\n    const xc::pack::Tree* package=nullptr;")
         s = once(s, "    const bool packaged = nup::is_nup(host_dir);", '''
@@ -250,6 +250,19 @@ std::vector<uint32_t> texture_find_by_content(""")
             const auto us=std::chrono::duration_cast<std::chrono::microseconds>(
                 std::chrono::steady_clock::now()-begin).count();
             const auto ms=us/1000;
+            if (ok) {
+                using xc::ps5::EventRead;
+                const auto kind=xc::ps5::event_read(key,ofs,out,n);
+                if (kind!=EventRead::none) {
+                    static std::atomic<unsigned> notes{};
+                    if (notes.fetch_add(1,std::memory_order_relaxed)<128) {
+                        if (kind==EventRead::chinese)
+                            NXLOG_I("xc2.event","text range read event=bf01220100 locale=cn rows=4");
+                        else
+                            NXLOG_I("xc2.event","%s read %s",kind==EventRead::movie?"movie":"speech",key.c_str());
+                    }
+                }
+            }
             static const bool trace=nxrt::config_get_bool("ps5","bench_enabled",false);
             if (trace) {
                 // 每个来宾线程独立汇总，避免在高频读取路径加锁或逐笔写日志。
