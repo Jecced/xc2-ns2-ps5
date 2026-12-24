@@ -32,6 +32,10 @@ struct IndexPlan {
     void run() noexcept;
 };
 const char* start_cache();
+bool needs_startup();
+bool prepare_startup(std::atomic<unsigned>& done,const std::atomic<unsigned>& stop);
+bool prepare_audio(std::atomic<unsigned>& done,const std::atomic<unsigned>& stop);
+inline constexpr unsigned startup_count=11, audio_count=3;
 bool load_audio_pages();
 unsigned audio_page_hits();
 std::string finish_cache();

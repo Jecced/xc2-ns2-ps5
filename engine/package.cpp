@@ -123,7 +123,61 @@ std::string read_stats() {
            " allocation_retries="+std::to_string(s.reader->pressure());
 }
 const char* start_cache() {
-    return state().cache.start(source()+".boot-v1.cache",catalog().archive_id);
+    return state().cache.start(source()+".boot-v1.cache",catalog().archive_id,state().hot!=nullptr);
+}
+bool needs_startup() { return state().cache.needs_initial(); }
+
+// 3.0.1 零缓存实测慢读区间。只记录读取位置，内容来自当前挂载包。
+// 与实际读路径共用 64 KiB 小读合并、分块直读和校验，跳过不存在的可选语音库。
+bool prepare_startup(std::atomic<unsigned>& done,const std::atomic<unsigned>& stop) {
+    struct Request { const char* name; uint64_t pos; size_t len; };
+    constexpr Request requests[]={
+        {"bf2.ard",57936544,48}, {"bf2.ard",452219568,524288},
+        {"bf2.ard",4017086608,48}, {"bf2.ard",9678406320,109067},
+        {"bf2.ard",9678515392,48}, {"bf2.ard",9953623568,48},
+        {"bf2.ard",15070358752,286024},
+        {"sound/se.pck",119914252,16384}, {"sound/se.pck",157733373,16384},
+        {"sound/se.pck",287750840,16384}, {"sound/jp.pck",137527964,16384}
+    };
+    static_assert(std::size(requests)==startup_count);
+    auto& s=state();
+    const auto& tree=s.index.images.at(0);
+    std::vector<uint8_t> buf(524288);
+    for (auto r:requests) {
+        if (stop) return false;
+        auto it=tree.find(r.name);
+        if (it!=tree.end() && !read(tree,r.name,r.pos,buf.data(),r.len)) return false;
+        ++done;
+    }
+    return !stop && s.cache.checkpoint();
+}
+
+bool prepare_audio(std::atomic<unsigned>& done,const std::atomic<unsigned>& stop) {
+    static_assert(std::size(audio_sites)==audio_count);
+    auto& s=state();
+    const auto& tree=s.index.images.at(0);
+    const auto path=s.path+".audio-v2.cache";
+    // 已有文件可能通过表头校验而数据损坏。先独立写入，再逐页校验后替换。
+    const auto candidate=path+".build-"+std::to_string(getpid());
+    if (access(candidate.c_str(),F_OK)==0 || errno!=ENOENT) return false;
+    struct Cleanup {
+        std::string file,partial;
+        ~Cleanup() { unlink(partial.c_str()); unlink(file.c_str()); }
+    } cleanup{candidate,candidate+".partial"};
+    BootCache writer;
+    if (std::strcmp(writer.start(candidate,s.index.archive_id),"recording")) return false;
+    for (auto site:audio_sites) {
+        if (stop) return false;
+        auto it=tree.find(site.name);
+        if (it==tree.end() || it->second.codec!=1 || !it->second.tag) return false;
+        std::vector<uint8_t> data(site.bytes());
+        auto& lane=s.reader->select(false,site.name);
+        if (!lane.read(it->second,site.page(),data.data(),data.size())) return false;
+        writer.remember(it->second,site.page(),data.data(),data.size());
+        ++done;
+    }
+    if (stop || !writer.finish().saved) return false;
+    return s.audio.load(s.index,candidate) && !std::rename(candidate.c_str(),path.c_str());
 }
 std::string finish_cache() {
     auto a=state().cache.finish();

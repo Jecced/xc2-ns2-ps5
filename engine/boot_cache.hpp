@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cerrno>
 #include <cstdio>
+#include <cstring>
 #include <fcntl.h>
 #include <mutex>
 #include <sys/stat.h>
@@ -20,6 +21,9 @@ class BootCache {
     using Key=std::tuple<U,U,U,U>;
     // 第三版按实际填充的页记录小请求，旧版的零散片段不可视为完整页面。
     static constexpr U magic=0x33434f4f42324358ull;
+    // 首轮只含启动慢读。单独标记，提前退出后仍能复用并继续采集完整启动轨迹。
+    static constexpr U initialMagic=0x31494e4942324358ull;
+    std::unique_ptr<BootCache> initial;
     static constexpr U limit=192ull<<20, maxRows=32768;
     struct Header { U format,bytes,count,checksum; Id id; };
     struct Row {
@@ -54,16 +58,16 @@ class BootCache {
         }
         return true;
     }
-    bool restore() {
+    bool restore(U format=magic) {
         Header h{};
         struct stat st{};
         if (fd<0 || fstat(fd,&st) || !S_ISREG(st.st_mode) || !fetch(fd,0,&h,sizeof h) ||
-            h.format!=magic || h.id!=id || !h.count || h.count>maxRows || h.bytes>limit ||
+            h.format!=format || h.id!=id || !h.count || h.count>maxRows || h.bytes>limit ||
             U(st.st_size)!=sizeof h+h.bytes+h.count*sizeof(Row)) return false;
         std::vector<Row> rows(h.count);
         const auto n=rows.size()*sizeof(Row);
         if (!fetch(fd,sizeof h+h.bytes,rows.data(),n) ||
-            XXH64(rows.data(),n,magic)!=h.checksum) return false;
+            XXH64(rows.data(),n,format)!=h.checksum) return false;
         for (auto& r:rows) {
             if (!r.len || r.slot>h.bytes || r.len>h.bytes-r.slot ||
                 !index.emplace(r.key(),r).second) return false;
@@ -74,7 +78,7 @@ class BootCache {
 public:
     struct Stats { U records,bytes,hits,misses,bad; bool saved; };
     ~BootCache() { if (fd>=0) close(fd); }
-    // 独立音频页由电脑生成。缺失或损坏时禁止创建、删除或覆盖文件。
+    // 只读校验与生成分开，读取失败时不删除已有文件。
     bool open_readonly(const std::string& path,const Id& identity) {
         if (fd>=0) return false;
         readonly=true; id=identity;
@@ -83,11 +87,22 @@ public:
         return accepting;
     }
     // 挂载时调用一次。只在临时文件完整写入后才替换旧缓存。
-    const char* start(const std::string& path,const Id& identity) {
+    const char* start(const std::string& path,const Id& identity,bool resume=false) {
         file=path; id=identity;
         fd=open(file.c_str(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
         if (restore()) { accepting=true; return "ready"; }
-        if (fd>=0) close(fd);
+        if (resume && fd>=0) {
+            auto prior=std::make_unique<BootCache>();
+            prior->id=id;
+            prior->fd=fd;
+            fd=-1;
+            if (prior->restore(initialMagic)) {
+                prior->accepting=true;
+                prior->readonly=true;
+                initial=std::move(prior);
+            }
+        }
+        if (fd>=0) { close(fd); fd=-1; }
         index.clear();
         tmp=file+".partial";
         // 若上次异常退出，只移除本缓存的临时目录项，不跟随链接。
@@ -97,10 +112,27 @@ public:
         batch.reserve(1u<<20);
         recording=true;
         accepting=true;
-        return "recording";
+        return initial ? "extending" : "recording";
+    }
+    bool needs_initial() const { return recording && accepting && !initial; }
+    bool checkpoint() {
+        if (!needs_initial() || index.empty() || !finish(true).saved) return false;
+        close(fd);
+        fd=-1;
+        recording=false;
+        index.clear();
+        used=0;
+        const auto mode=start(file,id,true);
+        return initial && std::strcmp(mode,"extending")==0;
     }
     bool ready() const { return accepting && !recording; }
     bool get(const Entry& e,U pos,void* out,size_t len) {
+        if (initial && initial->get(e,pos,out,len)) {
+            // 只有实际命中的条目才会进入最终缓存，避免预取占用完整采集的预算。
+            remember(e,pos,out,len);
+            ++hits;
+            return true;
+        }
         if (!ready() || !e.tag || !len || !out || pos>e.size || len>e.size-pos) return false;
         // 已发布的索引不可变，允许多线程同时读。
         const auto& rows=std::as_const(index);
@@ -132,7 +164,7 @@ public:
         index.emplace(r.key(),r);
         used+=n;
     }
-    Stats finish() {
+    Stats finish(bool first=false) {
         std::lock_guard lock(guard);
         bool saved=false;
         if (recording && accepting.exchange(false) && !index.empty() && flush()) {
@@ -140,7 +172,8 @@ public:
             rows.reserve(index.size());
             for (auto& pair:index) rows.push_back(pair.second);
             const auto n=rows.size()*sizeof(Row);
-            Header h{magic,used,rows.size(),XXH64(rows.data(),n,magic),id};
+            const U format=first?initialMagic:magic;
+            Header h{format,used,rows.size(),XXH64(rows.data(),n,format),id};
             saved=put(sizeof h+used,rows.data(),n) && put(0,&h,sizeof h) &&
                   !std::rename(tmp.c_str(),file.c_str());
         }

@@ -15,6 +15,32 @@ int main(int argc,char** argv) {
     b.tag++;
     constexpr uint64_t pos=1ull<<34;
     char sample[]="sample",out[7]{};
+    {
+        const auto stage=path+".initial";
+        assert(!std::remove(stage.c_str()) || errno==ENOENT);
+        {
+            BootCache first;
+            first.start(stage,id,true);
+            assert(first.needs_initial() && !first.checkpoint());
+            first.remember(a,pos,sample,7);
+            assert(first.checkpoint() && !first.needs_initial());
+            assert(first.get(a,pos,out,7) && !std::memcmp(out,sample,7));
+            // 模拟未收集完启动轨迹就退出。
+        }
+        {
+            BootCache next;
+            assert(!std::strcmp(next.start(stage,id,true),"extending"));
+            assert(!next.get(b,pos,out,7));
+            assert(next.get(a,pos,out,7) && !std::memcmp(out,sample,7));
+            next.remember(b,pos,sample,7);
+            auto stats=next.finish();
+            assert(stats.saved && stats.records==2);
+        }
+        BootCache reuse;
+        assert(!std::strcmp(reuse.start(stage,id,true),"ready"));
+        assert(reuse.get(a,pos,out,7) && reuse.get(b,pos,out,7));
+        assert(!std::remove(stage.c_str()));
+    }
     auto build=[&]{
         BootCache c;
         assert(!std::strcmp(c.start(path,id),"recording"));
