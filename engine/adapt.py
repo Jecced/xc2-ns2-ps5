@@ -78,6 +78,8 @@ def adapt(path, s):
         s = pacing.sync(name, s, once)
     elif name in ("nvn_texprep.h", "nvn_texprep.cpp", "nvn_replay.cpp"):
         s = streaming.adapt(name, s, once)
+    elif name == "nvn_gpu_texture.cpp":
+        s = streaming.render_retry(s, once)
     elif name == "nvn_objects.cpp":
         s = cache.pool(s, once)
     elif name == "nvn_gpu_pool.cpp":
