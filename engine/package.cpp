@@ -113,6 +113,8 @@ std::string read_stats() {
     auto& s=state();
     return "slow="+std::to_string(s.slow.load())+(s.hot?s.hot->stats():"")+
            " history_ref_mib="+std::to_string(s.reader->main.referenced_history()>>20)+
+           " history_ram_mib="+std::to_string(s.reader->resident()>>20)+
+           " history_disk_mib="+std::to_string(s.reader->spilled()>>20)+
            " allocation_retries="+std::to_string(s.reader->pressure());
 }
 const char* start_cache() {

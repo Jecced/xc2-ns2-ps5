@@ -121,7 +121,9 @@ struct Journal {
     int fd=-1;
     U end=0;
     // 后台只建立稀疏内存定位点。前台实际访问的区间仍按 16 MiB 补充细定位点。
-    U memory=0,fastHistory=0;
+    std::atomic<U> memory{},spilled{};
+    U fastHistory=0;
+    static constexpr U sparseRam=16*MiB;
     std::atomic<U> referenced{};
     static constexpr U memoryLimit=256*MiB;
     unsigned checkpoints=0;
@@ -256,7 +258,7 @@ struct Stream {
                 const auto* src=output.data()+(last-first-header.windowSize);
                 Bytes saved;
                 // 音频首批定位点优先保留在内存，避免播放期间同步写入大块历史窗口。
-                const U budget=spacing>span?Journal::memoryLimit:journal.fastHistory;
+                const U budget=spacing>span?Journal::sparseRam:journal.fastHistory;
                 const bool direct=spacing>span && file.blocks &&
                     file.blocks->recoverable(last-header.windowSize,header.windowSize);
                 if (direct) {
@@ -266,7 +268,10 @@ struct Stream {
                 } else if (journal.memory+header.windowSize<=budget) {
                     saved.assign(src,src+header.windowSize);
                     journal.memory+=saved.size();
-                } else if (spacing>span || !journal.append(src,header.windowSize)) return true;
+                } else {
+                    if (!journal.append(src,header.windowSize)) return true;
+                    journal.spilled+=header.windowSize;
+                }
                 ++journal.checkpoints;
                 Point& p=points[last];
                 p.from_package=direct;
@@ -281,7 +286,7 @@ struct Stream {
               bool sparse=false,std::atomic<U>* scanProgress=nullptr,bool minimal=false) {
         U spacing=span;
         if (sparse) {
-            // 覆盖整个压缩流，同时把额外内存限制在 256 MiB 内。
+            // 保留原来 256 MiB 逻辑预算的定位密度，实际驻留窗口另设上限。
             spacing=2*span;
             while (file.size/spacing>Journal::memoryLimit/std::max<U>(1,header.windowSize))
                 spacing*=2;
@@ -293,7 +298,10 @@ struct Stream {
             auto next=it->second.upper_bound(pos);
             if (next!=it->second.begin()) p=&std::prev(next)->second;
         }
-        if ((pos<first || (p && p->output>last)) && !reset(p)) return false;
+        if ((pos<first || (p && p->output>last)) && !reset(p)) {
+            // 临时窗口不可用时重新从原包开始，不能继续用部分恢复的解码状态。
+            if (!p || !reset(nullptr)) return false;
+        }
         std::unique_ptr<Ahead> ahead;
         if (!minimal && pos>last && pos-last>=32*MiB && file.stored-cursor>=4*MiB) {
             if (cursor<buffered || cursor>buffered+available) { buffered=cursor; available=base=0; }
@@ -407,6 +415,8 @@ uint64_t Reader::warmed() const { return p->progress.load(); }
 uint64_t Reader::referenced_history() const { return p->journal.referenced.load(); }
 uint64_t Reader::page_hits() const { return p->hits.load(); }
 uint64_t Reader::pressure_events() const { return p->pressure.load(); }
+uint64_t Reader::resident_history() const { return p->journal.memory.load(); }
+uint64_t Reader::spilled_history() const { return p->journal.spilled.load(); }
 std::string Reader::chunk_stats() const { return p->blocked.stats(); }
 bool Reader::grouped(const Entry& e,U pos,void* out,size_t len,BootCache* cache,NupPages* hot) try {
     if (pos>e.size || len>e.size-pos || (!out && len)) return false;

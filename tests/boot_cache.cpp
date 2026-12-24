@@ -145,4 +145,33 @@ int main(int argc,char** argv) {
     assert(!truncate(audio.c_str(),8));
     assert(!fallback.load(idx,audio) && access(audio.c_str(),F_OK)==0);
     std::puts("三段音频跨页命中、越界、错包和截断只读回退通过");
+    // 用 320 MiB 逻辑长度的重复块触发 9 个定位点，不依赖外部游戏数据。
+    {
+        constexpr unsigned block=128*1024, count=2560;
+        std::vector<uint8_t> z{0x28,0xb5,0x2f,0xfd,0,0x58};
+        for (unsigned i=0;i<count;++i) {
+            unsigned word=(block<<3)|2u|(i+1==count);
+            for (int k:{0,8,16}) z.push_back(uint8_t(word>>k));
+            z.push_back(uint8_t(i%251));
+        }
+        std::string src=path+".rle";
+        std::ofstream(src,std::ios::binary).write(reinterpret_cast<const char*>(z.data()),z.size());
+        int fd=open(src.c_str(),O_RDONLY);
+        assert(fd>=0 && !unlink(src.c_str()));
+        for (bool disk:{false,true}) {
+            Reader r(fd,disk?path+".seek":"");
+            Entry file{block*count,0,z.size(),1};
+            assert(r.warm(file,file.size,true));
+            for (int i=0;i<5000 && r.warmed()!=file.size;++i)
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            assert(r.warmed()==file.size && r.resident_history()==(16u<<20));
+            assert(r.spilled_history()==(disk?(2u<<20):0));
+            for (unsigned i:{2311u,40u,2510u}) {
+                uint8_t v=0;
+                assert(r.read(file,i*block+1024,&v,1) && v==i%251);
+            }
+        }
+        close(fd);
+        std::puts("稀疏历史窗口限额、临时文件回读及无盘降级通过");
+    }
 }
