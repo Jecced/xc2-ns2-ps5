@@ -8,7 +8,19 @@ namespace xc::ps5 {
 // 仅供提交给播放器的时间戳使用。解码、音频进度和帧排序都保留源时间。
 struct MovieClock {
     int64_t anchor=-1,first=0,last_source=-1,last_out=-1,late_peak=0;
-    unsigned adjusted=0,frames=0;
+    unsigned adjusted=0,frames=0,skipped=0;
+    // 只在下一帧也到期时合并已解码的旧画面。不跳压缩包，不影响 AV1 参考链。
+    template<class Queue> void catch_up(Queue& ready,int64_t now) {
+        if (anchor<0) return;
+        const auto due=first+(now-anchor);
+        while (ready.size()>1) {
+            const auto& a=ready[0];
+            const auto& b=ready[1];
+            if (a.eos || b.eos || a.pts<=last_source || b.pts<=a.pts || b.pts>due) break;
+            ready.pop_front();
+            ++skipped;
+        }
+    }
     int64_t present(int64_t pts,int64_t now) {
         if (pts<0) return pts;
         if (pts==last_source) return last_out;
@@ -20,9 +32,9 @@ struct MovieClock {
         const auto due=first+(now-anchor);
         const auto late=due-pts;
         late_peak=std::max(late_peak,late);
-        // 保留按时到达的帧。落后超过半个 30 Hz 周期时，为一次提交留出 8 ms。
-        // 连续出帧时保留递增顺序，避免把同一批解出的图片标成相同时间。
-        int64_t out=late>16666667 ? due+8000000 : pts;
+        // 播放器会等到显示时间再申请下一张。禁止把当前时刻再向未来推迟，
+        // 否则等待会在后续每帧累加。略早于当前时刻，给下一帧留出追赶空间。
+        int64_t out=late>16666667 ? due-12000000 : pts;
         out=std::max(out,last_out+1);
         if (out!=pts) ++adjusted;
         return last_out=out;

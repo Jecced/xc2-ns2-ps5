@@ -42,15 +42,20 @@ def video(s, once, section):
     s = '#include "movie_clock.hpp"\n' + s
     s = once(s, '    std::deque<Picture> ready;', '''    xc::ps5::MovieClock playback;
     std::deque<Picture> ready;''')
+    s = once(s, '        Picture p = std::move(d.ready.front());', '''        int64_t now=0;
+        if (d.codec==10) {
+            const uint64_t ticks=nxrt::kernel::system_tick(),hz=nxrt::kernel::tick_hz();
+            now=(ticks/hz)*1000000000ull+(ticks%hz)*1000000000ull/hz;
+            d.playback.catch_up(d.ready,now);
+        }
+        Picture p = std::move(d.ready.front());''')
     s = once(s, '            s.ts = p.pts;', '''            s.ts=p.pts;
             if (d.codec==10 && !p.eos) {
-                const uint64_t ticks=nxrt::kernel::system_tick(),hz=nxrt::kernel::tick_hz();
-                const int64_t now=(ticks/hz)*1000000000ull+(ticks%hz)*1000000000ull/hz;
                 s.ts=d.playback.present(p.pts,now);
                 if (d.playback.frames==2 || !(d.playback.frames%60))
-                    NXLOG_I("vcodec","timeline %u frames=%u source_ms=%lld present_ms=%lld adjusted=%u late_peak_ms=%lld",
+                    NXLOG_I("vcodec","timeline %u frames=%u source_ms=%lld present_ms=%lld adjusted=%u late_peak_ms=%lld skipped=%u",
                         d.id,d.playback.frames,(long long)(p.pts/1000000),(long long)(s.ts/1000000),
-                        d.playback.adjusted,(long long)(d.playback.late_peak/1000000));
+                        d.playback.adjusted,(long long)(d.playback.late_peak/1000000),d.playback.skipped);
             }''')
     s = once(s, '        d->eos_queued = false;', '''        d->playback={};
         d->eos_queued = false;''')
@@ -79,6 +84,9 @@ def video(s, once, section):
     dav1d_close(&d.av1);
     auto& pool=d.surfaces;
     pool.trim();
+    NXLOG_I("vcodec","timeline end %u frames=%u source_ms=%lld present_ms=%lld adjusted=%u skipped=%u",
+        d.id,d.playback.frames,(long long)(d.playback.last_source/1000000),(long long)(d.playback.last_out/1000000),
+        d.playback.adjusted,d.playback.skipped);
     --xc::ps5::av1_sessions;
     NXLOG_I("vcodec", "decoder %u AV1 peak_kib=%zu surfaces=%zu busy=%zu remaining_kib=%zu heap_uses=%zu failures=%zu",
         d.id,pool.peak>>10,pool.highest,pool.active,pool.mapped>>10,pool.fallbacks,pool.misses);
