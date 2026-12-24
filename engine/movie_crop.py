@@ -12,8 +12,10 @@ def apply(path, s, once):
         xc::movie_crop::full_window(S.vp[0],S.sc[0])) {
         auto* target=S.color_tex[0].get();
         if (target && hudless_is_window_texture(target))
-            xc::movie_crop::window.draw(target,target->id,counters().presents.load(std::memory_order_relaxed));
+            xc::movie_crop::window.draw(target,target->id,counters().presents.load(std::memory_order_relaxed),
+                nxrt::media::media_film_active(),nxrt::media::media_film_video_pts());
     }""")
+        s = '#include <cstdint>\nnamespace nxrt::media { bool media_film_active(); int64_t media_film_video_pts(); }\n' + s
     elif path.name == "nvn_present.cpp":
         key = "    }\n    pp->set_flip_y(window_origin_mode() == NVN_WINDOW_ORIGIN_MODE_LOWER_LEFT);"
         s = once(s, key, """        const bool movie=xc::movie_crop::window.present(t,t->id,

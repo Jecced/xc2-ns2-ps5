@@ -25,7 +25,7 @@ static void replay(const char* path, bool expected) {
         int sc[4];
         assert(std::sscanf(line.c_str()+line.find("vp="),"vp=%f,%f,%f,%f sc=%d,%d,%d,%d",
             vp,vp+1,vp+2,vp+3,sc,sc+1,sc+2,sc+3)==8);
-        if (movie_pass(vs,fs) && full_window(vp,sc)) state.draw(&texture,id,0);
+        if (movie_pass(vs,fs) && full_window(vp,sc)) state.draw(&texture,id,0,true,2260000000LL);
     }
     assert(draws);
     int32_t crop[]={0,0,2560,1440};
@@ -42,18 +42,36 @@ int main(int argc, char** argv) {
     int a{},b{};
     Window state;
     assert(!state.present(&a,1,1,false));
-    state.draw(&a,1,1);
+    state.draw(&a,1,1,true,33000000);
     assert(state.present(&a,1,2,false));
-    state.draw(&b,2,2);
+    state.draw(&b,2,2,false,0);
     assert(state.present(&a,1,2,true));
     assert(state.present(&b,2,3,false));
     assert(!state.present(&b,2,4,false));
-    state.draw(&a,1,4);
+    state.draw(&a,1,4,true,1);
     assert(!state.present(&a,2,5,false));
-    state.draw(&a,1,5);
+    state.draw(&a,1,5,true,1);
     assert(!state.present(&b,1,6,false));
-    state.draw(&a,1,6);
+    state.draw(&a,1,6,true,1);
     assert(!state.present(&a,1,8,false));
+    // 启动阶段交替命中，预载首帧，正式播放，尾帧排空，恢复场景并重显。
+    Window boot;
+    for (unsigned frame=0; frame<166; ++frame) {
+        if (!(frame%2)) boot.draw(&a,1,frame,false,0);
+        assert(!boot.present(&a,1,frame+1,false));
+    }
+    boot.draw(&a,1,166,true,0);
+    assert(!boot.present(&a,1,167,false));
+    boot.draw(&a,1,167,false,33000000);
+    assert(!boot.present(&a,1,168,false));
+    boot.draw(&a,1,168,true,33000000);
+    assert(boot.present(&a,1,169,false));
+    boot.draw(&b,2,169,false,0);
+    assert(boot.present(&b,2,170,false));
+    assert(!boot.present(&a,1,171,false));
+    assert(!boot.present(&a,1,171,true));
+    boot.draw(&b,2,171,true,0);
+    assert(!boot.present(&b,2,172,false));
     assert(!movie_pass("2b6ff5a45044","be528292f3d0"));
     float vp[]={0,0,3840,2160};
     int sc[]={0,0,3840,2160};

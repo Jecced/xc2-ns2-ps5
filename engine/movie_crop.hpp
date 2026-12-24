@@ -22,13 +22,17 @@ struct Window {
         uint64_t id{}, serial{};
     } pending{}, displayed{};
 
-    void draw(const void* t, uint64_t id, uint64_t presents) {
+    // 启动画面也会使用相同着色器。首帧可被预载几十秒，时间戳推进后才允许进入。
+    // 解码器可能在最后一张画面呈现前销毁，仅连续命中视频绘制时沿用上一帧。
+    void draw(const void* t, uint64_t id, uint64_t presents, bool active, int64_t pts) {
+        const bool continuing=displayed.texture && displayed.serial==presents;
+        if (!(active && pts>0) && !continuing) return;
         pending = {t,id,presents+1};
     }
 
     bool present(const void* t, uint64_t id, uint64_t serial, bool again) {
         if (!again) {
-            displayed = pending;
+            displayed = pending.texture==t && pending.id==id && pending.serial==serial ? pending : Stamp{};
             pending = {};
         }
         return t && displayed.texture==t && displayed.id==id && displayed.serial==serial;
