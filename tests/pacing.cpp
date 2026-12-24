@@ -126,6 +126,10 @@ int main() {
     }
     assert(resets==12);
     ps5::note_scene(false,true);
+    assert(!ps5::separate_hud(true,false,ps5::in_event));
+    assert(!ps5::separate_hud(true,true,false));
+    assert(!ps5::separate_hud(false,false,false));
+    assert(ps5::separate_hud(true,false,false));
     assert(history.update(true,2160,1152) && !history.update(true,2160,1152));
     assert(ps5::temporal_cut.exchange(false));
     ps5::note_scene(false,true);

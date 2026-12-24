@@ -212,6 +212,7 @@ bool scan(Node& dir, std::string& msg) {
         s += '\n#include "launch.hpp"\n'
     elif name == "xc2_boot.cpp":
         s = assists.install(s,once)
+        s += '\n#include "native_caption.hpp"\n'
         s = once(s, r'exefs + "\\" + g.file', 'exefs + "/" + g.file')
         s = s.replace("__declspec(dllexport)", '__attribute__((visibility("default")))')
         # 语言、地区和帧率必须在初始化服务前决定，移除桌面启动器的后写覆盖。

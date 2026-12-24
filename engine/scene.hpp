@@ -11,6 +11,9 @@ inline bool split_hud=true;
 inline bool landmark_hint=false;
 inline bool nav_banner=false;
 inline std::atomic<bool> reset_requested{}, in_event{};
+inline bool separate_hud(bool configured,bool paused,bool event) {
+    return configured && !paused && !event;
+}
 // 时域重建发生在帧生成之前，两处不能共用一个消费即清零的标志。
 inline std::atomic<bool> temporal_cut{};
 inline void scene_cut() {

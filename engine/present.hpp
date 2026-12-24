@@ -216,15 +216,17 @@ public:
         monitor.gpu_sample(start,measured,gpu_ns);
         bool pause=ui_paused || game_paused.load();
         if (pause!=monitor.paused) { monitor.paused=pause; monitor.clear_history(); }
-        want_scene=split_hud && !pause;
+        // 原生剧情字幕在最后的界面通道绘制，演出期间始终采集游戏的完整合成图。
+        const bool separate=separate_hud(split_hud,pause,in_event.load());
+        want_scene=separate;
         if (pause) {
             history.pause();
             status="菜单暂停";
             return;
         }
-        auto clean=split_hud && scene_cmd==cb && scene_extent.width==size.w &&
+        auto clean=separate && scene_cmd==cb && scene_extent.width==size.w &&
                    scene_extent.height==size.h ? scene : VK_NULL_HANDLE;
-        status=clean?"界面分离":split_hud?"整帧回退":"整帧";
+        status=clean?"界面分离":separate?"整帧回退":"整帧";
         auto dims=render_extent.load();
         Size source{uint32_t(dims>>32),uint32_t(dims)};
         if (!source.valid()) source=size;
