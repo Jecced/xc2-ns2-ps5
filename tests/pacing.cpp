@@ -17,6 +17,26 @@ int main() {
     assert(!ps5::wait_ticks(0,8,true,2,0));
     assert(!ps5::wait_ticks(0,8,true,2,10000));
     constexpr float tick60=1.f/60;
+    assert(ps5::pace_scene(false,true,false,false,false));
+    assert(ps5::pace_scene(true,false,false,false,false));
+    assert(!ps5::pace_scene(false,false,false,false,false));
+    assert(!ps5::pace_scene(false,true,true,false,false));
+    assert(!ps5::pace_scene(false,true,false,true,false));
+    assert(!ps5::pace_scene(false,true,false,false,true));
+    // 模拟提前提交时送显通知隔帧合并。每个边界记时一次，不能将没收到的新图当作新帧。
+    for (bool event:{false,true}) {
+        unsigned samples=0;
+        for (unsigned frame=0;frame<600;++frame) {
+            ps5::Boundary b;
+            b.continuous=b.fifo=ps5::pace_scene(false,event,false,false,false);
+            b.paced=(frame%2)==0 || b.fill_gap(true,false);
+            samples+=b.paced;
+            b.finish(b.paced && b.fifo,1200);
+            assert(b.release==event);
+            assert(ps5::render_period(tick60,false,.001f,b.release)==tick60);
+        }
+        assert(samples==(event?600u:300u));
+    }
     assert(ps5::fifo_output(59.94,true,true));
     assert(!ps5::fifo_output(60,false,true) && !ps5::fifo_output(60,true,false));
     assert(!ps5::fifo_output(119.88,true,true) && !ps5::fifo_output(50,true,true));

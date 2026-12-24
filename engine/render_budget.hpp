@@ -17,7 +17,11 @@ inline bool fifo_output(double hz,bool fifo,bool adaptive_or_off) {
 inline bool fresh_present(uint64_t now,uint64_t last) {
     return last && now>=last && now-last<50000000ull;
 }
-// 仅在本次边界确实经过外层限帧后交接。其他线程、跳过边界和过场继续原等待。
+// 演出只交接渲染等待。目标不是 60 Hz、菜单、停帧和旧播放器均不参与。
+inline bool pace_scene(bool field,bool event,bool paused,bool unpaced,bool legacy_movie) {
+    return (field || event) && !paused && !unpaced && !legacy_movie;
+}
+// 仅在本次边界确实经过外层限帧后交接。其他线程和跳过边界继续原等待。
 struct Boundary {
     bool paced=false, release=false, sampled=false, probe=false, continuous=false;
     bool fifo=false;
