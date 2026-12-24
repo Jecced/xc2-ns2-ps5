@@ -12,8 +12,8 @@ void draw_sidebar(const char* const* tabs) const {
     };
     pen->AddRectFilled(pt(0,0),pt(254,height),IM_COL32(11,24,40,255),18*u,ImDrawFlags_RoundCornersLeft);
     pen->AddLine(pt(254,0),pt(254,height),IM_COL32(56,83,106,210),u);
-    label(30,34,32,bright,tr("PS5 设置","PS5 Settings"));
-    label(30,80,17,muted,tr("异度之刃 2","Xenoblade Chronicles 2"));
+    label(30,34,35,bright,tr("PS5 设置","PS5 Settings"));
+    label(30,80,19,muted,tr("异度之刃 2","Xenoblade Chronicles 2"));
     pen->AddLine(pt(30,124),pt(224,124),IM_COL32(56,83,106,210),u);
     for (int i=0;i<5;++i) {
         const float y=182+i*74;
@@ -47,7 +47,7 @@ void draw_sidebar(const char* const* tabs) const {
                 line(8*x,8*dy,12*x,12*dy);
             }
         }
-        label(76,y-11,22,current?ink:bright,tabs[i]);
+        label(76,y-12,24,current?ink:bright,tabs[i]);
     }
     pen->AddLine(pt(30,height-186),pt(224,height-186),IM_COL32(56,83,106,210),u);
     label(32,height-155,20,accent,"L1 / R1");
@@ -66,4 +66,36 @@ void group_title(const char* name,const char* note=nullptr) {
         ImGui::TextDisabled("%s",note);
     }
     ImGui::Separator();
+}
+
+// 同行单选用方向键移动，确认后才修改当前值。长列表按列对齐，避免遮住相邻行。
+bool choices(const char* label,int* current,const char* const* names,int count,
+             int columns=0,bool focus_current=false) {
+    const int cols=columns?columns:count;
+    const float x=ImGui::GetCursorPosX();
+    const float offset=columns?0.f:230.f*ui_scale;
+    const float step=(ImGui::GetContentRegionAvail().x-offset)/cols;
+    if (!columns) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("%s",label);
+    }
+    int selected=*current;
+    for (int i=0;i<count;++i) {
+        if (i%cols || (!i && !columns)) ImGui::SameLine(x+offset+step*(i%cols));
+        if (focus_current && i==*current) ImGui::SetKeyboardFocusHere();
+        const auto id=std::string(names[i])+"###"+label+"-"+std::to_string(i);
+        if (ImGui::RadioButton(id.c_str(),*current==i)) selected=i;
+    }
+    if (selected==*current) return false;
+    *current=selected;
+    return true;
+}
+bool percent(const char* label,int* value) {
+    const auto x=ImGui::GetCursorPosX();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("%s",label);
+    ImGui::SameLine(x+230*ui_scale);
+    ImGui::SetNextItemWidth(-1);
+    const auto id=std::string("##")+label;
+    return ImGui::SliderInt(id.c_str(),value,0,100,"%d%%");
 }

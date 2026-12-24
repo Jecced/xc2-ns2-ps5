@@ -159,13 +159,34 @@ int main(int argc,char** argv) {
         auto* window=ImGui::FindWindowByName(s.tr("异度之刃 2   /   PS5 设置","Xenoblade Chronicles 2   /   PS5 Settings"));
         assert(window);
         for (int i=0;i<16 && GImGui->NavId!=window->GetID(label);++i) tap(down);
+        if(GImGui->NavId!=window->GetID(label)) fprintf(stderr,"missing: %s\n",label);
         assert(GImGui->NavId==window->GetID(label));
     };
+    auto choose=[&](const char* label,int target,int count,int cols=0) {
+        auto* window=ImGui::FindWindowByName(s.tr("异度之刃 2   /   PS5 设置","Xenoblade Chronicles 2   /   PS5 Settings"));
+        auto index=[&] {
+            for (int i=0;i<count;++i) {
+                auto name=std::string("###")+label+"-"+std::to_string(i);
+                if (GImGui->NavId==window->GetID(name.c_str())) return i;
+            }
+            return -1;
+        };
+        if (!cols) cols=count;
+        for (int i=0;i<18 && index()<0;++i) tap(down);
+        if (index()<0) fprintf(stderr,"radio missing: %s\n",label);
+        assert(index()>=0);
+        for (int i=0;i<5 && index()/cols!=target/cols;++i)
+            tap(index()/cols<target/cols?down:ImGuiKey_GamepadDpadUp);
+        for (int i=0;i<5 && index()!=target;++i) tap(index()<target?right:left);
+        assert(index()==target);
+        tap(press);
+        assert(!ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup));
+    };
     assert(!xc::ps5::landmark_hint);
-    focus(s.tr("导航模式","Guidance mode"));tap(press);tap(down);tap(press);
+    choose(s.tr("导航模式","Guidance mode"),1,2);
     assert(xc::ps5::nav_mode==2 && ini.at("xc2.nav_mode")=="2");
     writable=false;
-    focus(s.tr("导航模式","Guidance mode"));tap(press);tap(ImGuiKey_GamepadDpadUp);tap(press);
+    choose(s.tr("导航模式","Guidance mode"),0,2);
     assert(xc::ps5::nav_mode==2 && ini.at("xc2.nav_mode")=="2");
     writable=true;
     focus(s.tr("推荐传送地标","Fast travel hints"));tap(press);
@@ -190,7 +211,7 @@ int main(int argc,char** argv) {
     assert(!xc::ps5::nav_banner && ini.at("ps5.nav_banner")=="false");
     auto prev=ImGuiKey_GamepadL1,next=ImGuiKey_GamepadR1;
     tap(next);assert(s.page==1);
-    focus(s.tr("提前提交一帧（实验）","Render one frame ahead (experimental)"));tap(press);
+    focus(s.tr("提前提交一帧（实验）","Submit one frame ahead (experimental)"));tap(press);
     assert(s.lead_one && ini.at("nvn.present_ahead")=="1" && ini.at("nvn.acquire_wait")=="true" &&
            ini.at("nvn.snapshot_instances")=="true");
     writable=false;tap(press);
@@ -198,18 +219,16 @@ int main(int argc,char** argv) {
     writable=true;tap(press);
     assert(!s.lead_one && ini.at("nvn.present_ahead")=="0");
     tap(prev);tap(next);
-    focus(s.tr("超分方式","Upscaling method"));tap(press);tap(next);assert(s.page==1);
-    tap(ImGuiKey_GamepadFaceRight);
     tap(next);assert(s.page==2);
-    focus(s.tr("游戏按键布局","In-game layout"));tap(press);tap(down);tap(down);tap(press);
+    choose(s.tr("游戏按键布局","In-game layout"),2,4,2);
     assert(xc::ps5::layout==2 && ini.at("ps5.button_layout")=="2");
     xc::builtin::session.ready=true;
     tap(next);assert(s.page==3);
     focus(s.tr("战斗无敌（己方）","Party invincibility"));tap(press);
     assert(xc::builtin::session.protect);
-    focus(s.tr("经验倍率","EXP multiplier"));tap(press);tap(down);tap(press);
+    choose(s.tr("经验倍率","EXP multiplier"),1,5);
     assert(xc::builtin::session.exp==2);
-    focus(s.tr("金钱倍率","Money multiplier"));tap(press);tap(down);tap(down);tap(press);
+    choose(s.tr("金钱倍率","Money multiplier"),2,5);
     assert(xc::builtin::session.money==4);
     focus(s.tr("关闭内置金手指","Disable built-in cheats"));tap(press);
     assert(!xc::builtin::session.protect && xc::builtin::session.exp==1 && xc::builtin::session.money==1);
@@ -220,7 +239,7 @@ int main(int argc,char** argv) {
     tap(prev);tap(prev);assert(s.page==1);
     auto up=ImGuiKey_GamepadDpadUp;
     auto temporal=[&](ImGuiKey direction) {
-        focus(s.tr("超分方式","Upscaling method"));tap(press);tap(direction);tap(press);
+        choose(s.tr("超分方式","Upscaling method"),xc::ps5::temporal_mode+(direction==down?1:-1),3);
     };
     writable=false;
     temporal(down);
@@ -233,16 +252,16 @@ int main(int argc,char** argv) {
     assert(xc::ps5::temporal_mode==0 && ini.at("ps5.temporal_mode")=="0");
     temporal(down);
     assert(xc::ps5::temporal_mode==1 && xc::ps5::anti_ghost==2);
-    focus(s.tr("减少拖影","Ghosting reduction"));tap(press);tap(down);tap(press);
+    choose(s.tr("减少拖影","Ghosting reduction"),3,4);
     assert(xc::ps5::anti_ghost==3 && ini.at("ps5.anti_ghost")=="3");
     writable=false;
-    focus(s.tr("减少拖影","Ghosting reduction"));tap(press);tap(up);tap(press);
+    choose(s.tr("减少拖影","Ghosting reduction"),2,4);
     assert(xc::ps5::anti_ghost==3 && ini.at("ps5.anti_ghost")=="3");
     writable=true;
-    focus(s.tr("减少拖影","Ghosting reduction"));tap(press);tap(up);tap(press);
+    choose(s.tr("减少拖影","Ghosting reduction"),2,4);
     assert(xc::ps5::anti_ghost==2 && ini.at("ps5.anti_ghost")=="2");
     auto choose_next=[&] {
-        focus(s.tr("渲染分辨率","Render resolution"));tap(press);tap(down);tap(press);
+        choose(s.tr("渲染分辨率","Render resolution"),s.res_idx+1,4);
     };
     auto check=[&](int i,const char* cls,const char* width,const char* height) {
         assert(s.res_idx==i && xc::ps5::resolution_index()==i);
@@ -261,9 +280,9 @@ int main(int argc,char** argv) {
     check(0,"2","2560","1440");
     assert(s.visible);
     writable=false;
-    focus(s.tr("游戏帧率","Game frame rate"));tap(press);tap(down);tap(press);
+    choose(s.tr("游戏帧率","Game frame rate"),1,3);
     assert(s.fps_idx==0 && !ini.count("xc2.fps"));
-    focus(s.tr("画面放大","Image upscaling"));tap(press);tap(down);tap(press);
+    choose(s.tr("画面放大","Image upscaling"),1,2);
     assert(s.upscale_idx==0 && !ini.count("upscale.mode"));
     s.old_sharp=67;s.old_volume=50;s.old_vibration=85;
     s.sharp_dirty=s.volume_dirty=s.vibration_dirty=true;
@@ -272,7 +291,13 @@ int main(int argc,char** argv) {
     assert(s.audio_vol==50 && nxrt::audio::gain==0.5f && xc::ps5::strength==85);
     tap(prev);tap(prev);assert(s.page==4);
     focus(s.tr("启动时预加载图形管线","Preload used graphics pipelines"));tap(press);assert(s.boot_warm);
-    focus(s.tr("游戏语言","Game language"));tap(press);tap(down);tap(press);assert(s.lang_idx==0);
+    choose(s.tr("游戏语言","Game language"),1,12,3);assert(s.lang_idx==0);
+    writable=true;
+    const bool original_ui=s.zh;
+    choose(s.tr("游戏语言","Game language"),10,12,3);
+    assert(s.lang_idx==10 && ini.at("system.language")=="zh-Hans" && s.zh==original_ui);
+    choose(s.tr("游戏语言","Game language"),0,12,3);
+    assert(!s.lang_idx && ini.at("system.language")=="auto");
     focus(s.tr("退出到 PS5 主画面","Exit to PS5 home screen"));tap(press);
     tap(next);assert(s.page==4);
     tap(ImGuiKey_GamepadFaceRight);assert(s.visible);
