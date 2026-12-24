@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ampere.hpp"
+#ifdef XC_VULKAN_TRIAL
+#include "spirv.hpp"
+#include <spirv-tools/libspirv.hpp>
+#endif
 #include <array>
 #include <map>
 #include <cstdio>
@@ -16,6 +20,10 @@ int main() {
     assert(!translate(data,ctrl).error.empty());
     std::map<std::string,size_t> errors;
     size_t total=0,passed=0,words=0;
+#ifdef XC_VULKAN_TRIAL
+    size_t glsl=0,spirv=0;
+    spvtools::SpirvTools validator(SPV_ENV_VULKAN_1_3);
+#endif
     uint64_t id;
     uint32_t size;
     while(true) {
@@ -26,7 +34,17 @@ int main() {
         data.resize(size);
         if(std::fread(data.data(),1,size,stdin)!=size) return 2;
         auto out=translate(data,ctrl);
-        if(out.error.empty()) { ++passed; words+=out.instructions.size(); }
+        if(out.error.empty()) {
+            ++passed;
+            words+=out.instructions.size();
+#ifdef XC_VULKAN_TRIAL
+            auto vk=xc::compiler::vulkan(out,data);
+            glsl+=vk.glsl;
+            if(vk.words.empty()) ++errors[vk.error.substr(0,24)];
+            else if(!validator.Validate(vk.words)) ++errors["validation"];
+            else ++spirv;
+#endif
+        }
         else {
             const size_t pos=(out.stage==5?0:128)+out.at;
             char label[32]{};
@@ -41,5 +59,9 @@ int main() {
     std::sort(ranked.rbegin(),ranked.rend());
     std::printf("input=%zu lowered=%zu rejected=%zu words=%zu\n",total,passed,total-passed,words);
     for(auto& [n,reason]:ranked) std::printf("%zu %s\n",n,reason.c_str());
+#ifdef XC_VULKAN_TRIAL
+    std::printf("glsl=%zu validated=%zu\n",glsl,spirv);
+    if(spirv!=total) return 1;
+#endif
     return total!=12137 || passed!=total;
 }
