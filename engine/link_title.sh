@@ -28,6 +28,10 @@ done
     echo '主模块缺少 3.0.1 内置辅助回调，请先重新运行 engine/lift_modules.py' >&2
     exit 1
 }
+"$sdk/bin/llvm-nm" --undefined-only "$private/libxc2_main.a" | grep -E ' U xc_story_line$' >/dev/null || {
+    echo '主模块缺少 3.0.1 剧情字幕转接，请先重新运行 engine/lift_modules.py' >&2
+    exit 1
+}
 mkdir -p "$(dirname "$dest")"
 mkdir "$dest"
 cp "$engine/bin/engine/BC7ENC-LICENSE.txt" "$dest/"

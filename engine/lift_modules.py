@@ -16,6 +16,7 @@ from module_input import module_input
 from module_flags import module_flags
 from stage import SOURCES
 import assist_sites
+import subtitle_sites
 
 
 def stage(repo, dest):
@@ -73,6 +74,7 @@ def compile_modules(repo, exefs, out, jobs, sdk):
         require(re.findall(r"not translated\s+(\d+)", text) == ["0"], f"请检查 {log}")
         if mod == "main":
             assist_sites.verify(target, base)
+            subtitle_sites.adapt(target)
         print(text.rstrip().splitlines()[-1], flush=True)
         objects = out / "obj" / mod
         objects.mkdir(parents=True)
