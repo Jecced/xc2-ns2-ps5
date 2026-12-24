@@ -69,6 +69,10 @@ bool module(const std::string& name,std::vector<uint8_t>& out) {
     out.resize(i->second.size);
     return state().reader->other.read(i->second,0,out.data(),out.size());
 }
+// 首次遍历归档不污染启动缓存与热点页。
+bool read_linear(const Entry& e,uint64_t pos,void* out,size_t len) {
+    return active() && state().reader->main.read(e,pos,out,len);
+}
 bool read(const Tree& tree,const std::string& name,uint64_t offset,void* out,size_t n) {
     auto i=tree.find(name);
     if (i==tree.end()) return false;

@@ -2,6 +2,8 @@
 #pragma once
 #include "package.hpp"
 #include "home_art.hpp"
+#include "shader_sources.hpp"
+#include <sys/stat.h>
 #include "setup_text.hpp"
 #include "prompt_cache.hpp"
 #include "xc2_nav_mesh.h"
@@ -41,12 +43,13 @@ inline bool prepare_buttons(std::atomic<unsigned>& done,const std::atomic<unsign
 struct Setup {
     pack::IndexPlan index;
     static constexpr auto limit=unsigned(Step::count);
-    std::string art_dir;
+    std::string art_dir,shader_dir;
+    shaders::Stats stats{};
     std::array<Step,limit> steps{};
     unsigned count{};
     std::atomic<unsigned> current{},progress[limit]{},failures{};
     std::atomic<bool> finished{};
-    explicit Setup(bool audio_missing) {
+    explicit Setup(bool audio_missing,const std::string& cache={}) : shader_dir(cache) {
         if (!index.jobs.empty()) steps[count++]=Step::index;
         if (pack::needs_startup()) steps[count++]=Step::startup;
         if (audio_missing) steps[count++]=Step::audio;
@@ -54,12 +57,23 @@ struct Setup {
         if (!prompt::load(button_path(),pack::catalog().archive_id,sig)) steps[count++]=Step::buttons;
         art_dir=pack::cache_base()+".home";
         if (!art::ready(art_dir,pack::catalog().archive_id)) steps[count++]=Step::art;
+        if (!cache.empty() && !shaders::existing_programs(cache+"/programs.bin"))
+            steps[count++]=Step::shaders;
     }
     bool run_one(unsigned i) {
         switch (steps[i]) {
         case Step::index: index.run(); return index.ok;
         case Step::startup: return pack::prepare_startup(progress[i],index.stop);
         case Step::audio: return pack::prepare_audio(progress[i],index.stop);
+        case Step::shaders: {
+            struct stat st{};
+            if ((mkdir(shader_dir.c_str(),0700) && errno!=EEXIST) ||
+                lstat(shader_dir.c_str(),&st) || !S_ISDIR(st.st_mode)) return false;
+            std::vector<shaders::Program> programs;
+            const auto path=shader_dir+"/programs.bin";
+            return shaders::scan(progress[i],index.stop,stats,programs) &&
+                !index.stop && shaders::write_programs(path,programs) && shaders::existing_programs(path);
+        }
         case Step::art: return art::build(art_dir,pack::catalog().archive_id,progress[i],index.stop);
         case Step::buttons: return prepare_buttons(progress[i],index.stop);
         default: return false;

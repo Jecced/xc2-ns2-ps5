@@ -27,7 +27,7 @@ int main(int argc,char** argv) {
         {"环境音效",2,3,1,1,90,false,true}
     };
     for (int h:{720,1080,1440,2160}) for (auto v:states) for (bool zh:{false,true})
-    for (Step step:{Step::index,Step::startup,Step::audio,Step::buttons,Step::art}) {
+    for (Step step:{Step::index,Step::startup,Step::audio,Step::buttons,Step::art,Step::shaders}) {
         v.zh=zh; v.step=step; v.stage_seconds=v.seconds;
         v.item=1; v.items=3;
         io.DisplaySize={float(h*16/9),float(h)};

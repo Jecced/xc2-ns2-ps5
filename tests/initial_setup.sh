@@ -13,15 +13,15 @@ rt="$work/port/xc2/third_party/fefw-recomp/runtime"
 src="$work/port/xc2/xc2/src"
 ui="$work/port/ps5base/third_party/imgui"
 (cd "$out"; cc -O3 -DZSTD_DISABLE_ASM -c "$lib"/{common,decompress}/*.c; ar rcs zstd.a ./*.o)
-flags=(-std=c++20 -O3 -DZSTD_DISABLE_ASM -pthread -Iengine -I"$src" -I"$rt/include" -I"$lib")
+flags=(-std=c++20 -O3 -ffunction-sections -Wl,--gc-sections -DZSTD_DISABLE_ASM -pthread -Iengine -I"$src" -I"$rt/include" -I"$rt/../recomp/include" -I"$lib")
 c++ "${flags[@]}" tests/boot_cache.cpp engine/{pack,seek}.cpp "$out/zstd.a" -o "$out/check-cache"
 "$out/check-cache" "$out/synthetic.cache"
 bc="$work/bin/engine/bc7enc_rdo-b9438627eef73a1157e84201b6fa6eb2ffd6d9f0"
 bc=${BC7ENC_ROOT:-$bc}
 t="$work/port/ps5base/third_party"
 c++ "${flags[@]}" -I"$work/port/xc2/third_party/miniz" -I"$bc" -I"$t/tiling/include" -I"$t/textures/include" \
-    "$t/tiling/src/tegra_tiling.cpp" "$bc/bc7enc.cpp" engine/{home_art,buttons}.cpp tests/initial_setup.cpp "$src/xc2_nav_mesh.cpp" engine/{pack,seek,package}.cpp \
-    "$out/zstd.a" -o "$out/check"
+    "$t/tiling/src/tegra_tiling.cpp" "$bc/bc7enc.cpp" engine/{home_art,buttons,shader_sources}.cpp tests/initial_setup.cpp tests/shader_host.cpp "$src/xc2_nav_mesh.cpp" engine/{pack,seek,package}.cpp \
+    "$out/zstd.a" -lcrypto -l:liblz4.so.1 -o "$out/check"
 f="$out/input.nup"
 ln -s "$input" "$f"
 "$out/check" "$f" 5 0

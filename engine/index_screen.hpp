@@ -3,6 +3,8 @@
 #include "index_art.hpp"
 #include "initial_setup.hpp"
 #include "nxrt/diag.h"
+#include "nxrt/config.h"
+extern "C" const char* xc3n2_ps5_writable_root();
 #include "nxrt/gfx.h"
 #include "nxrt/log.h"
 #include "nxrt/overlay.h"
@@ -14,7 +16,12 @@
 namespace xc::loading {
 inline void prepare(nxrt::gfx::Renderer& renderer,bool audio_missing) {
     using namespace std::chrono;
-    Setup setup(audio_missing);
+    const auto cache=std::string(xc3n2_ps5_writable_root())+"/shader_cache";
+    const auto configured=nxrt::config_get_str("nvn","shader_cache","");
+    // 仅管理本应用的可写目录，保留玩家另行指定的着色器路径。
+    bool local=configured.empty() || configured==cache+"/spirv" || configured==cache+"/spirv/";
+    if(configured.empty() && shaders::existing_programs("/app0/shader_cache/programs.bin")) local=false;
+    Setup setup(audio_missing,local?cache:std::string{});
     auto& plan=setup.index;
     NXLOG_I("package","index plan pending=%zu reused=%u bytes=%llu",
             plan.jobs.size(),plan.reused,(unsigned long long)plan.total);
@@ -63,7 +70,7 @@ inline void prepare(nxrt::gfx::Renderer& renderer,bool audio_missing) {
         }
         const bool indexing=step==Step::index;
         const auto done=setup.progress[i].load();
-        const unsigned count=step==Step::art?21:step==Step::buttons?buttons:step==Step::audio?pack::audio_count:pack::startup_count;
+        const unsigned count=step==Step::shaders?100:step==Step::art?21:step==Step::buttons?buttons:step==Step::audio?pack::audio_count:pack::startup_count;
         const bool failed=finished && setup.failures.load()!=0;
         v={indexing?plan.jobs[plan.current.load()].label:"",i+1,setup.count,
             indexing?double(plan.scanned()):double(done),indexing?double(plan.total):double(count),
@@ -84,6 +91,8 @@ inline void prepare(nxrt::gfx::Renderer& renderer,bool audio_missing) {
     const bool cancelled=plan.stop.load()!=0;
     plan.stop=1;
     worker.join();
+    if(setup.stats.records) NXLOG_I("package","shader sources records=%u distinct=%u embedded=%u",
+        setup.stats.records,setup.stats.distinct,setup.stats.embedded);
     NXLOG_I("package","setup finish failures=%u cancelled=%d bytes=%llu presented=%u painted=%u elapsed_ms=%lld",
             setup.failures.load(),int(cancelled),(unsigned long long)plan.scanned(),frames,painted,
             (long long)duration_cast<milliseconds>(steady_clock::now()-start).count());

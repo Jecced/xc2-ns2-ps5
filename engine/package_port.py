@@ -70,6 +70,12 @@ def apply(path, s, once, section):
         auto& current=dynamic_modules[g.nx->index].nx;
         NXLOG_I("boot","module %s symbols=%d source=image",g.file,current.nsyms);
         const nxrt::RegResult r=nxrt::nxmodule_register(m,&current,*g.abi);""")
+    elif name == "nso.cpp" and path.parent.name=="loader":
+        key = 'Module* module_load_nso_memory('
+        return once(s,key,"""bool xc_lz4(const uint8_t* src,size_t len,uint8_t* dst,size_t n) {
+    return lz4_block_decode(src,len,dst,n);
+}
+""" + key)
     elif name == "tex_patch.h":
         s = once(s, "namespace nxrt::gfx {", "namespace xc::prompt { struct Signature; }\nnamespace nxrt::gfx {")
         s = once(s, "struct TexContentMatch {", """struct TexContentMatch {
