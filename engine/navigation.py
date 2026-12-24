@@ -6,9 +6,16 @@ def apply(s, once, section):
     s = section(s, "void toggle() {", "void cycle_color() {", "")
     s = once(s, ", toggle=F3, color=Shift+F3", "")
     s = once(s, "const char* nav_key_hint = S.key_hint;", 'const char* nav_key_hint = "";')
-    # 菜单和快捷键共用当前模式。关闭总开关不会删除自定义标记。
+    s = once(s, "    g_mode.store(en ? 2 : 0, std::memory_order_relaxed);",
+             """    ::xc::ps5::nav_mode=nxrt::config_get_int("xc2","nav_mode",1)==2 ? 2 : 1;
+    g_mode.store(en ? ::xc::ps5::nav_mode.load() : 0, std::memory_order_relaxed);""")
+    s = once(s, "static_cast<unsigned long long>(main_base), en ? 2 : 0,", "static_cast<unsigned long long>(main_base), g_mode.load(),")
+    # 只在导航已经启用时读取样式，改样式不能反向打开总开关。
+    s = once(s, "    const int mode = g_mode.load(std::memory_order_relaxed);\n    const bool menu_open =",
+             "    const int mode = g_mode.load(std::memory_order_relaxed) ? ::xc::ps5::nav_mode.load() : 0;\n    const bool menu_open =")
+
     s = once(s, "bool enabled() {", """void set_enabled(bool on) {
-    g_mode.store(on ? 2 : 0, std::memory_order_relaxed);
+    g_mode.store(on ? ::xc::ps5::nav_mode.load() : 0, std::memory_order_relaxed);
 }
 
 bool enabled() {""")

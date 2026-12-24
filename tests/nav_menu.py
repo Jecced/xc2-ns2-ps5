@@ -5,6 +5,13 @@ import subprocess
 import sys
 
 src = Path(sys.argv[1]) / "port/xc2/xc2/src"
+live = (src / "input/xc2_live_input.cpp").read_text(encoding="utf-8")
+overlay = (src.parents[2] / "ps5base/ps5/xc3n2_overlay_ps5.cpp").read_text(encoding="utf-8")
+assert all(key not in live for key in ("nav::toggle()", "toggle_picker()", "chord_f3", "chord_f4"))
+assert "chord1" not in overlay and "chord2" not in overlay and "s.handle_shortcuts(" in overlay
+assert overlay.index("s.ribbon_sink.active = false;") < overlay.index("cb(canvas);") < overlay.index("s.nav_ribbon.record(")
+assert "rd.view = f.scene_depth_view;" in overlay
+assert "impl_->nav_ribbon.shutdown();" in overlay
 party = (src / "xc2_party_switch.cpp").read_text(encoding="utf-8")
 nav = (src / "xc2_nav_overlay.cpp").read_text(encoding="utf-8")
 boot = (src / "xc2_boot.cpp").read_text(encoding="utf-8")

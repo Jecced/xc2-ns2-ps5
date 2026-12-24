@@ -10,6 +10,9 @@ inline bool split_hud=true;
 // 由同一渲染线程读取导航设置、处理菜单和绘制地标。
 inline bool landmark_hint=false;
 inline bool nav_banner=false;
+// 1 只显示标记，2 同时显示场景路线。开关状态独立保存。
+inline std::atomic<int> nav_mode{1};
+inline bool route_available=false;
 inline std::atomic<bool> reset_requested{}, in_event{};
 inline bool separate_hud(bool configured,bool paused,bool event) {
     return configured && !paused && !event;

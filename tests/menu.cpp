@@ -95,6 +95,7 @@ int main(int argc,char** argv) {
     assert(pixels);
     for (char32_t ch : U"格尔特蒙特返航港·ΔY推荐传送地标")
         if (ch) assert(font->IsGlyphInFont(ch));
+    xc::ps5::route_available=true;
     OverlayTest s;
     s.visible=false;
     xc::ps5::nav_requests=1;
@@ -150,14 +151,20 @@ int main(int argc,char** argv) {
         assert(GImGui->NavId==window->GetID(label));
     };
     assert(!xc::ps5::landmark_hint);
+    focus("导航模式");tap(press);tap(down);tap(press);
+    assert(xc::ps5::nav_mode==2 && ini.at("xc2.nav_mode")=="2");
+    writable=false;
+    focus("导航模式");tap(press);tap(ImGuiKey_GamepadDpadUp);tap(press);
+    assert(xc::ps5::nav_mode==2 && ini.at("xc2.nav_mode")=="2");
+    writable=true;
     focus("推荐传送地标");tap(press);
     assert(xc::ps5::landmark_hint && ini.at("ps5.landmark_hint")=="true");
-    tap(ImGuiKey_GamepadDpadUp);tap(press);
+    tap(ImGuiKey_GamepadDpadUp);tap(ImGuiKey_GamepadDpadUp);tap(press);
     assert(!xc2::nav::enabled() && ini.at("xc2.nav_overlay")=="false" && xc::ps5::landmark_hint);
     writable=false;tap(press);
     assert(!xc2::nav::enabled() && ini.at("xc2.nav_overlay")=="false");
     writable=true;tap(press);
-    assert(xc2::nav::enabled() && ini.at("xc2.nav_overlay")=="true" && xc::ps5::landmark_hint);
+    assert(xc2::nav::enabled() && ini.at("xc2.nav_overlay")=="true" && xc::ps5::landmark_hint && xc::ps5::nav_mode==2);
     focus("推荐传送地标");
     writable=false;tap(press);
     assert(xc::ps5::landmark_hint && ini.at("ps5.landmark_hint")=="true");

@@ -7,6 +7,7 @@ def overlay(ps5, nx, once):
                '    const bool show_hud = (s.hud_pos > 0) && !xc::pack::preparing.load();')
     ps5 = once(ps5, '    att.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;',
                '    att.loadOp = xc::pack::preparing.load() ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;')
+    ps5 = '#include "extras/nav_ribbon.h"\n#include "scene.hpp"\n' + ps5
     # 启动署名沿用原文字与时长，作为底部居中的一行文字，不创建右下角浮窗。
     start = ps5.index("        const float pad = 24.0f * ui_scale;", ps5.index("    void draw_boot_toast("))
     end = ps5.index("    void update_scale(", start)
@@ -28,15 +29,28 @@ def overlay(ps5, nx, once):
     canvas = part("inline ImU32 rgba_to_imu32", "\n}\n}") + "\n}\n"
     canvas += part("void HudCanvas::rect_filled(", "struct Overlay::Impl")
     members = part("    std::mutex hud_mu;", "    std::mutex picker_mu;")
+    members += """
+    extras::NavRibbonPass nav_ribbon;
+    RibbonSink ribbon_sink;
+"""
+    ps5 = once(ps5, "    s.backend_ready = true;", """    s.backend_ready = true;
+    ::xc::ps5::route_available=ctx.renderer->frames_in_flight() <= 3 && s.nav_ribbon.init(*ctx.device);""")
     ps5 = once(ps5, "struct Overlay::Impl {", canvas + "struct Overlay::Impl {\n" + members)
     ps5 = once(ps5, "    if (impl_->backend_ready) ImGui_ImplVulkan_Shutdown();",
                part("    {\n        std::lock_guard<std::mutex> tlk(impl_->hud_tex_mu);",
                     "    impl_->nav_ribbon.shutdown();") +
-               "    if (impl_->backend_ready) ImGui_ImplVulkan_Shutdown();")
+               "    impl_->nav_ribbon.shutdown();\n    ::xc::ps5::route_available=false;\n    if (impl_->backend_ready) ImGui_ImplVulkan_Shutdown();")
     ps5 = once(ps5, "&& !show_kbd) return;", "&& !show_kbd && !s.has_hud_cb.load()) return;")
-    draw = part("    if (hud_on && !kb_on) {", "    if (show_counter) s.draw_counter")
+    draw = part("    s.ribbon_sink.active = false;", "    if (show_counter) s.draw_counter")
     draw = draw.replace("hud_on && !kb_on", "s.has_hud_cb.load() && !show_kbd && !show_menu")
-    draw = draw.replace("&s.ribbon_sink", "nullptr")
+    # 沿用上游的场景深度、逐帧槽位和目标格式。每帧先清空，避免导航关闭后残留。
+    draw = draw.replace("&s.ribbon_sink", "::xc::ps5::route_available ? &s.ribbon_sink : nullptr")
+    render = part("        if (s.nav_ribbon_ok &&", "        ImGui_ImplVulkan_RenderDrawData(")
+    render = render.replace("s.nav_ribbon_ok", "::xc::ps5::route_available").replace("target_fmt", "f.format")
+    ps5 = once(ps5, "    if (!dd || dd->TotalVtxCount == 0) return;",
+               "    if (!dd || (!dd->TotalVtxCount && !s.ribbon_sink.active)) return;")
+    ps5 = once(ps5, "    ImGui_ImplVulkan_RenderDrawData(dd, f.cmd);",
+               render + "    if (dd->TotalVtxCount) ImGui_ImplVulkan_RenderDrawData(dd, f.cmd);")
     ps5 = once(ps5, "    ImGui::Render();", draw + "    ImGui::Render();")
     return ps5 + "\nnamespace nxrt::gfx {\n" + part("void Overlay::set_hud_callback(", "void Overlay::set_picker(") + """
 // 桌面资源选择器和 PBR 编辑器依赖鼠标，不在手柄菜单中注册。

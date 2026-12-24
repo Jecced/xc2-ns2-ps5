@@ -45,7 +45,7 @@ void draw_ps5_menu(const FrameInfo& f) {
     ImGui::PushFont(nullptr,22.f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{32*ui_scale,24*ui_scale});
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{12*ui_scale,7*ui_scale});
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{14*ui_scale,11*ui_scale});
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{14*ui_scale,8*ui_scale});
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,5*ui_scale);
     ImGui::PushStyleColor(ImGuiCol_WindowBg,{.032f,.068f,.115f,.97f});
     ImGui::PushStyleColor(ImGuiCol_TextDisabled,{.68f,.77f,.84f,1.f});
@@ -168,6 +168,15 @@ void draw_ps5_menu(const FrameInfo& f) {
         ImGui::SameLine();
         ImGui::TextDisabled("游戏中按 R1 + 触摸板或 L1 + 触摸板切换");
         ImGui::BeginDisabled(!navigation);
+        int nav_style=fg::route_available?fg::nav_mode.load()-1:0;
+        const char* nav_styles[]={"仅目标标记","目标标记和地面引导线"};
+        ImGui::SetNextItemWidth(310*ui_scale);
+        if (ImGui::Combo("导航模式",&nav_style,nav_styles,fg::route_available?2:1) &&
+            save("xc2","nav_mode",std::to_string(nav_style+1))) {
+            fg::nav_mode=nav_style+1;
+        }
+        ImGui::SameLine();
+        ImGui::TextDisabled(fg::route_available?"有可用路线时显示引导线":"当前仅支持目标标记");
         option("推荐传送地标","landmark_hint",fg::landmark_hint);
         ImGui::SameLine();
         ImGui::TextDisabled("在目标距离下方显示附近的传送点");
