@@ -39,7 +39,30 @@ def terminate(s, once, section):
 
 
 def video(s, once, section):
-    s = '#include "av1_queue.hpp"\n' + s
+    s = '#include "av1_queue.hpp"\n#include "movie_pool.hpp"\n' + s
+    s = once(s, '    Dav1dContext* av1 = nullptr;', '''    xc::ps5::MoviePool surfaces;
+    Dav1dContext* av1 = nullptr;''')
+    s = section(s, '    if (d.av1) dav1d_close(&d.av1);', 'bool av1_open(Decoder& d)', '''    if (!d.av1) return;
+    dav1d_close(&d.av1);
+    auto& pool=d.surfaces;
+    pool.trim();
+    NXLOG_I("vcodec", "decoder %u AV1 peak_kib=%zu surfaces=%zu busy=%zu remaining_kib=%zu heap_uses=%zu failures=%zu",
+        d.id,pool.peak>>10,pool.highest,pool.active,pool.mapped>>10,pool.fallbacks,pool.misses);
+}
+''')
+    s = once(s, '    s.max_frame_delay = 0;', '    d.surfaces.configure(s);')
+    # 停止信号到达时解码可能已在锁外执行，等待结束后再清空最后一批图像。
+    s = once(s, '            vpx_close(*d);', '            d->ready.clear();\n            vpx_close(*d);')
+    s = once(s, '    if (worker.joinable()) worker.join();', '''    if (worker.joinable()) worker.join();
+    ready.clear();
+#if NXRT_HAVE_DAV1D
+    av1_close(*this);
+#endif''')
+    s = once(s, '                if (dav1d_get_picture(d.av1, &pic) < 0) break;', '''                int status=dav1d_get_picture(d.av1,&pic);
+                if (status<0) {
+                    if (status!=DAV1D_ERR(EAGAIN)) note_error("decoder %u: get_picture failed: %d",d.id,status);
+                    break;
+                }''')
     s = once(s, 'struct Picture {', '''struct Picture {
     xc::ps5::MovieFrame frame;''')
     s = once(s, '                Dav1dPicture pic{};', '''                Picture p;

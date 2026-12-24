@@ -59,7 +59,7 @@ void test(unsigned w,unsigned h,unsigned pw,unsigned ph) {
     assert(out.data()==buffer && out==expected && p.nv12.empty());
 }
 int main() {
-    static_assert(movie_ahead(3840,2160,24)==4 && movie_ahead(1920,1080,24)==16);
+    static_assert(movie_ahead(3840,2160,24)==2 && movie_ahead(1920,1080,24)==16);
     static_assert(movie_ahead(1280,720,24)==24 && movie_ahead(1920,1080,4)==4);
     test(3840,2160,3840,2160);
     test(63,31,64,32);

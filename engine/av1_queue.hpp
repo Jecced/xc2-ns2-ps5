@@ -10,7 +10,8 @@ namespace xc::ps5 {
 constexpr size_t movie_ahead(unsigned w,unsigned h,size_t normal) {
     if (!w || !h) return normal;
     const uint64_t bytes=uint64_t(w)*h*3/2;
-    return std::clamp<size_t>((48ull<<20)/bytes,1,normal);
+    const uint64_t budget=(bytes>(8u<<20)?24ull:48ull)<<20;
+    return std::clamp<size_t>(budget/bytes,1,normal);
 }
 // dav1d 返回的图片随队列移动，出队、丢弃和异常清理均只释放一次。
 struct MovieFrame {
