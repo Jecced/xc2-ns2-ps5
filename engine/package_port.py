@@ -8,7 +8,7 @@ def apply(path, s, once, section):
         anchor = '        nxrt::play::start(po);'
         s = once(s, anchor, anchor + '''
         if (!headless && exefs.ends_with(".nup") && nxrt::config_get_bool("fs","full_index",true))
-            xc::loading::prepare(*gfx_renderer);''')
+            xc::loading::prepare(*gfx_renderer,xc_audio_missing);''')
         anchor = '                xc2::prompts::tick();'
         s = once(s, anchor, anchor + '''
                 static unsigned boot_ticks=0;
@@ -41,10 +41,12 @@ def apply(path, s, once, section):
         NXLOG_I("package","background archive warmup started");''')
         anchor = '    if (!nxrt::init(opt)) die("runtime start-up failed (address-space layout)");'
         s = once(s, anchor, anchor + '''
+    bool xc_audio_missing=false;
     if (exefs.ends_with(".nup") || exefs.ends_with(".xc2pack")) {
         if (!xc::pack::mount(exefs)) die("invalid XC2 Program 1 package");
         const bool pages=nxrt::config_get_bool("fs","audio_pages",true);
-        NXLOG_I("package","audio pages %s",!pages?"disabled":xc::pack::load_audio_pages()?"ready":"fallback");
+        xc_audio_missing=pages && !xc::pack::load_audio_pages();
+        NXLOG_I("package","audio pages %s",!pages?"disabled":xc_audio_missing?"fallback":"ready");
         const auto& cat=xc::pack::catalog();
         if (nxrt::config_get_bool("fs","startup_cache",true))
             NXLOG_I("package","startup cache %s",xc::pack::start_cache());

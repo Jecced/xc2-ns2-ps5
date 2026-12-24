@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "package.hpp"
+#include "setup_text.hpp"
+#include "prompt_cache.hpp"
+#include "xc2_nav_mesh.h"
+#include <cstring>
+
+namespace xc::loading {
+constexpr unsigned buttons=5;
+inline std::string button_path() { return pack::source()+".prompts-v1.cache"; }
+
+inline bool prepare_buttons(std::atomic<unsigned>& done,const std::atomic<unsigned>& stop) {
+    using namespace xc::prompt;
+    Features features{},loaded{};
+    auto& id=pack::catalog().archive_id;
+    if (!known(id)) return false;
+    struct Close { ~Close() { xc2::nav::mesh_shutdown(); } } close;
+    xc2::nav::mesh_init(pack::source());
+    const char* names[]={"button","font_icon","mnu032_button_icon","mnu314_special_base01",
+                         "mnu032_button_push_main"};
+    for (size_t i=0;i<buttons;++i) {
+        if (stop) return false;
+        std::vector<uint8_t> raw;
+        if (!xc2::nav::read_archive_file(std::string("/menu/image/")+names[i]+".wilay",raw)) return false;
+        for (size_t slot=0;slot<(i==4?8:1);++slot) {
+            size_t off=i==4?0x2000+(slot+2)*0xd000:0x1000;
+            size_t n=i==4?push_length:lengths[i];
+            if (raw.size()<off+n) return false;
+            features[i+slot]=identify(raw.data()+off,n);
+            if (!features[i+slot].matches(raw.data()+off,n)) return false;
+        }
+        ++done;
+    }
+    return !stop && save(button_path(),id,features) && load(button_path(),id,loaded) &&
+           std::memcmp(&features,&loaded,sizeof features)==0;
+}
+
+// 仅在创建游戏线程前运行，已有缓存按照内容标识复用。每个可选阶段独立回退。
+struct Setup {
+    pack::IndexPlan index;
+    std::array<Step,4> steps{};
+    unsigned count{};
+    std::atomic<unsigned> current{},progress[4]{},failures{};
+    std::atomic<bool> finished{};
+    explicit Setup(bool audio_missing) {
+        if (!index.jobs.empty()) steps[count++]=Step::index;
+        if (pack::needs_startup()) steps[count++]=Step::startup;
+        if (audio_missing) steps[count++]=Step::audio;
+        prompt::Features sig{};
+        if (!prompt::load(button_path(),pack::catalog().archive_id,sig)) steps[count++]=Step::buttons;
+    }
+    bool run_one(unsigned i) {
+        switch (steps[i]) {
+        case Step::index: index.run(); return index.ok;
+        case Step::startup: return pack::prepare_startup(progress[i],index.stop);
+        case Step::audio: return pack::prepare_audio(progress[i],index.stop);
+        case Step::buttons: return prepare_buttons(progress[i],index.stop);
+        default: return false;
+        }
+    }
+    void run() noexcept {
+        for (unsigned i=0;i<count && !index.stop;++i) {
+            current=i;
+            bool ok=false;
+            try { ok=run_one(i); } catch (...) {}
+            if (!ok) failures.fetch_or(1u<<unsigned(steps[i]));
+        }
+        finished=true;
+    }
+};
+}

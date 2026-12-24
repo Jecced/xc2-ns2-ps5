@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# 仅在新临时目录测试，原包只读，运行结束后清理测试生成的私有缓存。
+set -euo pipefail
+umask 077
+work=$(realpath "${1:?指定引擎工作目录}")
+input=$(realpath "${2:?指定增强版原包}")
+[[ -f $input && $input == *.nup ]]
+out=$(mktemp -d "$work/setup-XXXXXXXX")
+trap 'rm -rf -- "$out"' EXIT
+cd "$(dirname "$0")/.."
+lib="$work/port/ps5base/third_party/zstd/lib"
+rt="$work/port/xc2/third_party/fefw-recomp/runtime"
+src="$work/port/xc2/xc2/src"
+ui="$work/port/ps5base/third_party/imgui"
+(cd "$out"; cc -O3 -DZSTD_DISABLE_ASM -c "$lib"/{common,decompress}/*.c; ar rcs zstd.a ./*.o)
+flags=(-std=c++20 -O3 -DZSTD_DISABLE_ASM -pthread -Iengine -I"$src" -I"$rt/include" -I"$lib")
+c++ "${flags[@]}" tests/boot_cache.cpp engine/{pack,seek}.cpp "$out/zstd.a" -o "$out/check-cache"
+"$out/check-cache" "$out/synthetic.cache"
+c++ "${flags[@]}" tests/initial_setup.cpp "$src/xc2_nav_mesh.cpp" engine/{pack,seek,package}.cpp \
+    "$out/zstd.a" -o "$out/check"
+f="$out/input.nup"
+ln -s "$input" "$f"
+"$out/check" "$f" 4 0
+"$out/check" "$f" 0 1
+"$out/check" "$f" 0 1
+printf 'bad' > "$f.audio-v2.cache"
+"$out/check" "$f" 1 1
+c++ -std=c++20 -Iengine -I"$ui" tests/index_art.cpp "$ui"/{imgui,imgui_widgets,imgui_draw,imgui_tables}.cpp -o "$out/art"
+"$out/art" engine/menu.ttf

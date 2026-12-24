@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <imgui.h>
+#include "setup_text.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -11,6 +12,10 @@ struct View {
     unsigned number,count;
     double done,total,seconds;
     bool complete,failed;
+    Step step=Step::index;
+    bool zh=false;
+    unsigned item{},items{};
+    double stage_seconds{};
 };
 
 // 独立矢量绘制，不依赖正在扫描的游戏资源。所有坐标基于 1920 × 1080。
@@ -138,9 +143,11 @@ inline void draw(ImDrawList& d,ImFont* font,float width,float height,const View&
     // 标题和进度共用安全区，两端留出电视过扫描余量。
     star(151,113,24,gold);
     line(174,113,205,113,gold);
-    text(225,91,39,white,"异度之刃 2");
-    float fraction=v.complete?1.f:float(std::clamp(v.done/std::max(1.,v.total),0.,.9999));
-    const char* state=v.failed?"继续加载游戏":v.complete?"资源索引已就绪":"正在建立资源索引";
+    text(225,91,39,white,v.zh?"异度之刃 2":"Xenoblade Chronicles 2");
+    const double local=std::clamp(v.done/std::max(1.,v.total),0.,1.);
+    float fraction=v.complete?1.f:float(std::clamp((v.number-1.+local)/std::max(1u,v.count),0.,.9999));
+    const char* state=v.failed?(v.zh?"继续加载游戏":"Continuing without some caches"):
+        stage_title(v.complete?Step::count:v.step,v.zh);
     text(144,760,55,white,state);
     char str[128];
     std::snprintf(str,sizeof str,"%u%%",unsigned(fraction*100));
@@ -153,9 +160,20 @@ inline void draw(ImDrawList& d,ImFont* font,float width,float height,const View&
     }
     dot(edge,866,14,IM_COL32(255,216,129,46));
     star(edge,866,16+2*std::sin(3*t),gold);
-    std::snprintf(str,sizeof str,"%s    %02u / %02u",v.label,v.number,v.count);
-    text(144,901,34,IM_COL32(184,216,228,255),v.failed?"索引未完成，下次启动继续":str);
-    std::snprintf(str,sizeof str,"%.2f  /  %.2f GB",v.done/1e9,v.total/1e9);
+    std::snprintf(str,sizeof str,v.zh?"步骤 %u / %u    %s":"Step %u of %u    %s",
+        v.number,v.count,v.step==Step::index?index_label(v.label,v.zh):(v.zh?"正在处理本地资源":"Processing local files"));
+    const char* detail=v.failed?(v.zh?"部分缓存未完成，下次启动重试":"Some caches will be retried on the next launch"):
+        v.complete?(v.zh?"正在加载游戏":"Loading game"):str;
+    text(144,901,34,IM_COL32(184,216,228,255),detail);
+    if (v.complete || v.failed)
+        std::snprintf(str,sizeof str,v.zh?"用时 %.1f 秒":"Elapsed %.1f s",v.seconds);
+    else if (v.step==Step::index && v.stage_seconds>=2 && v.done>0 && v.done<v.total)
+        std::snprintf(str,sizeof str,v.zh?"%.2f / %.2f GB    本步还需约 %.0f 秒":"%.2f / %.2f GB    About %.0f s left in step",
+            v.done/1e9,v.total/1e9,std::ceil((v.total-v.done)*v.stage_seconds/v.done));
+    else if (v.step==Step::index)
+        std::snprintf(str,sizeof str,"%.2f / %.2f GB",v.done/1e9,v.total/1e9);
+    else
+        std::snprintf(str,sizeof str,v.zh?"%u / %u    已用 %.0f 秒":"%u / %u    Elapsed %.0f s",v.item,v.items,v.stage_seconds);
     text(1776,901,34,IM_COL32(184,216,228,255),str,true);
 }
 }
