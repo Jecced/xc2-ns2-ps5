@@ -4,7 +4,7 @@
 def apply(path, s, once, section):
     name = path.name
     if name == "xc2_boot.cpp":
-        s = '#include "index_screen.hpp"\n' + s
+        s = '#include "module_bind.hpp"\n#include "index_screen.hpp"\n' + s
         anchor = '        nxrt::play::start(po);'
         s = once(s, anchor, anchor + '''
         if (!headless && xc::pack::nup_name(exefs) && nxrt::config_get_bool("fs","full_index",true))
@@ -59,9 +59,17 @@ def apply(path, s, once, section):
         nxrt::Module *m=nullptr;
         if (xc::pack::active()) {
             std::vector<uint8_t> bytes;
-            if (!xc::pack::module(g.file,bytes)) die("NUP module read failed: %s",g.file);
+            if (!xc::pack::module(g.file,bytes) || !xc::boot::compatible(g.nx->index,bytes)) die("NUP module read failed: %s",g.file);
             m=nxrt::module_load_nso_memory(bytes.data(),bytes.size(),lo,&err);
         } else m=nxrt::module_load_nso_file(path.c_str(),lo,&err);'''.lstrip())
+        s = once(s, "const nxrt::RegResult r = nxrt::nxmodule_register(m, g.nx, *g.abi);", """
+        static std::array<xc::boot::Module,7> dynamic_modules;
+        if(g.nx->index>=dynamic_modules.size() ||
+           !dynamic_modules[g.nx->index].bind(*g.nx,m->symbols()))
+            die("XC2 dynamic symbol mismatch: %s",g.file);
+        auto& current=dynamic_modules[g.nx->index].nx;
+        NXLOG_I("boot","module %s symbols=%d source=image",g.file,current.nsyms);
+        const nxrt::RegResult r=nxrt::nxmodule_register(m,&current,*g.abi);""")
     elif name == "tex_patch.h":
         s = once(s, "namespace nxrt::gfx {", "namespace xc::prompt { struct Signature; }\nnamespace nxrt::gfx {")
         s = once(s, "struct TexContentMatch {", """struct TexContentMatch {

@@ -17,6 +17,7 @@ from module_flags import module_flags
 from stage import SOURCES
 import assist_sites
 import native_sites
+from module_table import strip_table
 
 
 def stage(repo, dest):
@@ -75,6 +76,7 @@ def compile_modules(repo, exefs, out, jobs, sdk):
         if mod == "main":
             assist_sites.verify(target, base)
             native_sites.adapt(target)
+        strip_table(target / f"module_{mod}.cpp")
         print(text.rstrip().splitlines()[-1], flush=True)
         objects = out / "obj" / mod
         objects.mkdir(parents=True)
