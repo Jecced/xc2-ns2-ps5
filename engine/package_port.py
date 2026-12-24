@@ -26,6 +26,9 @@ def apply(path, s, once, section):
                 if (index_ticks==60 && nxrt::config_get_bool("fs","archive_warmup",true) &&
                     xc::pack::warm_archive(true))
                     NXLOG_I("package","deferred archive warmup started");
+                static const bool sound_warm=nxrt::config_get_bool("fs","archive_warmup",true) &&
+                    nxrt::config_get_bool("fs","sound_warmup",true);
+                if (sound_warm && index_ticks>=120 && index_ticks%60==0) xc::pack::warm_sound();
                 if (xc::pack::active() && ++index_ticks%600==0) {
                     NXLOG_I("package","read stats %s",xc::pack::read_stats().c_str());
                     if (index_ticks<=3600)
@@ -276,10 +279,10 @@ std::vector<uint32_t> texture_find_by_content(""")
             }
             if (ms>=100) {
                 if (xc::pack::note_slow()<=128)
-                    NXLOG_I("package","slow read %s offset=%llu MiB size=%llu bytes time=%llu ms warmed=%llu MiB pos=%llu",
+                    NXLOG_I("package","slow read %s offset=%llu MiB size=%llu bytes time=%llu ms warmed=%llu MiB pos=%llu file=%s",
                         key=="/bf2.ard"?"main":key.ends_with(".ard")?"addon":key.ends_with(".pck")?"audio":"other",
                         (unsigned long long)(ofs>>20),(unsigned long long)n,(unsigned long long)ms,
-                        (unsigned long long)(xc::pack::warmed()>>20),(unsigned long long)ofs);
+                        (unsigned long long)(xc::pack::warmed()>>20),(unsigned long long)ofs,key.c_str());
             }
             static std::atomic<bool> reported{false};
             if (ok && !reported.exchange(true)) NXLOG_I("package","first RomFS read from package");

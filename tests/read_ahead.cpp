@@ -109,6 +109,14 @@ int main() {
     }
     std::puts("索引被抢占后继续至末尾并回读通过");
     {
+        Reader sparse(11,"",0,2,2*MiB);
+        assert(sparse.warm(e,total,true));
+        for (int i=0;i<5000 && sparse.warmed()<total;++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        assert(sparse.warmed()==total && sparse.resident_history()==2*MiB);
+        assert(sparse.read(e,35*MiB,&byte,1) && byte==sample(35*MiB));
+    }
+    {
         Reader audio(11,"",0,2,4*MiB);
         assert(audio.read(e,65*MiB,&byte,1));
         jobs=0;

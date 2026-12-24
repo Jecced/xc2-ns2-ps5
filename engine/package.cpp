@@ -19,6 +19,7 @@ struct State {
     BootCache cache;
     std::unique_ptr<NupPages> hot;
     std::atomic<unsigned> slow{};
+    std::atomic<const Entry*> voice{};
     AudioPages audio;
     std::unique_ptr<Readers> reader;
     ~State() { reader.reset(); if (fd>=0) close(fd); }
@@ -72,6 +73,8 @@ bool read(const Tree& tree,const std::string& name,uint64_t offset,void* out,siz
     auto& e=i->second;
     auto& s=state();
     auto& reader=s.reader->select(&tree!=&s.index.images.at(0),name);
+    if (&reader==&s.reader->voice && (name=="sound/jp.pck" || name=="sound/en.pck"))
+        s.voice.store(&e,std::memory_order_relaxed);
     if ((&reader==&s.reader->audio || &reader==&s.reader->effects) &&
         s.audio.copy(e,offset,out,n)) return true;
     return reader.grouped(e,offset,out,n,&s.cache,s.hot.get());
@@ -115,6 +118,8 @@ std::string read_stats() {
            " history_ref_mib="+std::to_string(s.reader->main.referenced_history()>>20)+
            " history_ram_mib="+std::to_string(s.reader->resident()>>20)+
            " history_disk_mib="+std::to_string(s.reader->spilled()>>20)+
+           " sound_warm_mib="+std::to_string((s.reader->audio.warmed()+s.reader->effects.warmed()+
+                                              s.reader->voice.warmed())>>20)+
            " allocation_retries="+std::to_string(s.reader->pressure());
 }
 const char* start_cache() {
@@ -154,4 +159,32 @@ bool warm_archive(bool later) {
     return state().reader->main.warm(e,resume?e.size:3840ull<<20,resume);
 }
 uint64_t warmed() { return active()?state().reader->main.warmed():0; }
+// 仅由呈现线程每秒轮询。主归档结束后一次启动一个通道，复用前台解码器。
+void warm_sound() {
+    static unsigned next=0;
+    static Reader* pending=nullptr;
+    static uint64_t limit=0;
+    auto& s=state();
+    if (next>=3 || !active() || !s.hot || !s.reader->split) return;
+    const auto& files=catalog().images.at(0);
+    if (warmed()!=files.at("bf2.ard").size || (pending && pending->warmed()<limit)) return;
+    const Entry* file=nullptr;
+    Reader* lane=nullptr;
+    if (next<2) {
+        const auto it=files.find(next==0?"sound/se.pck":"sound/music.pck");
+        if (it!=files.end()) file=&it->second;
+        lane=next==0?&s.reader->effects:&s.reader->audio;
+    } else {
+        // 只为游戏实际访问的配音建表，文字语言不能推断语音选择。
+        file=s.voice.load(std::memory_order_relaxed);
+        if (!file) return;
+        lane=&s.reader->voice;
+    }
+    ++next;
+    if (file && file->blocks && file->blocks->bytes()==file->size &&
+        lane->warm(*file,file->size,true)) {
+        pending=lane;
+        limit=file->size;
+    }
+}
 }

@@ -258,7 +258,8 @@ struct Stream {
                 const auto* src=output.data()+(last-first-header.windowSize);
                 Bytes saved;
                 // 音频首批定位点优先保留在内存，避免播放期间同步写入大块历史窗口。
-                const U budget=spacing>span?Journal::sparseRam:journal.fastHistory;
+                const U budget=spacing>span ? (journal.fastHistory
+                    ?std::min(journal.fastHistory,Journal::sparseRam):Journal::sparseRam) : journal.fastHistory;
                 const bool direct=spacing>span && file.blocks &&
                     file.blocks->recoverable(last-header.windowSize,header.windowSize);
                 if (direct) {
@@ -286,9 +287,13 @@ struct Stream {
               bool sparse=false,std::atomic<U>* scanProgress=nullptr,bool minimal=false) {
         U spacing=span;
         if (sparse) {
-            // 保留原来 256 MiB 逻辑预算的定位密度，实际驻留窗口另设上限。
+            // 原包已有块表和足够临时空间时，缩短大归档的回放距离。
+            // 逻辑窗口只用于选间距，常驻量和实际写盘量仍由各通道分别限制。
             spacing=2*span;
-            while (file.size/spacing>Journal::memoryLimit/std::max<U>(1,header.windowSize))
+            const U logical=file.blocks && !journal.name.empty()
+                ?std::clamp<U>(journal.capacity/2,Journal::memoryLimit,1024*MiB)
+                :Journal::memoryLimit;
+            while (file.size/spacing>logical/std::max<U>(1,header.windowSize))
                 spacing*=2;
         }
         if (minimal || (scanProgress && !sparse)) spacing=UINT64_MAX;
@@ -427,6 +432,8 @@ bool Reader::grouped(const Entry& e,U pos,void* out,size_t len,BootCache* cache,
     auto fill=[&](U at,void* data,size_t n) {
         if (cache && e.codec && cache->get(e,at,data,n)) return true;
         auto original=[&](U start,void* dst,size_t count) {
+            // 混合区间整体未命中时，仍可能有独立的原文页无需等待解码器。
+            if (e.blocks && (start!=pos || count!=len) && e.blocks->direct(p->fd,start,dst,count)) return true;
             return read(e,start,dst,count);
         };
         if (hot && e.blocks) {

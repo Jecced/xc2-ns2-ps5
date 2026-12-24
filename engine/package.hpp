@@ -12,6 +12,7 @@ std::string addon(uint64_t id);
 const Tree* image(const std::string& path);
 bool module(const std::string& name,std::vector<uint8_t>& out);
 bool warm_archive(bool later=false);
+void warm_sound();
 inline std::atomic<bool> preparing{};
 struct IndexPlan {
     struct Job { const Entry* file; const char* label; bool main; };
