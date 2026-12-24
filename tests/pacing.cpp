@@ -73,16 +73,8 @@ int main() {
     gate.sample(tick60);
     gate.sample(tick60);
     assert(gate.steps==1 && gate.seconds==tick60);
-    assert(!ps5::in_probe(false,true,30000000000ull));
-    assert(!ps5::in_probe(true,false,30000000000ull));
-    assert(!ps5::in_probe(true,true,23999999999ull));
-    assert(ps5::in_probe(true,true,24000000000ull));
-    assert(!ps5::in_probe(true,true,61000000000ull));
-    gate.probe=true;
     gate.finish(true,1200);
-    assert(gate.release);
-    gate.begin();
-    assert(!gate.probe && !gate.release);
+    assert(!gate.release);
     assert(!gate.fill_gap(true,false));
     gate.continuous=true;
     assert(gate.fill_gap(true,false));

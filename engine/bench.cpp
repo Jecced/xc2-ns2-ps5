@@ -27,11 +27,6 @@ extern "C" int __wrap_main(int argc, char** argv) {
     if (setenv("XC2_PRESS", XC_BENCH_KEYS, 1) != 0) return 7;
     // 隔离现场摇杆输入，保证静止窗口可复现。正式程序不链接该入口。
     if (setenv("XC2_NO_INPUT", "1", 1) != 0) return 7;
-    // 隔离存档、关闭补帧且显式要求测吞吐量时才准许暂时释放软件限速。
-    if (ini.find("\nprobe_uncap = 1\n") != std::string::npos) {
-        if (ini.find("\nframegen = 0\n")==std::string::npos ||
-            setenv("XC2_FIELD_PROBE","1",1)!=0) return 7;
-    }
 #ifdef XC_TRAIN
     std::thread([dir] {
         sleep(75);

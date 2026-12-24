@@ -23,23 +23,20 @@ inline bool pace_scene(bool field,bool event,bool paused,bool unpaced,bool legac
 }
 // 仅在本次边界确实经过外层限帧后交接。其他线程和跳过边界继续原等待。
 struct Boundary {
-    bool paced=false, release=false, sampled=false, probe=false, continuous=false;
+    bool paced=false, release=false, sampled=false, continuous=false;
     bool fifo=false;
     unsigned frames=0, handed=0, polls=0, steps=0, synced=0;
     double seconds=0;
     uint64_t start=0;
-    void begin() { paced=release=sampled=probe=continuous=fifo=false; }
+    void begin() { paced=release=sampled=continuous=fifo=false; }
     bool fill_gap(bool main,bool driver) const {
-        return continuous && main && !driver && !paced && !probe;
+        return continuous && main && !driver && !paced;
     }
-    void finish(bool enabled,int margin) { release=enabled && (paced || probe) && margin>0; }
+    void finish(bool enabled,int margin) { release=enabled && paced && margin>0; }
     void sample(float step) {
         if (!sampled) { sampled=true; seconds+=step; ++steps; }
     }
 };
-inline bool in_probe(bool armed,bool field,uint64_t elapsed) {
-    return armed && field && elapsed>=24000000000ull && elapsed<61000000000ull;
-}
 inline thread_local Boundary boundary;
 // 送显线程每秒更新一次。主线程只在帧边界读取上限，不改变补帧器的刷新周期。
 struct MarginFeedback {

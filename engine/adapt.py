@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """由只读的固定版本生成独立 PS5 源码树。只改动明确匹配的文本。"""
 import argparse
-import os
 from pathlib import Path
 import shutil
 import json
@@ -371,7 +370,7 @@ bool scan(Node& dir, std::string& msg) {
         s = once(s, "hudless_want_every_frame(wanted ||", "hudless_want_every_frame(xc::ps5::want_scene.load() || wanted ||")
     elif name == "frame_limiter.cpp" and path.parent.name=="gfx":
         s = '#include "render_budget.hpp"\n' + once(s,"    const double fps = effective_fps();",
-            "    const double fps = (xc::ps5::boundary.probe || xc::ps5::boundary.fifo) ? 0.0 : effective_fps();")
+            "    const double fps = xc::ps5::boundary.fifo ? 0.0 : effective_fps();")
     elif name == "play.cpp" and path.parent.name == "play":
         head, tail = s.split("void frame_boundary_tick() {")
         tail = once(tail, "st.limiter.begin_frame_nohook();",
@@ -422,14 +421,10 @@ bool scan(Node& dir, std::string& msg) {
         if (handoff) {
             const auto now=uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(
                 std::chrono::steady_clock::now().time_since_epoch()).count());
-            static const auto epoch=now;
-            static const bool armed=std::getenv("XC2_FIELD_PROBE") &&
-                nxrt::config_get_bool("ps5","bench_enabled",false) &&
-                nxrt::config_get_bool("ps5","probe_uncap",false);
             if (!gate.start) gate.start=now;
             if (now-gate.start>=1000000000ull) {
-                NXLOG_I("xc2.clock","frames=%u external=%u polls=%u steps=%u ratio=%.4f probe=%d fifo=%u event=%d",
-                    gate.frames,gate.handed,gate.polls,gate.steps,gate.seconds*1e9/(now-gate.start),int(armed),gate.synced,int(event));
+                NXLOG_I("xc2.clock","frames=%u external=%u polls=%u steps=%u ratio=%.4f fifo=%u event=%d",
+                    gate.frames,gate.handed,gate.polls,gate.steps,gate.seconds*1e9/(now-gate.start),gate.synced,int(event));
                 gate={};
                 gate.start=now;
             }
@@ -437,15 +432,9 @@ bool scan(Node& dir, std::string& msg) {
             const auto ok=xc::ps5::pace_scene(field,event,xc::ps5::ui_paused.load(),
                 nxrt::frame_limiter_unpaced(),nxrt::media::is_movie_playing());
             const bool eligible=ok && outer && xc::ps5::margin_us(1,outer->effective_fps(),true);
-            gate.probe=xc::ps5::in_probe(armed,field && eligible,now-epoch);
-            gate.fifo=eligible && !armed &&
+            gate.fifo=eligible &&
                 xc::ps5::fresh_present(now,xc::ps5::fifo_stamp.load(std::memory_order_relaxed));
             gate.continuous=gate.fifo;
-            static bool probing=false;
-            if (probing!=gate.probe) {
-                probing=gate.probe;
-                NXLOG_I("xc2.clock","uncap=%d",int(probing));
-            }
         }
         nxrt::play::frame_boundary_tick();
         const bool synced=gate.paced && gate.fifo;
@@ -458,8 +447,7 @@ bool scan(Node& dir, std::string& msg) {
             nxrt::frame_limiter_unpaced(),nxrt::media::is_movie_playing());
         const int us=std::min(xc::ps5::margin_us(budget,limiter?limiter->effective_fps():0,playing),
             feedback ? xc::ps5::margin_limit_us.load(std::memory_order_relaxed) : 1500);
-        gate.finish(synced || gate.probe,us);
-        gate.probe=false;
+        gate.finish(synced,us);
         ++gate.frames;
         gate.handed+=gate.release;
         float prev=xc::ps5::render_margin_s.exchange(us*0.000001f,std::memory_order_relaxed);
@@ -587,9 +575,6 @@ int xc3n2_vamm_contains(uint64_t addr) {""")
         s = s.replace("xc3n2_boot.log", "xc2ns2_boot.log")
     s = home_pause.apply(path, package_port.apply(path, s, once, section), once)
     s = movie_crop.apply(path, s, once)
-    if os.getenv("XC_DIAG165") == "1":
-        from diag165 import runtime
-        s = runtime(path, s, once)
     return s
 
 
