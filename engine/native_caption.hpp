@@ -5,6 +5,9 @@
 #include "scene.hpp"
 #include "cue_sync.hpp"
 #include <cstring>
+#ifdef XC_DIAG165
+#include "diag165_guest.hpp"
+#endif
 
 namespace nxrt::media { int64_t media_film_video_pts(); }
 namespace xc::ps5 {
@@ -54,6 +57,9 @@ extern "C" uint32_t xc_native_caption(uint32_t stage,uint64_t value) {
         break;
     case 3:
         slot=unsigned(value);
+#ifdef XC_DIAG165
+        xc165::cue_start(serial,nxrt::media::media_film_video_pts());
+#endif
         style=0;
         attaching=true;
         break;
@@ -67,6 +73,9 @@ extern "C" uint32_t xc_native_caption(uint32_t stage,uint64_t value) {
     case 6:
         if (attaching && value>=0x10000 && value<=UINT64_MAX-128 &&
             nxrt::mem::is_mapped(value,128)) {
+#ifdef XC_DIAG165
+            xc165::layout_done(value);
+#endif
             if (!style) style=1;
             auto p=reinterpret_cast<const uint8_t*>(value);
             uint16_t w,h;
@@ -75,6 +84,11 @@ extern "C" uint32_t xc_native_caption(uint32_t stage,uint64_t value) {
             NXLOG_I("xc2.caption","seq=%u visible=%d bounds=%ux%u",serial,int(p[0x58]&1),unsigned(w),unsigned(h));
         }
         break;
+#ifdef XC_DIAG165
+    case 8:
+        if (attaching) xc165::identify(value);
+        break;
+#endif
     case 7:
         cue.note_post();
         if (in_event.load()) NXLOG_I("xc2.caption","post=show same_tick=%d",int(cue.sending));

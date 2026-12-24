@@ -33,6 +33,12 @@ done
     exit 1
 }
 mkdir -p "$(dirname "$dest")"
+if [[ "${XC_DIAG165:-0}" == 1 ]]; then
+    "$sdk/bin/llvm-nm" --undefined-only "$private/libxc2_main.a" | grep -E ' U xc_probe165$' >/dev/null || {
+        echo '诊断版需要匹配的 3.0.1 图层观测点' >&2
+        exit 1
+    }
+fi
 "$sdk/bin/llvm-nm" --undefined-only "$private/libxc2_main.a" | grep -E ' U xc_voice_edge$' >/dev/null || {
     echo '主模块缺少原生语音同步适配' >&2
     exit 1

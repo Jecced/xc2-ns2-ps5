@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """对已核验的 3.0.1 个人主模块增加原生字幕观测点。"""
 from pathlib import Path
+import os
 
 
 def once(s, key, replacement):
@@ -36,6 +37,9 @@ def window(s):
 
 
 def layout(s):
+    if os.getenv("XC_DIAG165") == "1":
+        bind = "c->x[30] = 0x710077b8d0ULL; f_710090e610(c);"
+        s = once(s, bind, bind + "\n  xc_native_caption(8, c->x[19]);")
     # 指定样式查找失败时原函数直接退出。仅字幕提交期间走游戏已有的默认排版分支。
     miss = "if (c->x[0] == 0) goto L_710077b950;"
     s = once(s, miss, """if (c->x[0] == 0) {
@@ -97,4 +101,8 @@ def adapt(target: Path):
     widget.write_text(s, encoding="utf-8", newline="\n")
     talk = modify(target, "10e1c0", voice, ISSUE)
     voice_sites(talk)
-    return [widget, modify(target, "77b8a0", layout, decl), talk]
+    mods = [widget, modify(target, "77b8a0", layout, decl), talk]
+    if os.getenv("XC_DIAG165") == "1":
+        from diag165 import sites
+        mods += sites(target, once)
+    return mods

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """由只读的固定版本生成独立 PS5 源码树。只改动明确匹配的文本。"""
 import argparse
+import os
 from pathlib import Path
 import shutil
 import json
@@ -583,7 +584,11 @@ int xc3n2_vamm_contains(uint64_t addr) {""")
         s = s.replace("xc3n2-ps5", "xc2-ns2-ps5").replace("xc3n2.ini", "xc2ns2.ini")
         s = s.replace('"xc3n2"', '"xc2ns2"').replace("Xenoblade Chronicles 3", "Xenoblade Chronicles 2")
         s = s.replace("xc3n2_boot.log", "xc2ns2_boot.log")
-    return home_pause.apply(path, package_port.apply(path, s, once, section), once)
+    s = home_pause.apply(path, package_port.apply(path, s, once, section), once)
+    if os.getenv("XC_DIAG165") == "1":
+        from diag165 import runtime
+        s = runtime(path, s, once)
+    return s
 
 
 def prepare(source, output):
