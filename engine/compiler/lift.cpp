@@ -2,6 +2,7 @@
 // 固定 ps5-v0.2.1，仅复用通用 AArch64 发现和翻译，禁用原作的补丁、布局和符号列表。
 #include "lift.hpp"
 #include "module_bind.hpp"
+#include "extra_ops.hpp"
 #include "xc_emitter.hpp"
 #include "ranges.hpp"
 
@@ -51,7 +52,9 @@ xc::compiler::Report xc::compiler::lift(unsigned index,const Bytes& nso,Sink sin
             if(!replaced) throw std::runtime_error("unresolved tail");
         }
         for(auto& line:lines) {
-            if(line.find("rt_udf(")!=line.npos) ++r.traps;
+            // 原子访问的非对齐异常受条件保护，不作为未转换指令计数。
+            auto first=line.find_first_not_of(" \t");
+            if(first!=line.npos && line.compare(first,7,"rt_udf(")==0) ++r.traps;
             code+=line;
             code+='\n';
         }
