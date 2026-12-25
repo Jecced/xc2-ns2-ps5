@@ -3,6 +3,9 @@
 #include "initial_setup.hpp"
 #include "module_bind.hpp"
 #include "paths.hpp"
+#ifdef XC_SHADER_TRIAL
+#include "shader_trial.hpp"
+#endif
 #include <cstdio>
 #ifdef __PROSPERO__
 #include "pathconf.hpp"
@@ -25,7 +28,11 @@ int main(int argc,char** argv) {
     std::string root=base;
     auto input=host::find_nup(root,true);
 #ifdef XC_COMPILER_TEST
+#ifdef XC_SHADER_TRIAL
+    root+="/trial-191";
+#else
     root+="/trial-185";
+#endif
     struct stat status{};
     if ((mkdir(root.c_str(),0700) && errno!=EEXIST) ||
         lstat(root.c_str(),&status) || !S_ISDIR(status.st_mode)) return 8;
@@ -64,10 +71,22 @@ int main(int argc,char** argv) {
     const auto cache=root+"/shader_cache";
     const bool audio=pack::load_audio_pages();
     pack::start_cache();
+#ifdef XC_SHADER_TRIAL
+    compiler::ShaderTrial shadersTrial(root,pack::catalog().archive_id);
+    bool reuse=shadersTrial.ready();
+    if(!reuse && !shadersTrial.begin()) return 9;
+    loading::Setup setup(!audio,cache,reuse?nullptr:compiler::ShaderTrial::consume,&shadersTrial);
+#else
     loading::Setup setup(!audio,cache);
+#endif
     std::fprintf(stderr,"input-check pending=%u\n",setup.count);
     setup.run();
     pack::finish_cache();
+#ifdef XC_SHADER_TRIAL
+    std::fprintf(stderr,"shader-trial compiled=%u excluded=%u reused=%d\n",
+                 shadersTrial.compiled,shadersTrial.rejected,reuse);
+    if(!reuse && (setup.failures || !shadersTrial.finish())) return 10;
+#endif
     std::fprintf(stderr,"input-check failures=%u records=%u sources=%u embedded=%u\n",
                  setup.failures.load(),setup.stats.records,setup.stats.distinct,setup.stats.embedded);
     if (!setup.finished || setup.failures ||

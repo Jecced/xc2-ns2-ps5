@@ -45,11 +45,14 @@ struct Setup {
     static constexpr auto limit=unsigned(Step::count);
     std::string art_dir,shader_dir;
     shaders::Stats stats{};
+    shaders::Sink shader_sink=nullptr;
+    void* shader_context=nullptr;
     std::array<Step,limit> steps{};
     unsigned count{};
     std::atomic<unsigned> current{},progress[limit]{},failures{};
     std::atomic<bool> finished{};
-    explicit Setup(bool audio_missing,const std::string& cache={}) : shader_dir(cache) {
+    explicit Setup(bool audio_missing,const std::string& cache={},shaders::Sink sink=nullptr,
+                   void* context=nullptr) : shader_dir(cache),shader_sink(sink),shader_context(context) {
         if (!index.jobs.empty()) steps[count++]=Step::index;
         if (pack::needs_startup()) steps[count++]=Step::startup;
         if (audio_missing) steps[count++]=Step::audio;
@@ -57,7 +60,7 @@ struct Setup {
         if (!prompt::load(button_path(),pack::catalog().archive_id,sig)) steps[count++]=Step::buttons;
         art_dir=pack::cache_base()+".home";
         if (!art::ready(art_dir,pack::catalog().archive_id)) steps[count++]=Step::art;
-        if (!cache.empty() && !shaders::existing_programs(cache+"/programs.bin"))
+        if (!cache.empty() && (sink || !shaders::existing_programs(cache+"/programs.bin")))
             steps[count++]=Step::shaders;
     }
     bool run_one(unsigned i) {
@@ -71,7 +74,7 @@ struct Setup {
                 lstat(shader_dir.c_str(),&st) || !S_ISDIR(st.st_mode)) return false;
             std::vector<shaders::Program> programs;
             const auto path=shader_dir+"/programs.bin";
-            return shaders::scan(progress[i],index.stop,stats,programs) &&
+            return shaders::scan(progress[i],index.stop,stats,programs,shader_sink,shader_context) &&
                 !index.stop && shaders::write_programs(path,programs) && shaders::existing_programs(path);
         }
         case Step::art: return art::build(art_dir,pack::catalog().archive_id,progress[i],index.stop);

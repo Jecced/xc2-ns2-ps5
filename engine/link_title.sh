@@ -66,6 +66,12 @@ if (( probe )); then
     if [[ $2 == --check-compiler ]]; then
         trial=$(realpath "${XC_COMPILER_DIR:?指定独立编译器测试目录}")
         probe_flags+=(-DXC_COMPILER_TEST)
+        if [[ ${XC_SHADER_TRIAL:-0} == 1 ]]; then
+            probe_flags+=(-DXC_SHADER_TRIAL -I"$sw/build/ps5/llvm/llvm-project-18.1.8.src/llvm/include"
+                          -I"$sw/build/ps5/llvm/target/include")
+            libs+=("$trial/ampere-target.o" "$trial/spirv-target.o" "$trial/maxwell-target.o"
+                   "$sw/.deps/ps5/shaderc/lib/libshaderc_combined.a")
+        fi
         "$sdk/bin/prospero-clang" -c "$trial/reference/ps5/probe/s8_compat.c" -o compatibility.o
         libs+=(compatibility.o "$trial/include.o" "$trial/clang-target.o" "$trial/lift-target.o"
               "$sw/build/ps5/capstone/libcapstone.a" --start-group "$sw"/build/ps5/llvm/target/lib/lib{clang,LLVM}*.a --end-group)
@@ -130,6 +136,11 @@ if (( probe )); then
     if [[ $2 == --check-compiler ]]; then
         grep -q 'LLVMInitializeX86Target' symbols.txt
         name=compiler-only.elf
+        if [[ ${XC_SHADER_TRIAL:-0} == 1 ]]; then
+            grep -q ' shaderc_compile_into_spv$' symbols.txt
+            grep -q ' maxwell_translate$' symbols.txt
+            name=compiler-shaders-only.elf
+        fi
     fi
     mv xc2.elf "$name"
     sha256sum "$name"

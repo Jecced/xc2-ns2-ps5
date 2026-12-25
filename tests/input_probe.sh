@@ -8,6 +8,9 @@ input=$(realpath "${2:?指定增强版原包}")
 out=$(mktemp -d "$work/setup-XXXXXXXX")
 trap 'rm -rf -- "$out"' EXIT
 cd "$(dirname "$0")/.."
+if [[ ${XC_SHADER_TRIAL:-0} == 1 ]]; then
+    : "${XC_COMPILER_DIR:?着色器试验需要编译器目录}"
+fi
 lib="$work/port/ps5base/third_party/zstd/lib"
 rt="$work/port/xc2/third_party/fefw-recomp/runtime"
 src="$work/port/xc2/xc2/src"
@@ -22,6 +25,15 @@ if [[ -n ${XC_COMPILER_DIR:-} ]]; then
     sw=$(realpath "${SW_SOURCE:?}")
     host=$sw/build/ps5/llvm/host
     read -ra system <<<"$("$host/bin/llvm-config" --link-static --system-libs support)"
+    if [[ ${XC_SHADER_TRIAL:-0} == 1 ]]; then
+        flags+=(-DXC_SHADER_TRIAL -I"$sw/build/ps5/llvm/llvm-project-18.1.8.src/llvm/include"
+               -I"$host/include" -I"$c/adapted" -I"$c/ampere" -I"$c/reference/runtime/nvn/maxwell"
+               -I"$sw/.deps/ps5/shaderc/include")
+        extra+=(engine/compiler/ampere.cpp engine/compiler/spirv.cpp "$c/maxwell.o" -l:libshaderc.so.1)
+        c++ "${flags[@]}" tests/cache_integrity.cpp -Wl,--start-group "$host"/lib/libLLVM*.a \
+            -Wl,--end-group "${system[@]}" -o "$out/check-integrity"
+        "$out/check-integrity" "$out"
+    fi
     flags+=(-DXC_COMPILER_TEST)
     extra+=("$c/clang-host.o" "$c/lift-host.o" "$c/include.o" "$sw/build/s9-cpp/deps/capstone-build/libcapstone.a"
         -Wl,--start-group "$host"/lib/libclang*.a "$host"/lib/libLLVM*.a -Wl,--end-group "${system[@]}")
@@ -44,4 +56,12 @@ test ! -e "$out/shader_cache/spirv.preload.pack"
 if [[ -n ${XC_COMPILER_DIR:-} ]]; then
     grep -q '^rtld units=1 .*hits=0$' "$out/first.log"
     grep -q '^rtld units=1 .*hits=1$' "$out/second.log"
+    if [[ ${XC_SHADER_TRIAL:-0} == 1 ]]; then
+        grep -q 'shader-trial compiled=12137 excluded=22 reused=0' "$out/first.log"
+        grep -q 'shader-trial compiled=0 excluded=0 reused=1' "$out/second.log"
+        stat -c 'shader-trial bytes=%s' "$out/vk191.trial"
+        if [[ -n ${XC_TRIAL_REFERENCE:-} ]]; then
+            python3 -B tests/check_trial_cache.py "$out/vk191.trial" "$XC_TRIAL_REFERENCE"
+        fi
+    fi
 fi
