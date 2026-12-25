@@ -6,6 +6,7 @@ struct VulkanTrial {
     std::string error;
     std::vector<uint32_t> words;
     bool glsl=false;
+    std::string storage;
 };
 VulkanTrial vulkan(const Lowered& ir,std::span<const uint8_t> code);
 }

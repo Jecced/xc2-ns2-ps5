@@ -3,9 +3,12 @@
 #include "spirv.hpp"
 #include <shaderc/shaderc.h>
 #include <cstring>
+#include <cstdio>
 #include <memory>
 extern "C" {
 #include "shader.h"
+void xc_storage_begin(unsigned begin,unsigned end);
+unsigned xc_storage_word(unsigned slot);
 }
 namespace xc::compiler {
 VulkanTrial vulkan(const Lowered& ir,std::span<const uint8_t> code) {
@@ -44,7 +47,11 @@ VulkanTrial vulkan(const Lowered& ir,std::span<const uint8_t> code) {
     ShaderKey key{};
     key.glsl=1;
     key.vs_out_mask=~0u;
-    key.shared_size=32768;
+    if(ir.stage==5 && (ir.table_end<ir.table_begin || ir.shared_bytes>32768)) {
+        out.error="compute layout bounds";return out;
+    }
+    key.shared_size=ir.shared_bytes?ir.shared_bytes:32768;
+    xc_storage_begin(ir.table_begin,ir.table_end);
     std::unique_ptr<ShaderInfo,decltype(&maxwell_free)> info(
         maxwell_translate(raw,blob.size()*8,ir.stage,&key),maxwell_free);
     if(!info || !info->msl || info->error[0]) {
@@ -52,6 +59,17 @@ VulkanTrial vulkan(const Lowered& ir,std::span<const uint8_t> code) {
         return out;
     }
     out.glsl=true;
+    if(info->uses_gmem) {
+        for(unsigned i=0;i<16;++i) {
+            unsigned word=xc_storage_word(i);
+            if(!word) break;
+            char label[80];
+            std::snprintf(label,sizeof label,"sb[c0+0x%x]=s1b%u",word,i+(ir.stage==5?0:16*ir.stage));
+            if(i) out.storage+=' ';
+            out.storage+=label;
+        }
+        if(out.storage.empty()) {out.error="unknown storage source";return out;}
+    }
     const auto stage=ir.stage==5?shaderc_compute_shader:ir.stage==1?shaderc_fragment_shader:
                      ir.stage==2?shaderc_geometry_shader:shaderc_vertex_shader;
     static thread_local std::unique_ptr<shaderc_compiler,decltype(&shaderc_compiler_release)> compiler(

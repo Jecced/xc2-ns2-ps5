@@ -74,4 +74,7 @@ def apply(text):
     once('        if(image) {glsl_image_decl(&s,3,binding,i,t);continue;}',
          '''        if(image) {glsl_image_decl(&s,3,binding,i,t);continue;}
         if(t->type==TEXTYPE_1D) t->type=TEXTYPE_2D;''')
-    return text.replace("rscale[%d]", "xcScale(%d)").replace("rscale[0]", "xcScale(0)")
+    from xc_storage import storage
+    storage(once,section)
+    return (text.replace("rscale[%d]", "xcScale(%d)").replace("rscale[0]", "xcScale(0)")
+                .replace("uint(ga >> 2)", "(uint(ga) >> 2)"))
