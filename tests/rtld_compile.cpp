@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "unit.hpp"
+#include "entry_table.hpp"
+#include <cassert>
 #include <cstdio>
 #include <fstream>
 int main(int argc,char** argv) try {
@@ -15,6 +17,17 @@ int main(int argc,char** argv) try {
         index=option.back()-'0';
     } else test.directory=option;
     auto expected=xc::compiler::entries(index,module);
+    auto table=xc::compiler::entry_table(index,expected);
+    if(test.directory.size()) {
+        std::ofstream out(test.directory+"/entries.c");
+        out<<"#include \"xc_cpu_decl.h\"\n#include <nxrecomp/ctx.h>\n"<<table;
+        out.close();
+        if(!out) return 6;
+    }
+    for(auto bad:{std::vector<uint64_t>{}, {0}, {3}, {4,4}, {8,4}}) {
+        try {xc::compiler::entry_table(index,bad);return 7;}
+        catch(const std::invalid_argument&) {}
+    }
     auto r=xc::compiler::lift(index,module,test.compile,&test);
     size_t size=0;
     for(auto& obj:test.objects) size+=obj.size();

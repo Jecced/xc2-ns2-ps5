@@ -38,7 +38,7 @@ clang++-18 -std=c++20 -I"$here" -fuse-ld=lld -Wl,--gc-sections "$root/tests/rtld
     -Wl,--start-group "$host"/lib/libclang*.a "$host"/lib/libLLVM*.a -Wl,--end-group \
     "${system[@]}" -pthread -o test-rtld
 dir=$(mktemp -d "$out/check-rtld-XXXXXXXX")
-trap 'rm -f -- "$dir/rtld_0.trial" "$dir/rtld.o" "$dir/combined.o"; rmdir "$dir"' EXIT
+trap 'rm -f -- "$dir/rtld_0.trial" "$dir/rtld.o" "$dir/combined.o" "$dir/entries.c" "$dir/entries.o"; rmdir "$dir"' EXIT
 time ./test-rtld "${2:?指定私有 rtld 路径}" "$dir" | grep 'hits=0$'
 time ./test-rtld "$2" "$dir" | grep 'hits=1$'
 # 去掉 64 字节测试缓存头，校验 ELF 符号。任何指向缺失来宾函数的引用均为失败。
@@ -55,8 +55,12 @@ if [[ -n ${XC_ENGINE_WORK:-} ]]; then
     clang-18 "${flags[@]}" "$here/context_bridge.c" "$root/tests/context_bridge.c" -o test-bridge
     ./test-bridge
     "$sdk/bin/prospero-clang" "${flags[@]}" -c "$here/context_bridge.c" -o bridge-target.o
+    "$sdk/bin/prospero-clang" "${flags[@]}" -c "$dir/entries.c" -o "$dir/entries.o"
     tail -c +65 "$dir/rtld_0.trial" > "$dir/rtld.o"
-    "$sdk/bin/ld.lld" -r "$dir/rtld.o" bridge-target.o -o "$dir/combined.o"
+    "$sdk/bin/ld.lld" -r "$dir/rtld.o" "$dir/entries.o" bridge-target.o -o "$dir/combined.o"
+    "$sdk/bin/llvm-nm" --defined-only "$dir/combined.o" > rtld-linked.txt
+    [[ $(grep -c ' t xc_fn_' rtld-linked.txt) == 46 ]]
+    grep -q ' xc_entries_3$' rtld-linked.txt
     "$sdk/bin/llvm-nm" -u "$dir/combined.o" > rtld-undefined.txt
     "$sdk/bin/llvm-nm" --defined-only "$work/bin/engine/libxc_engine.a" > engine-defined.txt
     for api in call_indirect guest_svc guest_trap; do
