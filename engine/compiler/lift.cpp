@@ -5,6 +5,7 @@
 #include "extra_ops.hpp"
 #include "nx_integer.hpp"
 #include "nx_decode.hpp"
+#include "nx_tail.hpp"
 #include "xc_emitter.hpp"
 #include "ranges.hpp"
 
@@ -185,7 +186,19 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
             terminates=flow.terminates;
         }
         if(bad) {++result.unknown;continue;}
-        if(dispatch) {++result.dispatch;continue;}
+        if(dispatch) {
+            bool resolved=true;
+            for(U pos=start;pos<end;pos+=4) {
+                const auto op=image.u32(pos);
+                if((op&0xfffffc1f)!=0xd61f0000) continue;
+                const unsigned reg=(op>>5)&31;
+                if(!nx::tail_call(start,pos,reg,[&](U p){return image.u32(p);},[&](U p){
+                    return labels.count(base+p) || sites.before.count(base+p) || sites.middle.count(base+p);
+                })) {resolved=false;break;}
+                statements[(pos-start)/4]="{ call_indirect(c, "+nx::reg(reg)+"); return; }";
+            }
+            if(!resolved) {++result.dispatch;continue;}
+        }
         if(!terminates) {
             if(!rows.count(end)) {++result.fallthrough;continue;}
             calls.insert(base+end);
