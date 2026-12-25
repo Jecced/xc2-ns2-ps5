@@ -10,7 +10,7 @@
 #include <mutex>
 
 namespace xc::compiler {
-bool object(const std::string& code, std::vector<char>& out, std::string& why) {
+static bool compile_unit(const std::string& code,std::vector<char>& out,std::string& why,bool cpp) {
     out.clear();
     why.clear();
     if (code.empty() || code.size()>32*1024*1024 || code.find('\0')!=code.npos) {
@@ -32,14 +32,14 @@ bool object(const std::string& code, std::vector<char>& out, std::string& why) {
     const char* args[]={"-triple","x86_64-sie-ps5","-emit-obj","-target-cpu","x86-64-v3",
         "-mrelocation-model","pic","-pic-level","2","-ffunction-sections","-fdata-sections",
         "-fno-plt","-funwind-tables=2","-femulated-tls","-fvisibility=hidden",
-        "-fdenormal-fp-math=ieee","-fgnuc-version=4.2.1","-fdeclspec","-std=gnu11",
-        "-O1","-Wno-unused-label","-ferror-limit","5","-x","c","/xc/unit.c"};
+        "-fdenormal-fp-math=ieee","-fgnuc-version=4.2.1","-fdeclspec",cpp?"-std=c++20":"-std=gnu11",
+        "-O1","-Wno-unused-label","-ferror-limit","5","-x",cpp?"c++":"c",cpp?"/xc/unit.cpp":"/xc/unit.c"};
     if (!clang::CompilerInvocation::CreateFromArgs(*opts,args,cc.getDiagnostics())) return false;
     opts->getFrontendOpts().DisableFree=false;
     opts->getCodeGenOpts().DisableFree=false;
     cc.setInvocation(opts);
     auto fs=llvm::makeIntrusiveRefCnt<llvm::vfs::InMemoryFileSystem>();
-    if (!fs->addFile("/xc/unit.c",0,llvm::MemoryBuffer::getMemBufferCopy(code))) return false;
+    if (!fs->addFile(cpp?"/xc/unit.cpp":"/xc/unit.c",0,llvm::MemoryBuffer::getMemBufferCopy(code))) return false;
     cc.createFileManager(fs);
     llvm::SmallVector<char,0> bytes;
     cc.setOutputStream(std::make_unique<llvm::raw_svector_ostream>(bytes));
@@ -49,6 +49,12 @@ bool object(const std::string& code, std::vector<char>& out, std::string& why) {
         bytes[16]!=1 || bytes[17]!=0 || bytes[18]!=62 || bytes[19]!=0) return false;
     out.assign(bytes.begin(),bytes.end());
     return true;
+}
+bool object(const std::string& code,std::vector<char>& out,std::string& why) {
+    return compile_unit(code,out,why,false);
+}
+bool object_cpp20(const std::string& code,std::vector<char>& out,std::string& why) {
+    return compile_unit(code,out,why,true);
 }
 }
 
@@ -86,16 +92,17 @@ bool load(const std::string& path,const Hash& key,std::vector<char>& out) {
         out[16]==1 && !out[17] && out[18]==62 && !out[19] && header.content==digest(out);
 }
 }
-bool cached(const std::string& path,const std::string& code,std::vector<char>& out,std::string& why,bool& hit) {
+static bool cached_unit(const std::string& path,const std::string& code,std::vector<char>& out,std::string& why,bool& hit,bool cpp) {
     hit=false;
     why.clear();
     out.clear();
     llvm::SHA256 h;
-    h.update(llvm::StringRef("xc2-trial-x64-ps5-v1-" LLVM_VERSION_STRING));
+    h.update(llvm::StringRef(cpp?"xc2-trial-x64-ps5-cpp20-v1-" LLVM_VERSION_STRING:
+                                  "xc2-trial-x64-ps5-v1-" LLVM_VERSION_STRING));
     h.update(llvm::StringRef(code));
     const auto key=h.final();
     if(load(path,key,out)) {hit=true; return true;}
-    if(!object(code,out,why)) return false;
+    if(!compile_unit(code,out,why,cpp)) return false;
     const Header head{key,digest(out)};
     std::string tmp=path+".part.XXXXXX";
     int fd=mkstemp(tmp.data());
@@ -109,5 +116,11 @@ bool cached(const std::string& path,const std::string& code,std::vector<char>& o
         why="commit object";return false;
     }
     return true;
+}
+bool cached(const std::string& path,const std::string& code,std::vector<char>& out,std::string& why,bool& hit) {
+    return cached_unit(path,code,out,why,hit,false);
+}
+bool cached_cpp20(const std::string& path,const std::string& code,std::vector<char>& out,std::string& why,bool& hit) {
+    return cached_unit(path,code,out,why,hit,true);
 }
 }
