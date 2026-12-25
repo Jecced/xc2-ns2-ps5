@@ -6,6 +6,26 @@
 #include <cstdint>
 #include <span>
 namespace xc::compiler {
+// LEA 低字与 IMAD.X 高字分开计算时，跟踪进位谓词及其对应的描述符。
+// 连续的 IADD3 高字路径仍按相对地址处理。
+inline bool storage_carry(std::span<const uint8_t> code,unsigned begin,unsigned end) {
+    std::array<unsigned,7> high{},dest{};
+    for(size_t p=128;p+16<=code.size();p+=16) {
+        uint64_t bits;
+        std::memcpy(&bits,code.data()+p,8);
+        uint32_t flags;
+        std::memcpy(&flags,code.data()+p+8,4);
+        const unsigned off=(bits>>38)&65535,bank=(bits>>54)&31,rd=(bits>>16)&255;
+        const unsigned output=(flags>>17)&7,input=(flags>>23)&7;
+        if((bits&4095)==0xa11 && !(flags&(1<<16)) && output<7) {
+            high[output]=!bank && off>=begin && off<end && !((off-begin)&15)?off+4:0;
+            dest[output]=rd+1;
+        }
+        if((bits&4095)==0x624 && !bank && ((bits>>24)&255)==255 && input<7 &&
+           (flags&~0x07800000u)==0x000e06ff && off && off==high[input] && rd==dest[input]) return true;
+    }
+    return false;
+}
 inline unsigned first_vertex_storage(std::span<const uint8_t> code,unsigned begin,unsigned end) {
     std::array<unsigned,256> regs{};
     std::array<unsigned,64> uniform{};

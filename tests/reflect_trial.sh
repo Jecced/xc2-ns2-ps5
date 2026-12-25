@@ -12,6 +12,9 @@ cd "$out"
 t=$(mktemp -d "$out/bindings-XXXXXXXX")
 rt="$work/port/xc2/third_party/fefw-recomp/runtime/src/gfx/nvn"
 m=reference/runtime/nvn/maxwell
+clang++-18 -std=c++20 -I"$here/engine/compiler" -fsanitize=undefined -fno-sanitize-recover=all \
+    "$here/tests/nx_storage.cpp" -o "$t/storage"
+"$t/storage"
 clang++-18 -std=c++20 -I"$here/engine/compiler" "$here/tests/preload_integrity.cpp" -lzstd -o "$t/integrity"
 "$t/integrity" "$t/negative"
 # 仅在构建目录提取平台无关的反射逻辑，不引入 Windows 缓存和文件接口。
