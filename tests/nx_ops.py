@@ -15,7 +15,7 @@ from nxrecomp.image import Image
 from check_title import profile
 from module_input import module_input
 
-groups = {"memory": {4, 6, 12, 14}}
+groups = {"memory": {4, 6, 12, 14}, "register": {13}}
 selected = set().union(*(groups[key] for key in sys.argv[4:])) if sys.argv[4:] else set().union(*groups.values())
 counts = collections.Counter()
 missing = collections.Counter()

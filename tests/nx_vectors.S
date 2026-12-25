@@ -20,3 +20,9 @@ ld2 {v31.4s, v0.4s}, [x0], #32
 st2 {v31.4s, v0.4s}, [x0]
 ld3r {v2.4s, v3.4s, v4.4s}, [x0]
 ld1 {v1.h}[5], [x0], #2
+madd x0, x1, x2, x3
+sdiv w4, w1, w2
+ror x5, x1, x2
+adcs x6, x1, x2
+csneg x7, x1, x2, eq
+ccmp w1, #3, #9, ne

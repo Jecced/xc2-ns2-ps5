@@ -60,4 +60,18 @@ int main() {
     for(unsigned i=0;i<4;i++) assert(c->v[2].w[i]==1 && c->v[3].w[i]==2 && c->v[4].w[i]==3);
     op_19(c);
     assert(c->v[1].h[5]==1 && c->x[0]==uintptr_t(seq+8)+2);
+    c->x[1]=7; c->x[2]=65; c->x[3]=11;
+    op_20(c); op_22(c);
+    assert(c->x[0]==466 && c->x[5]==0x8000000000000003ULL);
+    c->x[1]=0x80000000; c->x[2]=UINT32_MAX;
+    op_21(c);
+    assert(c->x[4]==0x80000000);
+    c->x[2]=0;
+    op_21(c);
+    assert(!c->x[4]);
+    c->C=1; c->x[1]=UINT64_MAX; c->x[2]=0;
+    op_23(c);
+    assert(!c->x[6] && get_nzcv(c)==0x60000000);
+    op_24(c); op_25(c);
+    assert(c->x[7]==UINT64_MAX && get_nzcv(c)==0x90000000);
 }
