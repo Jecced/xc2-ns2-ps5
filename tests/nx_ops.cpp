@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "nx_memory.hpp"
+#include "nx_atomic.hpp"
 #include <cstdio>
 int main() {
     unsigned long long pc;
@@ -9,6 +9,7 @@ int main() {
         if(n==EOF && std::feof(stdin)) return 0;
         if(n!=2) return 2;
         auto result=xc::compiler::nx::memory(w,pc);
+        if(result.empty()) result=xc::compiler::nx::atomic_memory(w);
         if(std::puts(result.c_str())<0) return 3;
     }
 }

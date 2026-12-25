@@ -10,7 +10,7 @@ from pathlib import Path
 
 tool, nx, src = map(Path, sys.argv[1:4])
 sys.path[:0] = [str(nx), str(Path(__file__).resolve().parents[1] / "engine")]
-from nxrecomp.lift.a64 import Fn, Unimpl
+from nxrecomp.lift import Lifter, Unimpl
 from nxrecomp.image import Image
 from check_title import profile
 from module_input import module_input
@@ -19,7 +19,7 @@ groups = {"memory": {4, 6, 12, 14}}
 selected = set().union(*(groups[key] for key in sys.argv[4:])) if sys.argv[4:] else set().union(*groups.values())
 counts = collections.Counter()
 missing = collections.Counter()
-oracle = Fn(0, 0, None)
+oracle = Lifter(0, 0, None)
 
 
 def compare(image):

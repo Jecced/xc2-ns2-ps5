@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include <nxrecomp/ctx.h>
+#include <nxrecomp/cxx.h>
 #include "vectors.cpp"
 #include <cassert>
+static unsigned failures;
+extern "C" void stx_diag(Ctx*,uint64_t,uint64_t,uint64_t,uint64_t,int) { ++failures; }
 int main() {
     Ctx state{};
     auto* c=&state;
@@ -27,4 +29,26 @@ int main() {
     c->x[8]=0xffffffffu;
     op_8(c); op_9(c);
     assert(c->x[7]==UINT64_MAX && data[1]==0xffffffffu);
+    c->x[1]=7;
+    op_10(c);
+    assert(c->x[9]==0x8000);
+    data[2]=9;
+    op_11(c);
+    assert(failures==1 && c->x[10]==1 && data[2]==9);
+    op_10(c); op_11(c);
+    assert(c->x[10]==0 && data[2]==7);
+    op_12(c);
+    assert(c->x[11]==7 && data[2]==14);
+    c->x[12]=13;
+    op_13(c);
+    assert(c->x[12]==14 && data[2]==14);
+    op_13(c);
+    assert(data[2]==7);
+    op_14(c);
+    assert(c->x[13]==data[2] && c->x[14]==data[3]);
+    ++data[3];
+    op_15(c);
+    assert(c->x[15]==1);
+    op_14(c); op_15(c);
+    assert(!c->x[15] && data[2]==7 && data[3]==17);
 }
