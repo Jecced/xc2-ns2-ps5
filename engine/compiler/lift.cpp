@@ -3,6 +3,7 @@
 #include "lift.hpp"
 #include "module_bind.hpp"
 #include "extra_ops.hpp"
+#include "nx_integer.hpp"
 #include "xc_emitter.hpp"
 #include "ranges.hpp"
 
@@ -71,4 +72,33 @@ std::vector<uint64_t> xc::compiler::entries(unsigned index,const Bytes& nso) {
     std::vector<uint64_t> addresses;
     for(auto [a,b]:rows) addresses.push_back(boot::profiles[index].base+a);
     return addresses;
+}
+xc::compiler::LeafStats xc::compiler::integer_leaves(unsigned index,const Bytes& nso,Sink sink,void* context) {
+    if(!boot::compatible(index,nso) || nso.size()>128*1024*1024)
+        throw std::invalid_argument("invalid module");
+    const uint64_t base=boot::profiles[index].base;
+    Nso image(nso);
+    auto rows=boundaries(image,index);
+    LeafStats result;
+    result.examined=rows.size();
+    for(auto [start,end]:rows) {
+        // 仅接受范围末尾为标准 RET X30 且至少有一条运算的候选。
+        if(end<=start || end-start<8 || end>image.h.size[0] || (end|start)&3 ||
+           image.u32(end-4)!=0xd65f03c0) continue;
+        std::string body;
+        U pc=start;
+        for(;pc<end-4;pc+=4) {
+            auto statement=nx::integer(image.u32(pc),base+pc);
+            if(statement.empty()) break;
+            body+="  "+statement+"\n";
+        }
+        if(pc!=end-4) continue;
+        const auto address=nx::literal(base+start);
+        const auto name="f_"+address.substr(2,address.size()-5);
+        if(sink) sink(context,name,"extern \"C\" void "+name+"(Ctx *__restrict c) {\n  c->fn = "+
+                  address+";\n"+body+"  return;\n}\n");
+        ++result.accepted;
+        result.operations+=(end-start)/4-1;
+    }
+    return result;
 }
