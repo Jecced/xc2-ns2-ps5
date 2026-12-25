@@ -25,7 +25,7 @@ echo '}' >> "$t/refl.cpp"
 clang++-18 -std=c++20 -I"$rt" -O2 -c "$t/refl.cpp" -o "$t/ref.o"
 python3 -B "$here/engine/compiler/adapt_maxwell.py" "$m/translate.c" "$t/translate.c"
 clang-18 -std=gnu11 -O2 -I"$m" -c "$t/translate.c" -o "$t/m.o"
-clang++-18 -O2 -std=c++20 -I"$rt" -I"$m" -I"$sw/.deps/ps5/shaderc/include" \
+clang++-18 -O2 -pthread -std=c++20 -I"$rt" -I"$m" -I"$sw/.deps/ps5/shaderc/include" \
     -I"$here/engine/compiler" -Iadapted -Iampere "$here/tests/reflect_trial.cpp" \
     "$here"/engine/compiler/{ampere,spirv}.cpp "$t/ref.o" "$t/m.o" \
     -l:libshaderc.so.1 -lSPIRV-Tools -lzstd -o "$t/test"
