@@ -11,9 +11,18 @@ namespace xc::compiler {
 VulkanTrial vulkan(const Lowered& ir,std::span<const uint8_t> code) {
     VulkanTrial out;
     if(!ir.error.empty() || ir.instructions.empty() || code.size()<80 ||
-       (ir.stage!=0 && ir.stage!=1 && ir.stage!=5)) {
+       (ir.stage!=0 && ir.stage!=1 && ir.stage!=2 && ir.stage!=5)) {
         out.error="unsupported input or stage";
         return out;
+    }
+    if(ir.stage==2) {
+        // 仅支持已核验的三角形输入、四顶点三角带输出布局。
+        uint32_t sph[5];
+        std::memcpy(sph,code.data(),sizeof sph);
+        if(sph[0]!=0x100c1081 || sph[1] || sph[2]!=0x01000000 ||
+           sph[3]!=0x07000000 || sph[4]!=4) {
+            out.error="unknown geometry layout";return out;
+        }
     }
     // 第一个指令组包含调度字及 NOP，保证 Eglantine 的相对分支偏移不变。
     const size_t head=ir.stage==5?0:16;
@@ -43,7 +52,8 @@ VulkanTrial vulkan(const Lowered& ir,std::span<const uint8_t> code) {
         return out;
     }
     out.glsl=true;
-    const auto stage=ir.stage==5?shaderc_compute_shader:ir.stage==1?shaderc_fragment_shader:shaderc_vertex_shader;
+    const auto stage=ir.stage==5?shaderc_compute_shader:ir.stage==1?shaderc_fragment_shader:
+                     ir.stage==2?shaderc_geometry_shader:shaderc_vertex_shader;
     static thread_local std::unique_ptr<shaderc_compiler,decltype(&shaderc_compiler_release)> compiler(
         shaderc_compiler_initialize(),shaderc_compiler_release);
     std::unique_ptr<shaderc_compile_options,decltype(&shaderc_compile_options_release)> opts(

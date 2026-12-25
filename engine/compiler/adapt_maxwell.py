@@ -102,4 +102,34 @@ replace(marker,r'''    if(c->xc_matrix) sp(&s,
         "  return acc;\n"
         "}\n");
 '''+marker)
+# 仅接收已经核验的几何阶段布局。输入位置的索引可能与目标寄存器重叠。
+replace('if (c->glsl && c->stage != STAGE_VERTEX) {  // no vertex outputs',
+        'if (c->glsl && c->stage != STAGE_VERTEX && c->stage != STAGE_GEOMETRY) {  // no vertex outputs')
+replace('        for (int i = 0; i < n; i++) attr_load(c, d + i, addr + 4 * i, NULL);',r'''
+        if(c->stage==STAGE_GEOMETRY) {
+            if(addr!=0x70 || n!=4 || d>251) { fail(c,"geometry input"); return; }
+            sp(&c->body,"    { vec4 xcPos=gl_in[%s].gl_Position;\n",R((int)bits(w,39,8)));
+            for(int i=0;i<4;i++) {
+                c->reg_used[d+i]=1;
+                sp(&c->body,"      r%d=floatBitsToUint(xcPos[%d]);\n",d+i,i);
+            }
+            sp(&c->body,"    }\n");
+        } else for (int i=0;i<n;i++) attr_load(c,d+i,addr+4*i,NULL);''')
+marker='    } else if (OPM(0xeff0000000000000ull,'
+replace(marker,r'''
+    } else if (OPM(0xfbe0000000000000ull,0xfff8000000000000ull)) {
+        if(c->stage!=STAGE_GEOMETRY || bits(w,20,8)!=255) {fail(c,"geometry stream");return;}
+        if(bits(w,39,1)) sp(&c->body,"    EmitVertex();\n");
+        if(bits(w,40,1)) sp(&c->body,"    EndPrimitive();\n");
+        if(d!=RZ) set_reg(c,d,R(a));
+'''+marker)
+marker='        case 0x12: set_reg(c, d, "0xbf800000u");'
+replace(marker,'        case 0x1d: if(c->stage!=STAGE_GEOMETRY) {fail(c,"geometry invocation"); return;} set_reg(c,d,"uint(gl_InvocationID)"); break;\n'+marker)
+marker='        sp(&s, "layout(local_size_x_id = 0,'
+replace('    } else {\n'+marker,r'''    } else if (stage == STAGE_GEOMETRY) {
+        sp(&s,"layout(triangles, invocations=1) in;\nlayout(triangle_strip,max_vertices=4) out;\n");
+        for(int i=0;i<32;i++)
+            if(c->out_attr_mask & (1u<<i)) sp(&s,"layout(location=%d) out vec4 v%d;\n",i,i);
+    } else {
+'''+marker)
 Path(sys.argv[2]).write_text(text,encoding="utf-8",newline="\n")
