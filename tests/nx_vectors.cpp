@@ -84,4 +84,7 @@ int main() {
         assert(c->v[2].w[i]==14 && c->v[4].f[i]==4.5f);
         assert(c->v[5].w[i]==(i<2?7u:14u));
     }
+    c->ex_addr=17; c->x[1]=0x90000000;
+    op_39(c); op_40(c); op_41(c); op_42(c);
+    assert(c->ex_addr==UINT64_MAX && c->x[3]==0x90000000);
 }

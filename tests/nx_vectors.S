@@ -39,3 +39,7 @@ fmov v3.4s, #1.5
 fmul v4.4s, v3.4s, v3.s[2]
 fmla v4.4s, v3.4s, v3.4s
 ext v5.16b, v0.16b, v2.16b, #8
+msr nzcv, x1
+mrs x3, nzcv
+clrex
+dmb ish

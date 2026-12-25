@@ -15,11 +15,21 @@ from nxrecomp.image import Image
 from check_title import profile
 from module_input import module_input
 
-groups = {"memory": {4, 6, 12, 14}, "register": {13}, "float": {7, 15}}
+groups = {"memory": {4, 6, 12, 14}, "register": {13}, "float": {7, 15},
+          "branch": {10, 11}, "integer": {5, 8, 9}}
 selected = set().union(*(groups[key] for key in sys.argv[4:])) if sys.argv[4:] else set().union(*groups.values())
 counts = collections.Counter()
 missing = collections.Counter()
-oracle = Lifter(0, 0, None)
+class TestEnv:
+    jt = {}
+    tailbr = set()
+
+    def call(self, target):
+        return f"f_{target:x}(c);"
+
+
+# 逐条验证时按同一虚拟范围处理分支，模块边界单独验证。
+oracle = Lifter(0, (1 << 64)-1, TestEnv())
 
 
 def compare(image):
@@ -41,6 +51,7 @@ def compare(image):
                     counts["rejected"] += 1
                     continue
                 try:
+                    oracle.targets.clear()
                     expected = oracle.lift(word, pc)
                 except Unimpl:
                     expected = None

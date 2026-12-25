@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// 对应 nxrecomp 的普通跳转和系统调用。只有确认目标范围后才产生标签或外部引用。
+#pragma once
+#include "nx_memory.hpp"
+namespace xc::compiler::nx {
+inline string hex_digits(uint64_t a) {
+    char buf[16];
+    auto end=std::to_chars(buf,buf+sizeof buf,a,16).ptr;
+    return string(buf,end);
+}
+struct Flow {
+    uint64_t start,end;
+    uint64_t label=0,call=0;
+    bool jumps=false,calls=false,dispatch=false,terminates=false;
+    string jump(uint64_t target,bool link) {
+        terminates=!link;
+        if(!link && target>=start && target<end) {
+            label=target;
+            jumps=true;
+            return "goto L_"+hex_digits(target)+";";
+        }
+        calls=true;
+        call=target;
+        auto stmt="f_"+hex_digits(target)+"(c);";
+        return link?stmt:"{ "+stmt+" return; }";
+    }
+    string instruction(uint32_t w,uint64_t pc) {
+        const unsigned rt=w&31,rn=(w>>5)&31;
+        const string test=(w&(1u<<24))?" != 0) ":" == 0) ";
+        auto branch=[&](unsigned width) {
+            auto text=jump(pc+4*signed_field(w>>5,width),false);
+            terminates=false;
+            return text;
+        };
+        if((w&0x7c000000)==0x14000000) {
+            const bool link=w>>31;
+            auto body=jump(pc+4*signed_field(w,26),link);
+            return link?"c->x[30] = "+literal(pc+4)+"; "+body:body;
+        }
+        if((w&0xff000010)==0x54000000)
+            return "if (cond(c, "+to_string(w&15)+")) "+branch(19);
+        if((w&0x7e000000)==0x34000000) return "if ("+reg(rt,w>>31)+test+branch(19);
+        if((w&0x7e000000)==0x36000000)
+            return "if ((("+reg(rt)+" >> "+to_string(((w>>26)&32)|((w>>19)&31))+") & 1)"+test+branch(14);
+        if(w==0xd65f03c0) {terminates=true;return "return;";}
+        if((w&0xfffffc1f)==0xd63f0000)
+            return "{ uint64_t t = "+reg(rn)+"; c->x[30] = "+literal(pc+4)+"; call_indirect(c, t); }";
+        if((w&0xfffffc1f)==0xd61f0000) {
+            dispatch=terminates=true;
+            return "{ jt = "+reg(rn)+"; goto L_dispatch; }";
+        }
+        if(w==0xd503201f) return ";";
+        if(w==0xd503205f || w==0xd503203f) return "nx_spin_hint("+to_string(w==0xd503205f)+");";
+        if((w&0xffe0001f)==0xd4000001) return "guest_svc(c, 0x"+hex_digits((w>>5)&65535)+");";
+        if((w&0xffe0001f)==0xd4200000) return "guest_trap(\"brk\", "+literal(pc)+");";
+        switch(w&0xffffffe0u) {
+        case 0xd53bd040: return put(rt,"c->tpidr");
+        case 0xd53bd060: return put(rt,"c->tpidrro");
+        case 0xd51bd040: return "c->tpidr = "+reg(rt)+";";
+        case 0xd53b00e0: return put(rt,"0x10ULL");
+        case 0xd53b0020: return put(rt,"0x8444c004ULL");
+        case 0xd53b4400: return put(rt,"c->fpcr");
+        case 0xd53b4420: return put(rt,"c->fpsr");
+        case 0xd51b4400: return "c->fpcr = "+reg(rt)+" & 0x07f70000ULL;";
+        case 0xd51b4420: return "c->fpsr = "+reg(rt)+" & 0xf800009fULL;";
+        case 0xd53b4200: return put(rt,"get_nzcv(c)");
+        case 0xd51b4200: return "set_nzcv(c, (int)("+reg(rt)+" >> 28));";
+        }
+        switch(w&0xfffff0ffu) {
+        case 0xd50330bf: case 0xd503309f: return "__atomic_thread_fence(__ATOMIC_SEQ_CST);";
+        case 0xd503305f: return "c->ex_addr = ~0ULL;";
+        case 0xd50330df: return ";";
+        }
+        const auto key="0x"+hex_digits((w>>5)&65535);
+        if((w&0xfff00000)==0xd5300000) return put(rt,"guest_mrs(c, "+key+")");
+        if((w&0xfff00000)==0xd5100000) return "guest_msr(c, "+key+", "+reg(rt)+");";
+        return {};
+    }
+};
+}
