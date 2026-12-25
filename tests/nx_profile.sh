@@ -27,7 +27,7 @@ clang++-18 "${flags[@]}" -fuse-ld=lld -Wl,--gc-sections "$here/tests/nx_profile.
     -Wl,--start-group "$host"/lib/libclang*.a "$host"/lib/libLLVM*.a -Wl,--end-group \
     "${system[@]}" -pthread -o profile
 for pass in 1 2; do
-    /usr/bin/time -f 'real=%e maxrss=%M' ./profile "$exefs" "$dir/headers.cpp" "$run" 4 2>&1 | tee "$pass.log"
+    /usr/bin/time -f 'real=%e maxrss=%M' ./profile "$exefs" "$dir/headers.cpp" "$run" 4 "${XC_TEST_JOBS:-1}" 2>&1 | tee "$pass.log"
 done
 python3 -B - <<'PY'
 from pathlib import Path

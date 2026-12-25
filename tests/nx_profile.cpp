@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// 单线程基准。分片限制每次提交给 Clang 的源码量，前一片对象在下一片编译前释放。
+// 分片限制每次提交给 Clang 的源码量。多线程时记录主线程等待的总时间。
 #include "clang.hpp"
+#include "nx_jobs.hpp"
+#include <memory>
 #include "lift.hpp"
 #include "module_bind.hpp"
 #include <chrono>
@@ -13,22 +15,12 @@ using Clock=std::chrono::steady_clock;
 static double seconds(Clock::time_point start) {return std::chrono::duration<double>(Clock::now()-start).count();}
 struct Profile {
     std::string directory,header,source;
-    size_t limit=0,units=0,hits=0,total=0;
-    double compile=0;
+    size_t limit=0;
+    std::unique_ptr<xc::compiler::NativeJobs> jobs;
     bool compare=false;
     void flush() {
         if(source.empty()) return;
-        auto start=Clock::now();
-        bool hit=false;
-        std::string error;
-        std::vector<char> object;
-        auto path=directory+"/part-"+std::to_string(units)+".trial";
-        if(!xc::compiler::cached_cpp20(path,header+source,object,error,hit))
-            throw std::runtime_error("compile failed: "+error.substr(0,800));
-        compile+=seconds(start);
-        ++units;
-        total+=object.size();
-        hits+=hit;
+        jobs->submit(std::move(source));
         source.clear();
     }
     static void collect(void* user,const std::string&,const std::string& code) {
@@ -42,11 +34,12 @@ struct Profile {
     }
 };
 int main(int argc,char** argv) try {
-    if(argc!=5) return 2;
+    if(argc!=5 && argc!=6) return 2;
     auto start=Clock::now();
     Profile p;
     p.directory=argv[3];
     p.compare=std::string(argv[4])=="--compare";
+    unsigned workers=argc==6?std::stoul(argv[5]):1;
     if(!p.compare) {
         std::ifstream in(argv[2],std::ios::binary);
         if(!in) return 3;
@@ -55,6 +48,7 @@ int main(int argc,char** argv) try {
         if(!p.limit || p.limit>16) return 4;
         p.limit<<=20;
     }
+    p.jobs=std::make_unique<xc::compiler::NativeJobs>(p.directory,std::move(p.header),workers);
     size_t examined=0,converted=0,operations=0;
     for(unsigned i=0;i<std::size(xc::boot::profiles);i++) {
         const auto name=xc::boot::profiles[i].name;
@@ -70,9 +64,11 @@ int main(int argc,char** argv) try {
         operations+=r.operations;
     }
     p.flush();
+    p.jobs->finish();
     auto elapsed=seconds(start);
-    std::fprintf(stderr,"functions=%zu/%zu instructions=%zu units=%zu hits=%zu bytes=%zu prepare=%.3f compiler_or_cache=%.3f total=%.3f\n",
-                 converted,examined,operations,p.units,p.hits,p.total,elapsed-p.compile,p.compile,elapsed);
+    auto& j=*p.jobs;
+    std::fprintf(stderr,"functions=%zu/%zu instructions=%zu units=%zu hits=%zu bytes=%zu workers=%u prepare=%.3f blocked=%.3f total=%.3f\n",
+                 converted,examined,operations,j.units,j.hits,j.bytes,workers,elapsed-j.blocked,j.blocked,elapsed);
     return examined==110631 && converted>0 && !std::fflush(stdout)?0:7;
 } catch(const std::exception& e) {
     std::fprintf(stderr,"%s\n",e.what());

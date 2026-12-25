@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// 限制同时驻留的 Clang 实例。每片只保留输出大小及命中状态，产物写入独立试验目录。
+#pragma once
+#include "clang.hpp"
+#include <chrono>
+#include <deque>
+#include <future>
+#include <stdexcept>
+namespace xc::compiler {
+class NativeJobs {
+    using Clock=std::chrono::steady_clock;
+    struct Result {size_t size;bool hit;};
+    std::string root,prefix;
+    unsigned limit;
+    std::deque<std::future<Result>> pending;
+    void accept(Result r) {bytes+=r.size;hits+=r.hit;}
+    void drain_one() {
+        auto item=std::move(pending.front());
+        pending.pop_front();
+        accept(item.get());
+    }
+public:
+    size_t units=0,hits=0,bytes=0;
+    double blocked=0;
+    NativeJobs(std::string dir,std::string header,unsigned jobs):
+        root(std::move(dir)),prefix(std::move(header)),limit(jobs) {
+        if(!jobs || jobs>3) throw std::invalid_argument("worker count outside [1,3]");
+    }
+    NativeJobs(const NativeJobs&)=delete;
+    NativeJobs& operator=(const NativeJobs&)=delete;
+    void submit(std::string source) {
+        auto start=Clock::now();
+        if(pending.size()>=limit) drain_one();
+        auto compile=[this,id=units++,code=std::move(source)] {
+            std::string error;
+            std::vector<char> object;
+            bool hit=false;
+            const auto path=root+"/part-"+std::to_string(id)+".trial";
+            if(!cached_cpp20(path,prefix+code,object,error,hit))
+                throw std::runtime_error("compilation failed: "+error.substr(0,800));
+            return Result{object.size(),hit};
+        };
+        if(limit==1) accept(compile());
+        else pending.emplace_back(std::async(std::launch::async,std::move(compile)));
+        blocked+=std::chrono::duration<double>(Clock::now()-start).count();
+    }
+    void finish() {
+        auto start=Clock::now();
+        while(!pending.empty()) drain_one();
+        blocked+=std::chrono::duration<double>(Clock::now()-start).count();
+    }
+};
+}
