@@ -28,4 +28,15 @@ inline std::string entry_table(unsigned module,std::span<const uint64_t> entries
     }
     return source+table+"};\n";
 }
+// 进程内编译器没有文件系统头文件。只声明 ABI 3 的不透明类型和表项，
+// 函数体由单独的翻译单元提供。调用者必须在注册前核对每个目标定义。
+inline std::string entry_unit(unsigned module,std::span<const uint64_t> entries) {
+    return "typedef __UINT64_TYPE__ uint64_t;\n"
+           "typedef struct Ctx Ctx;\n"
+           "typedef struct Cpu Cpu;\n"
+           "typedef void (*GuestFn)(Cpu*);\n"
+           "typedef struct {uint64_t addr;void (*fn)(Ctx*);} FnEntry;\n"
+           "_Static_assert(sizeof(FnEntry)==16 && __builtin_offsetof(FnEntry,fn)==8,\"bad FnEntry\");\n"
+           +entry_table(module,entries);
+}
 }

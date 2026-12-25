@@ -17,6 +17,9 @@ namespace nxrt { void logf(LogLevel,const char*,const char*,...) {} }
 
 #ifdef XC_COMPILER_TEST
 #include "compiler/unit.hpp"
+#ifdef XC_PACK_TARGET
+#include "compiler/entry_table.hpp"
+#endif
 #include <chrono>
 namespace xc::pack { bool mount_trial(const std::string&,const std::string&); }
 #endif
@@ -59,6 +62,16 @@ int main(int argc,char** argv) {
         try {
             auto addrs=compiler::entries(i,bytes);
             std::fprintf(stderr,"module %s entries=%zu\n",spec.name,addrs.size());
+#ifdef XC_PACK_TARGET
+            {
+                std::string err;
+                bool hit=false;
+                std::vector<char> wrappers;
+                if(!compiler::cached(root+"/entries-"+spec.name+".trial",compiler::entry_unit(i,addrs),
+                                     wrappers,err,hit)) return 7;
+                std::fprintf(stderr,"module %s wrapper-bytes=%zu reused=%d\n",spec.name,wrappers.size(),hit);
+            }
+#endif
             if(i==3) {
                 compiler::Trial test;
                 test.directory=root;

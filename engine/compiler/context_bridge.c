@@ -5,6 +5,9 @@
 #include <stdlib.h>
 
 _Static_assert(NXRECOMP_ABI_VERSION==3, "unsupported nxrecomp ABI");
+_Static_assert(sizeof(FnEntry)==16 && offsetof(FnEntry,addr)==0 && offsetof(FnEntry,fn)==8,
+               "unexpected entry layout");
+_Static_assert(_Generic(((FnEntry*)0)->fn, void (*)(Ctx*):1, default:0), "unexpected entry type");
 _Static_assert(sizeof(((Cpu*)0)->v)==sizeof(((Ctx*)0)->v), "incompatible vectors");
 
 typedef struct {

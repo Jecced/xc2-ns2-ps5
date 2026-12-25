@@ -12,7 +12,17 @@ int main(int argc,char** argv) try {
     xc::compiler::Trial test;
     unsigned index=3;
     const std::string option=argv[2];
-    if(option.starts_with("--memory-only=")) {
+    if(option.starts_with("--entry-only=")) {
+        if(option.size()!=14 || option.back()<'0' || option.back()>'6') return 2;
+        index=option.back()-'0';
+        auto expected=xc::compiler::entries(index,module);
+        std::vector<char> object;
+        std::string why;
+        if(!xc::compiler::object(xc::compiler::entry_unit(index,expected),object,why))
+            throw std::runtime_error(why);
+        std::fprintf(stderr,"module=%u wrappers=%zu bytes=%zu\n",index,expected.size(),object.size());
+        return std::fwrite(object.data(),1,object.size(),stdout)==object.size() && !std::fflush(stdout)?0:8;
+    } else if(option.starts_with("--memory-only=")) {
         if(option.size()!=15 || option.back()<'0' || option.back()>'6') return 2;
         index=option.back()-'0';
     } else test.directory=option;
