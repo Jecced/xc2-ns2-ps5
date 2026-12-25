@@ -71,6 +71,10 @@ if (( probe )); then
                           -I"$sw/build/ps5/llvm/target/include")
             libs+=("$trial/ampere-target.o" "$trial/spirv-target.o" "$trial/maxwell-target.o"
                    "$sw/.deps/ps5/shaderc/lib/libshaderc_combined.a")
+            if [[ ${XC_PACK_TARGET:-0} == 1 ]]; then
+                probe_flags+=(-DXC_PACK_TARGET -I"$xc/third_party/fefw-recomp/runtime/src/gfx/nvn")
+                libs+=("$trial/zstd-encode.o")
+            fi
         fi
         "$sdk/bin/prospero-clang" -c "$trial/reference/ps5/probe/s8_compat.c" -o compatibility.o
         libs+=(compatibility.o "$trial/include.o" "$trial/clang-target.o" "$trial/lift-target.o"
@@ -139,6 +143,10 @@ if (( probe )); then
         if [[ ${XC_SHADER_TRIAL:-0} == 1 ]]; then
             grep -q ' shaderc_compile_into_spv$' symbols.txt
             grep -q ' maxwell_translate$' symbols.txt
+            if [[ ${XC_PACK_TARGET:-0} == 1 ]]; then
+                grep -q ' xc_encoder_ZSTD_compress$' symbols.txt
+                grep -q 'describe_like_harness' symbols.txt
+            fi
             name=compiler-shaders-only.elf
         fi
     fi

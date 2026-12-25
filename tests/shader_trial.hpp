@@ -2,6 +2,9 @@
 // 独立验证制品，不能被运行时的着色器加载器识别。编译后逐个写入，不保留全部程序。
 #pragma once
 #include "compiler/spirv.hpp"
+#ifdef XC_PACK_TARGET
+#include "compiler/bindings.hpp"
+#endif
 #include <llvm/Support/SHA256.h>
 #include <llvm/ADT/StringRef.h>
 #include <fcntl.h>
@@ -26,6 +29,9 @@ class ShaderTrial {
     FILE* file=nullptr;
     llvm::SHA256 sha;
     Header header;
+#ifdef XC_PACK_TARGET
+    Preload preload;
+#endif
     // 每条记录单独计算摘要，再按写入顺序核对整个清单。
     static void append(llvm::SHA256& hash,llvm::SHA256& record) {
         const auto part=record.final();
@@ -81,6 +87,9 @@ public:
         return ok;
     }
     bool begin() {
+#ifdef XC_PACK_TARGET
+        if(!preload.begin(path+".cache")) return false;
+#endif
         std::string name=path+".part.XXXXXX";
         int fd=mkstemp(name.data());
         if(fd<0) return false;
@@ -102,6 +111,12 @@ public:
         if(vk.words.empty() || vk.words.size()>(4u<<20)) return false;
         Record r{id,uint32_t(vk.words.size()),ir.stage};
         if(!self.put(r,vk.words.data())) return false;
+#ifdef XC_PACK_TARGET
+        nxrt::nvn::be::ShaderInfo info;
+        std::string resources;
+        if(!bind_program(src,size,ctrl,vk,info,resources) ||
+           !self.preload.add(id,info.spirv,resources)) return false;
+#endif
         if(++self.compiled%1000==0) std::fprintf(stderr,"shader-trial compiled=%u\n",self.compiled);
         return true;
     }
@@ -112,7 +127,11 @@ public:
            std::fflush(file) || fsync(fileno(file))) return false;
         int rc=std::fclose(file);
         file=nullptr;
-        if(rc || std::rename(temp.c_str(),path.c_str())) return false;
+        if(rc) return false;
+#ifdef XC_PACK_TARGET
+        if(!preload.finish()) return false;
+#endif
+        if(std::rename(temp.c_str(),path.c_str())) return false;
         temp.clear();
         return ready();
     }

@@ -28,7 +28,9 @@ int main(int argc,char** argv) {
     std::string root=base;
     auto input=host::find_nup(root,true);
 #ifdef XC_COMPILER_TEST
-#ifdef XC_SHADER_TRIAL
+#ifdef XC_PACK_TARGET
+    root+="/trial-191-pack";
+#elif defined(XC_SHADER_TRIAL)
     root+="/trial-191";
 #else
     root+="/trial-185";
