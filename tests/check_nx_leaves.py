@@ -13,6 +13,8 @@ pattern = re.compile(
 def bodies(text):
     for key, short, long in pattern.findall(text):
         body = " ".join((short or long).split())
+        body = re.sub(r"NX_IMPORT_ID\((\d+), (\d+)\)",
+                      lambda m: str((int(m[1]) << 20) | int(m[2])), body)
         if body.endswith("return; return;"):
             body = body[:-len(" return;")]
         yield key, body

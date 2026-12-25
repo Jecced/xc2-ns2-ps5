@@ -103,6 +103,30 @@ xc::compiler::LeafStats xc::compiler::integer_leaves(unsigned index,const Bytes&
     }
     return result;
 }
+// 只折叠已登记的 AArch64 跳转槽，逐条核实取址、加载、加偏移及间接分支。
+static std::map<U,U> native_slots(const Nso& image,U base) {
+    std::map<U,U> slots;
+    for(const auto& r:image.relocs) {
+        if(r.type!=1026) continue;
+        const auto slot=r.off<base?base+r.off:r.off;
+        require(r.sym<image.syms.size() && r.sym<(1u<<20) && !(slot&7) && !r.add,"invalid import slot");
+        require(slots.emplace(slot,r.sym).second,"duplicate import slot");
+    }
+    return slots;
+}
+static std::optional<U> native_stub(const Nso& image,const std::map<U,U>& slots,U base,U start,U end) {
+    if(end-start<16 || slots.empty()) return {};
+    auto adr=image.u32(start);
+    if((adr&0x9f00001f)!=0x90000010) return {};
+    auto load=image.u32(start+4);
+    if((load&0xffc003ff)!=0xf9400211 || image.u32(start+12)!=0xd61f0220) return {};
+    const U offset=((load>>10)&4095u)*8;
+    if(offset>=4096 || image.u32(start+8)!=(0x91000210u|(offset<<10))) return {};
+    const auto pages=xc::compiler::nx::signed_field((((adr>>5)&0x7ffffu)<<2)|((adr>>29)&3),21);
+    auto slot=slots.find(((base+start)&~U{4095})+U(pages)*4096+offset);
+    if(slot==slots.end()) return {};
+    return slot->second;
+}
 xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& nso,Sink sink,void* context,const NativeSites& sites) {
     if(!boot::compatible(index,nso) || nso.size()>128*1024*1024)
         throw std::invalid_argument("invalid module");
@@ -110,6 +134,7 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
     Nso image(nso);
     auto rows=boundaries(image,index);
     Coverage result;
+    const auto slots=native_slots(image,base);
     result.functions=rows.size();
     std::vector<std::string> statements;
     std::set<U> labels,calls;
@@ -117,6 +142,25 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
     for(auto [start,end]:rows) {
         if(end<=start || end>image.h.size[0] || ((start|end)&3))
             throw std::runtime_error("invalid native extent");
+        const auto name="f_"+nx::hex_digits(base+start);
+        if(auto id=native_stub(image,slots,base,start,end)) {
+            const auto& sym=image.syms[*id];
+            std::string action;
+            body.clear();
+            if(sym.shndx) {
+                if(sym.value==start || !rows.count(sym.value)) {++result.unresolved;continue;}
+                auto target="f_"+nx::hex_digits(base+sym.value);
+                body="extern \"C\" void "+target+"(Ctx*);\n";
+                action=target+"(c);";
+            } else {
+                action="host_import(c, "+std::to_string((U(index)<<20)|*id)+");";
+            }
+            body+="extern \"C\" void "+name+"(Ctx *__restrict c) { "+action+" }\n";
+            if(sink) sink(context,name,body);
+            ++result.candidates;
+            ++result.stubs;
+            continue;
+        }
         statements.clear();
         labels.clear();
         calls.clear();
@@ -150,7 +194,6 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
         if(bad) {++result.unresolved;continue;}
         body.clear();
         for(auto target:calls) body+="extern \"C\" void f_"+nx::hex_digits(target)+"(Ctx*);\n";
-        const auto name="f_"+nx::hex_digits(base+start);
         U pc=base+start;
         body+="extern \"C\" ";
         if(sites.entry.count(pc) || sites.middle.count(pc) || sites.noinline.count(pc))

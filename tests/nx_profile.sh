@@ -22,6 +22,10 @@ flags=(-std=c++20 -O1 -ffunction-sections -fdata-sections -I"$here/engine/compil
        -I"$nx/include" -I"$out/reference/tools/gen_cpp" -I"$cap/capstone-5.0.9/src/include")
 clang++-18 "${flags[@]}" -c "$here/engine/compiler/lift.cpp" -o lift-host.o
 "$sdk/bin/prospero-clang++" "${flags[@]}" -c "$here/engine/compiler/lift.cpp" -o lift-target.o
+"$sdk/bin/prospero-clang++" "${flags[@]}" -c "$here/tests/nx_profile.cpp" -o profile-target.o
+ld.lld-18 -r profile-target.o lift-target.o "$t/clang-target.o" -o verified.o
+llvm-nm-18 --undefined-only -C verified.o > undefined.txt
+if grep -F 'xc::compiler::' undefined.txt; then exit 3; fi
 read -ra system <<<"$("$host/bin/llvm-config" --link-static --system-libs support)"
 clang++-18 "${flags[@]}" -fuse-ld=lld -Wl,--gc-sections "$here/tests/nx_profile.cpp" \
     lift-host.o "$t/clang-host.o" "$cap/capstone-build/libcapstone.a" \
@@ -39,3 +43,7 @@ def stats(n):
 a, b = stats(1), stats(2)
 assert a[:3] == b[:3] and a[4] == b[4] and a[3] == 0 and b[3] == a[2] > 0
 PY
+if [[ -n ${XC_REFERENCE_LIFT:-} ]]; then
+    expected=$(sed -nE 's#^functions=([0-9]+)/.*#\1#p' 1.log)
+    ./profile "$exefs" - - --compare | python3 -B "$here/tests/check_nx_leaves.py" "$XC_REFERENCE_LIFT" "$expected"
+fi
