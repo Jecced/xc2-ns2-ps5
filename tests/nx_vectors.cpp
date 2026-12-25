@@ -51,4 +51,13 @@ int main() {
     assert(c->x[15]==1);
     op_14(c); op_15(c);
     assert(!c->x[15] && data[2]==7 && data[3]==17);
+    alignas(16) uint32_t seq[16]={1,2,3,4,5,6,7,8};
+    c->x[0]=uintptr_t(seq);
+    op_16(c);
+    assert(c->x[0]==uintptr_t(seq+8) && c->v[31].w[3]==7 && c->v[0].w[2]==6);
+    op_17(c); op_18(c);
+    for(unsigned i=0;i<8;i++) assert(seq[i+8]==i+1);
+    for(unsigned i=0;i<4;i++) assert(c->v[2].w[i]==1 && c->v[3].w[i]==2 && c->v[4].w[i]==3);
+    op_19(c);
+    assert(c->v[1].h[5]==1 && c->x[0]==uintptr_t(seq+8)+2);
 }

@@ -16,3 +16,7 @@ ldaddal x1, x11, [x0]
 casal x12, x1, [x0]
 ldaxp x13, x14, [x0]
 stlxp w15, x1, x2, [x0]
+ld2 {v31.4s, v0.4s}, [x0], #32
+st2 {v31.4s, v0.4s}, [x0]
+ld3r {v2.4s, v3.4s, v4.4s}, [x0]
+ld1 {v1.h}[5], [x0], #2
