@@ -38,12 +38,33 @@ clang++-18 -std=c++20 -I"$here" -fuse-ld=lld -Wl,--gc-sections "$root/tests/rtld
     -Wl,--start-group "$host"/lib/libclang*.a "$host"/lib/libLLVM*.a -Wl,--end-group \
     "${system[@]}" -pthread -o test-rtld
 dir=$(mktemp -d "$out/check-rtld-XXXXXXXX")
-trap 'rm -f -- "$dir/rtld_0.trial"; rmdir "$dir"' EXIT
+trap 'rm -f -- "$dir/rtld_0.trial" "$dir/rtld.o" "$dir/combined.o"; rmdir "$dir"' EXIT
 time ./test-rtld "${2:?指定私有 rtld 路径}" "$dir" | grep 'hits=0$'
 time ./test-rtld "$2" "$dir" | grep 'hits=1$'
 # 去掉 64 字节测试缓存头，校验 ELF 符号。任何指向缺失来宾函数的引用均为失败。
 tail -c +65 "$dir/rtld_0.trial" | "$sdk/bin/llvm-nm" - > "$out/rtld-symbols.txt"
 [[ $(grep -c ' T f_' "$out/rtld-symbols.txt") == 46 ]]
 if grep ' U f_' "$out/rtld-symbols.txt"; then exit 1; fi
+if [[ -n ${XC_ENGINE_WORK:-} ]]; then
+    work=$(realpath "$XC_ENGINE_WORK")
+    inc="$work/port/xc2/third_party/fefw-recomp/recomp/include"
+    # 只取转换器实际使用的类型和声明。两个库的寄存器助手有同名不同签名项。
+    sed '/^uint64_t rt_ticks(void);/q' reference/runtime/cpu.h > xc_cpu_decl.h
+    grep -q '^uint64_t rt_ticks(void);' xc_cpu_decl.h
+    flags=(-std=gnu11 -O2 -Wall -Werror -I. -isystem "$inc")
+    clang-18 "${flags[@]}" "$here/context_bridge.c" "$root/tests/context_bridge.c" -o test-bridge
+    ./test-bridge
+    "$sdk/bin/prospero-clang" "${flags[@]}" -c "$here/context_bridge.c" -o bridge-target.o
+    tail -c +65 "$dir/rtld_0.trial" > "$dir/rtld.o"
+    "$sdk/bin/ld.lld" -r "$dir/rtld.o" bridge-target.o -o "$dir/combined.o"
+    "$sdk/bin/llvm-nm" -u "$dir/combined.o" > rtld-undefined.txt
+    "$sdk/bin/llvm-nm" --defined-only "$work/bin/engine/libxc_engine.a" > engine-defined.txt
+    for api in call_indirect guest_svc guest_trap; do
+        grep -q " U $api$" rtld-undefined.txt
+        grep -q " T $api$" engine-defined.txt
+    done
+    if grep -Ev ' U (call_indirect|guest_svc|guest_trap|abort|memcpy|memset)$' rtld-undefined.txt; then exit 1; fi
+    echo 'rtld bridge: host tests and target relocatable link passed'
+fi
 printf 'broken' > "$dir/rtld_0.trial"
 ./test-rtld "$2" "$dir" | grep 'hits=0$'
