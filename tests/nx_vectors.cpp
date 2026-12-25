@@ -74,4 +74,9 @@ int main() {
     assert(!c->x[6] && get_nzcv(c)==0x60000000);
     op_24(c); op_25(c);
     assert(c->x[7]==UINT64_MAX && get_nzcv(c)==0x90000000);
+    c->v[1].d[1]=UINT64_MAX;
+    c->v[4].d[0]=0;
+    op_26(c); op_27(c); op_28(c); op_29(c); op_30(c); op_31(c);
+    assert(c->v[1].d[1]==0 && c->v[2].f[0]==3.75f && c->v[3].d[0]==(1ULL<<63));
+    assert(c->x[5]==3 && c->v[6].f[0]==0.75f && c->v[7].f[0]==2.5f);
 }

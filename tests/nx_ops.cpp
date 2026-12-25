@@ -2,6 +2,7 @@
 #include "nx_atomic.hpp"
 #include "nx_vector_io.hpp"
 #include "nx_register.hpp"
+#include "nx_float.hpp"
 #include <cstdio>
 int main() {
     unsigned long long pc;
@@ -14,6 +15,7 @@ int main() {
         if(result.empty()) result=xc::compiler::nx::atomic_memory(w);
         if(result.empty()) result=xc::compiler::nx::vector_io(w);
         if(result.empty()) result=xc::compiler::nx::data_register(w);
+        if(result.empty()) result=xc::compiler::nx::scalar_fp(w);
         if(std::puts(result.c_str())<0) return 3;
     }
 }

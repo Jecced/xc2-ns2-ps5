@@ -26,3 +26,9 @@ ror x5, x1, x2
 adcs x6, x1, x2
 csneg x7, x1, x2, eq
 ccmp w1, #3, #9, ne
+fmov s1, #1.5
+fmadd s2, s1, s1, s1
+fneg d3, d4
+fcvtzs w5, s2
+scvtf s6, w5, #2
+fdiv s7, s2, s1
