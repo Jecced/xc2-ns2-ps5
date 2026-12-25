@@ -13,7 +13,29 @@ int main() {
 #include <stdlib.h>
 typedef struct {uint64_t x[32],sp; __uint128_t v[32];} Cpu;
 static void rt_udf(Cpu* c,uint64_t pc){(void)c;(void)pc;abort();}
+#ifdef XC_HOST_THREADS
+#include <pthread.h>
+static uint64_t counter;
+static void* add_loop(void* arg){
+    Cpu regs={0},*c=&regs;
+    c->x[11]=1;
+    for(unsigned i=0;i<50000;i++) {
+        c->x[10]=(uintptr_t)arg;
+)");
+    puts(extraOp(0xf8eb014a,0x100).c_str());
+    puts(R"(
+        assert(c->x[10]<200000);
+    }
+    return NULL;
+}
+#endif
 int main(void){
+#ifdef XC_HOST_THREADS
+pthread_t th[4];
+for(int i=0;i<4;i++) assert(!pthread_create(&th[i],NULL,add_loop,&counter));
+for(int i=0;i<4;i++) assert(!pthread_join(th[i],NULL));
+assert(counter==200000);
+#endif
 Cpu store={0},*c=&store;
 uint64_t mem=99;
 uint32_t val=37;

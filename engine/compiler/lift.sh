@@ -19,7 +19,7 @@ sed -e '/^#ifdef S9_OUTPUT_SINK/,$d' -e '/^static Instruction instruction(uint32
 grep -q 'xc::compiler::extraOp' reference/tools/gen_cpp/xc_emitter.hpp
 clang++-18 -std=c++20 -I"$here" "$root/tests/extra_ops.cpp" -o test-ops
 ./test-ops > synthetic.c
-clang-18 -std=gnu11 -Wall -Werror -O2 synthetic.c -o synthetic
+clang-18 -std=gnu11 -Wall -Werror -O2 -DXC_HOST_THREADS -pthread synthetic.c -o synthetic
 ./synthetic
 "$sdk/bin/prospero-clang" -std=gnu11 -Wall -Werror -O2 -c synthetic.c -o synthetic-target.o
 cap=$sw/build/s9-cpp/deps
