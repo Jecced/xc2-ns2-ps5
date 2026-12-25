@@ -132,4 +132,5 @@ replace('    } else {\n'+marker,r'''    } else if (stage == STAGE_GEOMETRY) {
             if(c->out_attr_mask & (1u<<i)) sp(&s,"layout(location=%d) out vec4 v%d;\n",i,i);
     } else {
 '''+marker)
-Path(sys.argv[2]).write_text(text,encoding="utf-8",newline="\n")
+from xc_layout import apply
+Path(sys.argv[2]).write_text(apply(text),encoding="utf-8",newline="\n")
