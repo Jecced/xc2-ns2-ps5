@@ -21,7 +21,7 @@ Lowered translate(std::span<const uint8_t> code,std::span<const uint8_t> control
     if(end==start) {out.error="empty program";return out;}
     std::vector<Shader::Ampere::Instruction> input((end-start)/16);
     std::memcpy(input.data(),code.data()+start,end-start);
-    auto result=Shader::Ampere::LowerToMaxwell(input,"full");
+    auto result=Shader::Ampere::LowerToMaxwell(input,"xc-packed");
     if(!result || result.instructions.empty()) {
         out.at=result.error_offset;
         out.error=result.error.empty()?"no output":std::string(result.error);

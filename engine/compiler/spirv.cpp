@@ -15,14 +15,6 @@ VulkanTrial vulkan(const Lowered& ir,std::span<const uint8_t> code) {
         out.error="unsupported input or stage";
         return out;
     }
-    // 矩阵指令的全量标量展开会使编译耗时失控。诊断时明确报告，禁止用空操作代替。
-    if(ir.stage==5) {
-        for(size_t i=0;i<ir.offsets.size() && i<code.size()/16;++i) {
-            uint16_t op;
-            std::memcpy(&op,code.data()+16*i,sizeof op);
-            if((op&4095)==0x23c) {out.error="matrix expansion limit";return out;}
-        }
-    }
     // 第一个指令组包含调度字及 NOP，保证 Eglantine 的相对分支偏移不变。
     const size_t head=ir.stage==5?0:16;
     constexpr uint64_t exitWord=0xe30000000007000full;

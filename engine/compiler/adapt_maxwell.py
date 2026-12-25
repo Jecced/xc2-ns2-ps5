@@ -71,4 +71,35 @@ replace(marker,r'''
         if(pd!=PT) {c->pred_used[pd]=1; sp(&c->body,"    p%d=%s(bit);\n",pd,vote[mode]);}
         sp(&c->body,"    }\n");
 '''+marker)
+# 仅在矩阵程序中引入助手。按 32 路分组，复现原有的两次半精度舍入。
+replace('    bool glsl; ', '    bool xc_matrix;\n    bool glsl; ')
+replace('case 0x00: set_reg(c, d, "0u"); break;',
+        'case 0x00: set_reg(c, d, c->glsl && c->stage==STAGE_COMPUTE ? "(gl_SubgroupInvocationID & 31u)" : "0u"); break;')
+marker='    } else if (OPM(0xef10000000000000ull,'
+replace(marker,r'''
+    } else if (OPM(0xfc91000000000000ull,0xfffffff000000000ull)) {
+        int b=bits(w,20,8), acc=bits(w,28,8);
+        if(!c->glsl || c->stage!=STAGE_COMPUTE || a>242 || b>244 || d>244 ||
+           (acc!=255 && acc>244)) { fail(c,"invalid packed matrix");return; }
+        c->xc_matrix=true;
+        c->reg_used[d]=c->reg_used[d+1]=1;
+        sp(&c->body,"    { uvec2 z=xcMma(uvec4(%s,%s,%s,%s),uvec2(%s,%s),uvec2(%s,%s)); r%d=z.x; r%d=z.y; }\n",
+           R(a),R(a+1),R(a+2),R(a+3),R(b),R(b+1),R(acc),R(acc==255?255:acc+1),d,d+1);
+'''+marker)
+marker='    sp(&s, "void main() {\\n");'
+replace(marker,r'''    if(c->xc_matrix) sp(&s,
+        "uvec2 xcMma(uvec4 a, uvec2 b, uvec2 acc) {\n"
+        "  uint tid=gl_SubgroupInvocationID, col=(tid & ~31u)+8u*(tid & 3u);\n"
+        "  for(uint i=0u;i<4u;i++) for(uint k=0u;k<2u;k++) {\n"
+        "    vec2 l=unpackHalf2x16(subgroupShuffle(b[k],col+i));\n"
+        "    vec2 h=unpackHalf2x16(subgroupShuffle(b[k],col+4u+i));\n"
+        "    for(uint row=0u;row<2u;row++) {\n"
+        "      vec2 p=unpackHalf2x16(subgroupShuffle(a[2u*k+row],(tid & ~3u)+i));\n"
+        "      uint t=packHalf2x16(fma(vec2(p.x),vec2(l.x,h.x),unpackHalf2x16(acc[row])));\n"
+        "      acc[row]=packHalf2x16(fma(vec2(p.y),vec2(l.y,h.y),unpackHalf2x16(t)));\n"
+        "    }\n"
+        "  }\n"
+        "  return acc;\n"
+        "}\n");
+'''+marker)
 Path(sys.argv[2]).write_text(text,encoding="utf-8",newline="\n")

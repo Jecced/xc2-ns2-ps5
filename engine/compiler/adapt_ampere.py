@@ -69,4 +69,11 @@ insert("            // Only the captured 1D unsigned-add",r"""
                 break;
             }
 """)
+# 目标端专用的中间操作。保留源寄存器和谓词，沿用上游格式及边界验证。
+insert('            if (tensor_mode == "stub")',r"""
+            if (tensor_mode == "xc-packed") {
+                emit(base(0xfc91000000000000ULL) | (u64{a}<<8) | (u64{b}<<20) | (u64{c}<<28));
+                break;
+            }
+""")
 Path(sys.argv[2]).write_text(text,encoding="utf-8",newline="\n")

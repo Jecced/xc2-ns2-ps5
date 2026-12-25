@@ -19,7 +19,7 @@ int main() {
     ctrl[0x39]=2;
     assert(!translate(data,ctrl).error.empty());
     std::map<std::string,size_t> errors;
-    size_t total=0,passed=0,words=0;
+    size_t total=0,passed=0,words=0,networks=0,products=0;
 #ifdef XC_VULKAN_TRIAL
     size_t glsl=0,spirv=0;
     spvtools::SpirvTools validator(SPV_ENV_VULKAN_1_3);
@@ -35,6 +35,15 @@ int main() {
         if(std::fread(data.data(),1,size,stdin)!=size) return 2;
         auto out=translate(data,ctrl);
         if(out.error.empty()) {
+            if(out.stage==5) {
+                size_t source=0,packed=0;
+                for(size_t i=0;i<out.offsets.size() && i<data.size()/16;++i)
+                    source+=data[i*16]==0x3c && (data[i*16+1]&15)==2;
+                for(auto word:out.instructions) packed+=word>>48==0xfc91;
+                if(source!=packed) return 3;
+                networks+=source!=0;
+                products+=packed;
+            }
             ++passed;
             words+=out.instructions.size();
 #ifdef XC_VULKAN_TRIAL
@@ -63,5 +72,6 @@ int main() {
     std::printf("glsl=%zu validated=%zu\n",glsl,spirv);
     if(spirv!=total) return 1;
 #endif
-    return total!=12137 || passed!=total;
+    std::printf("matrix programs=%zu products=%zu\n",networks,products);
+    return total!=12137 || passed!=total || networks!=20 || products!=5376;
 }
