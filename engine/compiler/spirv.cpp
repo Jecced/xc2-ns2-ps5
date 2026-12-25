@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// 独立编译试验。尚未重建资源映射，产物不写入可玩版缓存。
+// 独立编译试验。产物不写入可玩版缓存。
 #include "spirv.hpp"
+#include "nx_storage_order.hpp"
 #include <shaderc/shaderc.h>
 #include <cstring>
 #include <cstdio>
 #include <memory>
 extern "C" {
 #include "shader.h"
-void xc_storage_begin(unsigned begin,unsigned end);
+void xc_storage_begin(unsigned begin,unsigned end,unsigned first);
 unsigned xc_storage_word(unsigned slot);
 }
 namespace xc::compiler {
@@ -51,7 +52,8 @@ VulkanTrial vulkan(const Lowered& ir,std::span<const uint8_t> code) {
         out.error="compute layout bounds";return out;
     }
     key.shared_size=ir.shared_bytes?ir.shared_bytes:32768;
-    xc_storage_begin(ir.table_begin,ir.table_end);
+    xc_storage_begin(ir.table_begin,ir.table_end,
+        ir.stage==0?first_vertex_storage(code,ir.table_begin,ir.table_end):0);
     std::unique_ptr<ShaderInfo,decltype(&maxwell_free)> info(
         maxwell_translate(raw,blob.size()*8,ir.stage,&key),maxwell_free);
     if(!info || !info->msl || info->error[0]) {
