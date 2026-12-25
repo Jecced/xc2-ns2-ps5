@@ -103,7 +103,7 @@ xc::compiler::LeafStats xc::compiler::integer_leaves(unsigned index,const Bytes&
     }
     return result;
 }
-xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& nso,Sink sink,void* context) {
+xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& nso,Sink sink,void* context,const NativeSites& sites) {
     if(!boot::compatible(index,nso) || nso.size()>128*1024*1024)
         throw std::invalid_argument("invalid module");
     const uint64_t base=boot::profiles[index].base;
@@ -151,12 +151,22 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
         body.clear();
         for(auto target:calls) body+="extern \"C\" void f_"+nx::hex_digits(target)+"(Ctx*);\n";
         const auto name="f_"+nx::hex_digits(base+start);
-        body+="extern \"C\" void "+name+"(Ctx *__restrict c) {\n  c->fn = "+nx::literal(base+start)+";\n";
         U pc=base+start;
+        body+="extern \"C\" ";
+        if(sites.entry.count(pc) || sites.middle.count(pc) || sites.noinline.count(pc))
+            body+="__attribute__((noinline)) ";
+        body+="void "+name+"(Ctx *__restrict c) {\n  c->fn = "+nx::literal(pc)+";\n";
+        if(sites.entry.count(pc)) body+="  if (nx_hook_entry(c, "+nx::literal(pc)+")) return;\n";
         for(auto& text:statements) {
             if(labels.count(pc)) body+="L_"+nx::hex_digits(pc)+": ";
             else body+="  ";
+            // 跳转到站点也必须执行回调，因此包在标签内。
+            bool before=sites.before.count(pc),middle=pc!=base+start && sites.middle.count(pc);
+            if(before || middle) body+="{ ";
+            if(before) body+="nx_site_inline(c, "+nx::literal(pc)+"); ";
+            if(middle) body+="if (nx_site_midhook(c, "+nx::literal(pc)+")) return; ";
             body+=text;
+            if(before || middle) body+=" }";
             body+='\n';
             pc+=4;
         }

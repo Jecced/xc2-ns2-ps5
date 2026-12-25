@@ -6,6 +6,7 @@ umask 077
 here=$(cd "$(dirname "$0")/.." && pwd)
 t=$(realpath "${1:?指定编译目标目录}")
 nx=$(realpath "${2:?指定已打补丁的 nxrecomp 根目录}")
+export XC_SITE_DIR="${XC_SITE_DIR:-$nx/../../../xc2/sites}"
 out=$(realpath "${3:?指定 lift.sh 的构建目录}")
 dir=$(realpath "${4:?指定已通过 nx_integer.sh 的目录}")
 exefs=$(realpath "${XC_EXEFS:?指定私有程序模块目录}")

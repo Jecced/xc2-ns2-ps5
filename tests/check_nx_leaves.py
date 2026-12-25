@@ -5,20 +5,27 @@ from pathlib import Path
 import re
 import sys
 
-pattern = re.compile(r'^void (f_[0-9a-f]+)\(Ctx \*__restrict c\) \{\n(.*?)^\}', re.M | re.S)
+pattern = re.compile(
+    r'^(?:__attribute__\(\(noinline\)\) |NX_OPTNONE )?void (f_[0-9a-f]+)\(Ctx \*__restrict c\) '
+    r'\{(?:([^\n]*)\}$|\n(.*?)^\})', re.M | re.S)
 
 
 def bodies(text):
-    for key, body in pattern.findall(text):
-        body = " ".join(body.split())
+    for key, short, long in pattern.findall(text):
+        body = " ".join((short or long).split())
         if body.endswith("return; return;"):
             body = body[:-len(" return;")]
         yield key, body
 
 
-new = dict(bodies(sys.stdin.read().replace('extern "C" void ', 'void ')))
-if len(new) != 4114:
-    raise ValueError(f"本批预期 4114 个候选，实际 {len(new)}")
+expected = int(sys.argv[2]) if len(sys.argv) > 2 else 4114
+new = {}
+for key, body in bodies(sys.stdin.read().replace('extern "C" ', '')):
+    if key in new:
+        raise ValueError("重复生成函数")
+    new[key] = body
+if len(new) != expected or not new:
+    raise ValueError(f"本批预期 {expected} 个候选，实际 {len(new)}")
 seen = set()
 same = calls = other = 0
 for p in Path(sys.argv[1]).glob("*/c_*.cpp"):

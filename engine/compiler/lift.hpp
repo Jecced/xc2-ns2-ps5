@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <cstdint>
+#include <set>
 #include <string>
 #include <vector>
 namespace xc::compiler {
@@ -15,7 +16,10 @@ struct Coverage {
     size_t functions=0,candidates=0,operations=0,unknown=0,fallthrough=0,unresolved=0,dispatch=0;
 };
 // 仅供离线编译验证。一个函数中任何位置不能转换，整段拒绝。
-Coverage native_units(unsigned index,const std::vector<uint8_t>& nso,Sink sink,void* context);
+struct NativeSites {
+    std::set<uint64_t> entry,middle,before,noinline;
+};
+Coverage native_units(unsigned index,const std::vector<uint8_t>& nso,Sink sink,void* context,const NativeSites& sites);
 std::vector<uint64_t> entries(unsigned index,const std::vector<uint8_t>& nso);
 Report lift(unsigned index,const std::vector<uint8_t>& nso,Sink sink,void* context);
 }
