@@ -11,6 +11,11 @@ using Sink=void(*)(void*,const std::string&,const std::string&);
 // 仅供对照。只输出完整的直线整数函数，不解析调用、异常和站点。
 struct LeafStats {size_t examined=0,accepted=0,operations=0;};
 LeafStats integer_leaves(unsigned index,const std::vector<uint8_t>& nso,Sink sink,void* context);
+struct Coverage {
+    size_t functions=0,candidates=0,operations=0,unknown=0,fallthrough=0,unresolved=0,dispatch=0;
+};
+// 仅供离线编译验证。一个函数中任何位置不能转换，整段拒绝。
+Coverage native_units(unsigned index,const std::vector<uint8_t>& nso,Sink sink,void* context);
 std::vector<uint64_t> entries(unsigned index,const std::vector<uint8_t>& nso);
 Report lift(unsigned index,const std::vector<uint8_t>& nso,Sink sink,void* context);
 }

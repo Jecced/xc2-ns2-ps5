@@ -4,6 +4,7 @@
 #include "module_bind.hpp"
 #include "extra_ops.hpp"
 #include "nx_integer.hpp"
+#include "nx_decode.hpp"
 #include "xc_emitter.hpp"
 #include "ranges.hpp"
 
@@ -99,6 +100,72 @@ xc::compiler::LeafStats xc::compiler::integer_leaves(unsigned index,const Bytes&
                   address+";\n"+body+"  return;\n}\n");
         ++result.accepted;
         result.operations+=(end-start)/4-1;
+    }
+    return result;
+}
+xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& nso,Sink sink,void* context) {
+    if(!boot::compatible(index,nso) || nso.size()>128*1024*1024)
+        throw std::invalid_argument("invalid module");
+    const uint64_t base=boot::profiles[index].base;
+    Nso image(nso);
+    auto rows=boundaries(image,index);
+    Coverage result;
+    result.functions=rows.size();
+    std::vector<std::string> statements;
+    std::set<U> labels,calls;
+    std::string body;
+    for(auto [start,end]:rows) {
+        if(end<=start || end>image.h.size[0] || ((start|end)&3))
+            throw std::runtime_error("invalid native extent");
+        statements.clear();
+        labels.clear();
+        calls.clear();
+        bool bad=false,dispatch=false,terminates=false;
+        // 先检查结尾，常见的未实现结尾不应为整段分配字符串。
+        nx::Flow tail{base+start,base+end};
+        auto last=nx::decode(image.u32(end-4),base+end-4,tail);
+        if(last.empty()) {++result.unknown;continue;}
+        for(U pc=start;pc<end;pc+=4) {
+            nx::Flow flow{base+start,base+end};
+            if(pc==end-4) {
+                flow=tail;
+                statements.push_back(std::move(last));
+            } else {
+                auto text=nx::decode(image.u32(pc),base+pc,flow);
+                if(text.empty()) {bad=true;break;}
+                statements.push_back(std::move(text));
+            }
+            if(flow.jumps) labels.insert(flow.label);
+            if(flow.calls) calls.insert(flow.call);
+            dispatch|=flow.dispatch;
+            terminates=flow.terminates;
+        }
+        if(bad) {++result.unknown;continue;}
+        if(dispatch) {++result.dispatch;continue;}
+        if(!terminates) {
+            if(!rows.count(end)) {++result.fallthrough;continue;}
+            calls.insert(base+end);
+        }
+        for(auto target:calls) if(target<base || !rows.count(target-base)) bad=true;
+        if(bad) {++result.unresolved;continue;}
+        body.clear();
+        for(auto target:calls) body+="extern \"C\" void f_"+nx::hex_digits(target)+"(Ctx*);\n";
+        const auto name="f_"+nx::hex_digits(base+start);
+        body+="extern \"C\" void "+name+"(Ctx *__restrict c) {\n  c->fn = "+nx::literal(base+start)+";\n";
+        U pc=base+start;
+        for(auto& text:statements) {
+            if(labels.count(pc)) body+="L_"+nx::hex_digits(pc)+": ";
+            else body+="  ";
+            body+=text;
+            body+='\n';
+            pc+=4;
+        }
+        if(!terminates) body+="  f_"+nx::hex_digits(base+end)+"(c); return;\n";
+        else body+="  return;\n";
+        body+="}\n";
+        if(sink) sink(context,name,body);
+        ++result.candidates;
+        result.operations+=statements.size();
     }
     return result;
 }
