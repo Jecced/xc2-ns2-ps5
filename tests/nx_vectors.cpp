@@ -79,4 +79,9 @@ int main() {
     op_26(c); op_27(c); op_28(c); op_29(c); op_30(c); op_31(c);
     assert(c->v[1].d[1]==0 && c->v[2].f[0]==3.75f && c->v[3].d[0]==(1ULL<<63));
     assert(c->x[5]==3 && c->v[6].f[0]==0.75f && c->v[7].f[0]==2.5f);
+    op_32(c); op_33(c); op_34(c); op_35(c); op_36(c); op_37(c); op_38(c);
+    for(unsigned i=0;i<4;i++) {
+        assert(c->v[2].w[i]==14 && c->v[4].f[i]==4.5f);
+        assert(c->v[5].w[i]==(i<2?7u:14u));
+    }
 }

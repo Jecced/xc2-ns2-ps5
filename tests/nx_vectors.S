@@ -32,3 +32,10 @@ fneg d3, d4
 fcvtzs w5, s2
 scvtf s6, w5, #2
 fdiv s7, s2, s1
+movi v0.4s, #7
+add v1.4s, v0.4s, v0.4s
+dup v2.4s, v1.s[2]
+fmov v3.4s, #1.5
+fmul v4.4s, v3.4s, v3.s[2]
+fmla v4.4s, v3.4s, v3.4s
+ext v5.16b, v0.16b, v2.16b, #8
