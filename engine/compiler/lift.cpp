@@ -238,7 +238,9 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
         bool guard=false;
         if(!terminates) {
             if(rows.count(end)) calls.insert(base+end);
-            else if(nx::guarded_call(image.u32(end-4)) || (image.u32(end-4)>>16)==0) guard=true;
+            else if(nx::guarded_call(image.u32(end-4)) || (image.u32(end-4)>>16)==0 ||
+                    nx::rtld_hook_tail(index,start,end,image.u32(end-4),sites.entry.contains(base+start)))
+                guard=true;
             else {++result.fallthrough;continue;}
         }
         for(auto target:calls) if(target<base || !rows.count(target-base)) bad=true;

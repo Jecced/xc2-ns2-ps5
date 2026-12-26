@@ -8,6 +8,11 @@ constexpr bool guarded_call(uint32_t w) {
     return (w&0xfc000000)==0x94000000 ||
            ((w&0xfffffc1f)==0xd63f0000 && ((w>>5)&31)!=31);
 }
+// 3.0.1 的 rtld 额外入口由 xc2_boot.cpp 的入口回调完整处理。
+// 只接受已登记、仅一条 B.EQ 的这一处。保留原分支及意外落空时的错误路径。
+constexpr bool rtld_hook_tail(unsigned index,uint64_t start,uint64_t end,uint32_t w,bool hooked) {
+    return index==3 && start==0x1470 && end==0x1474 && hooked && (w&0xff00001f)==0x54000000;
+}
 template<class Read,class IsTarget>
 bool tail_call(uint64_t start,uint64_t pc,unsigned branch_reg,Read read,IsTarget target) {
     if(branch_reg>=29 || pc<start || (pc-start)%4) return false;

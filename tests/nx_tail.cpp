@@ -4,6 +4,12 @@
 #include <vector>
 int main() {
     using xc::compiler::nx::guarded_call;
+    using xc::compiler::nx::rtld_hook_tail;
+    static_assert(rtld_hook_tail(3,0x1470,0x1474,0x54000040,true));
+    static_assert(!rtld_hook_tail(3,0x1470,0x1474,0x54000040,false));
+    static_assert(!rtld_hook_tail(0,0x1470,0x1474,0x54000040,true));
+    static_assert(!rtld_hook_tail(3,0x1470,0x1478,0x54000040,true));
+    static_assert(!rtld_hook_tail(3,0x1470,0x1474,0x54000041,true));
     static_assert(guarded_call(0x94000002) && guarded_call(0x97ffffff) && guarded_call(0xd63f0100));
     static_assert(!guarded_call(0xd63f03e0) && !guarded_call(0xd61f0100) && !guarded_call(0xd65f0fff));
     static_assert(!guarded_call(0x54000040) && !guarded_call(0x14000002) && !guarded_call(0xd503201f));
