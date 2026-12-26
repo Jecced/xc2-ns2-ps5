@@ -63,7 +63,7 @@ private:
     }
     struct Builder {
         Preload preload;
-        ShaderJobs jobs{2};
+        ShaderJobs jobs{1};
         std::array<unsigned,6> excluded{};
         unsigned accepted=0;
         bool drain() {
