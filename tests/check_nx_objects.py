@@ -90,7 +90,7 @@ def audit(directory, classifier=None, source=None, link=None, prior=None, increm
                 raise ValueError("恢复入口不符")
             print(f"登记后缺少普通入口 {len(guest)}，恢复函数 {len(missing)}")
             external -= missing
-        if required & external or not required <= functions or b"sceRandomGetRandomNumber" not in external:
+        if required & external or not required <= functions or b"sysctl" not in external:
             raise ValueError("认证运行库或随机源绑定失败")
         print(f"可重定位链接通过，认证入口 {len(required)}，待绑定宿主及其他外部引用 {len(external-guest)}")
     if classifier is not None:

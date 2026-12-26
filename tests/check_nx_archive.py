@@ -59,7 +59,7 @@ def check_engine(work, engine, runtime_link=False):
         required.add("nx_spin_hook")
     platform = {"_Unwind_Resume", "__cxa_guard_abort", "__cxa_guard_acquire", "__cxa_guard_release",
                 "__emutls_get_address", "__gxx_personality_v0", "abort", "memcpy", "memset",
-                "sceRandomGetRandomNumber"}
+                "sysctl"}
     if not required <= incoming or required & after or (incoming & after) - platform:
         raise ValueError("引擎宿主引用检查失败")
     if any(s.startswith("nxmod_") for s in after) or not (before-incoming) <= after:

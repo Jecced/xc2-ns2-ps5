@@ -14,6 +14,7 @@
 #define XC_MANAGED_HOME 1
 #include "launch.hpp"
 
+extern "C" bool xc_pauth_init();
 extern "C" const char _binary_headers_cpp_start[],_binary_headers_cpp_end[];
 namespace xc::compiler {
 std::string prepare_shaders(const std::string&,std::atomic<unsigned>&,const std::atomic<unsigned>&);
@@ -55,6 +56,11 @@ struct Title {
     }
     static bool cpu(void* owner,std::atomic<unsigned>& progress,const std::atomic<unsigned>& stop) try {
         auto& self=*static_cast<Title*>(owner);
+        if(!xc_pauth_init()) {
+            NXLOG_E("program","system entropy unavailable");
+            nxrt::log_flush();
+            return false;
+        }
         const size_t n=uintptr_t(_binary_headers_cpp_end)-uintptr_t(_binary_headers_cpp_start);
         if(!n || n>(8u<<20)) return false;
         const auto report=self.program.prepare(self.directory,std::string(_binary_headers_cpp_start,n),XC2_BUILD_STAMP,

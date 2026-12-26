@@ -6,7 +6,8 @@
 #include <sys/random.h>
 #include <cerrno>
 #else
-extern "C" int sceRandomGetRandomNumber(void*,size_t);
+#include <sys/types.h>
+#include <sys/sysctl.h>
 #endif
 
 namespace {
@@ -27,27 +28,39 @@ constexpr uint32_t extract32(uint32_t word,unsigned start,unsigned length) {
 
 struct ProcessKeys {
     ARMPACKey a{},b{},generic{};
-    static void initialize(ARMPACKey& key) {
+    bool ready=false;
+    static bool initialize(ARMPACKey& key) {
 #ifdef __linux__
         auto* p=reinterpret_cast<unsigned char*>(&key);
         for(size_t done=0;done<sizeof key;) {
             auto n=getrandom(p+done,sizeof key-done,0);
             if(n<0 && errno==EINTR) continue;
-            if(n<=0) std::abort();
+            if(n<=0) return false;
             done+=size_t(n);
         }
 #else
-        if(sceRandomGetRandomNumber(&key,sizeof key)!=0) std::abort();
+        // 使用 SDK 已提供的内核随机源。短读继续，空读或出错不进入来宾。
+        const int mib[2]={CTL_KERN,KERN_ARND};
+        auto* p=reinterpret_cast<unsigned char*>(&key);
+        for(size_t done=0;done<sizeof key;) {
+            size_t n=sizeof key-done;
+            if(sysctl(mib,2,p+done,&n,nullptr,0) || !n || n>sizeof key-done) return false;
+            done+=n;
+        }
 #endif
+        return true;
     }
     ProcessKeys() {
-        initialize(a);
-        initialize(b);
-        initialize(generic);
+        ready=initialize(a) && initialize(b) && initialize(generic);
     }
 };
-const ProcessKeys& keys() {
+const ProcessKeys& initialized() {
     static const ProcessKeys process;
+    return process;
+}
+const ProcessKeys& keys() {
+    const auto& process=initialized();
+    if(!process.ready) std::abort();
     return process;
 }
 
@@ -89,6 +102,7 @@ struct Metadata {
 thread_local Metadata metadata;
 }
 
+extern "C" bool xc_pauth_init() {return initialized().ready;}
 extern "C" uint64_t xc_metadata_pc(uint64_t value) {
     return metadata.read(value);
 }

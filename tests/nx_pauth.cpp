@@ -8,6 +8,7 @@
 #include <thread>
 #include <sys/wait.h>
 #include <unistd.h>
+extern "C" bool xc_pauth_init();
 extern "C" uint64_t xc_pacibsp(uint64_t,uint64_t);
 extern "C" uint64_t xc_autibsp(uint64_t,uint64_t);
 extern "C" void xc_retab(uint64_t,uint64_t);
@@ -28,6 +29,7 @@ template<class Fn> static void rejects(Fn fn) {
     assert(WIFSIGNALED(status) && WTERMSIG(status)==SIGABRT);
 }
 int main() {
+    assert(xc_pauth_init() && xc_pauth_init());
     constexpr uint64_t lr=0x7100001000,sp=0x40000000;
     uint64_t saved[8]{};
     std::thread workers[8];

@@ -22,8 +22,8 @@ if [[ -n $nx ]]; then
 fi
 sdk=${PS5_PAYLOAD_SDK:?}
 "$sdk/bin/prospero-clang++" "${flags[@]}" -O3 -c "$here/engine/compiler/nx_pauth.cpp" -o "$out/pauth.o"
-llvm-nm-18 --undefined-only "$out/pauth.o" | grep -w sceRandomGetRandomNumber
-llvm-nm-18 -D "$sdk/target/lib/libSceRandom.so" | grep -w sceRandomGetRandomNumber
+llvm-nm-18 --undefined-only "$out/pauth.o" | grep -w sysctl
+llvm-nm-18 -D "$sdk/target/lib/libkernel.so" | grep -w sysctl
 clang++-18 "${flags[@]}" -I"$here/engine/compiler" "$here/tests/nx_ops.cpp" -o "$out/ops"
 printf '.text\npacibsp\nautibsp\nretab\npacia x0,x1\npacib x2,x3\nautia x4,x5\nautib x6,x7\npacga x8,x9,x10\npacga x11,x12,sp\nautiasp\nautia1716\nautib1716\npaciasp\nxpaci x26\nxpaci x8\nxpaci x30\nxpaclri\n' |
     llvm-mc-18 -triple=aarch64 -mattr=+pauth -filetype=obj > "$out/arm.o"

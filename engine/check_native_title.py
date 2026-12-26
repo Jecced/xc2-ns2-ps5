@@ -20,12 +20,14 @@ def check(path, bench=False):
         defs = {s.name for s in symbols.iter_symbols() if s.name and s["st_shndx"] != "SHN_UNDEF"}
         reject = re.compile(r"(?:[fu]_[0-9a-f]{8,}|nxmod_.*|xc_native_(?:abi|fns|resume)_\d+)$")
         require(not any(reject.fullmatch(n) for n in defs), "发现静态游戏代码或登记表")
+        imports = {s.name for s in symbols.iter_symbols() if s["st_shndx"] == "SHN_UNDEF"}
+        require("sysctl" in imports and "sceRandomGetRandomNumber" not in imports, "主机随机源依赖错误")
         required = {"main", "xc2_rt_main", "xc2_rt_build_stamp", "xc2_rt_set_modules",
                     "xc_gamecode_link", "ps5_exec_alloc", "ps5_exec_protect", "ps5_exec_free",
                     "LLVMInitializeX86Target",
                     "shaderc_compile_into_spv", "maxwell_translate", "xc_encoder_ZSTD_compress",
                     "xc_voice_edge", "xc_voice_cursor", "xc_native_caption", "xc_stg",
-                    "xc_metadata_pc", "xc_pacibsp", "xc_autibsp", "xc_retab",
+                    "xc_metadata_pc", "xc_pauth_init", "xc_pacibsp", "xc_autibsp", "xc_retab",
                     "_binary_headers_cpp_start", "_binary_headers_cpp_end"}
         require(not required - defs, f"缺少启动或运行时接口 {sorted(required - defs)}")
         for label in ("compile_archive", "prepare_shaders", "make_shader_info", "xc3n2_ps5_writable_root"):
