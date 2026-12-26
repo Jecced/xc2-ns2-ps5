@@ -22,7 +22,30 @@ def report(path):
     return tuple(map(int, results[0]))
 
 
-def check(directory, runtime, independent=None):
+def check_engine(work, engine):
+    subprocess.run(["sha256sum", "-c", "--status", "SHA256SUMS.txt"], cwd=engine, check=True)
+    def external(path):
+        return set(subprocess.check_output(["llvm-nm-18", "--undefined-only", "-j", path], text=True).splitlines())
+    guest = work / "joined.o"
+    output = work / "bound.o"
+    before = external(guest)
+    subprocess.run(["ld.lld-18", "-r", guest, engine / "joined.o", "-o", output], check=True)
+    after = external(output)
+    incoming = {s for s in before if not re.fullmatch(r"[fu]_[0-9a-f]+", s)}
+    required = {"call_indirect", "guest_mrs", "guest_svc", "guest_trap", "host_import", "nx_catch_call",
+                "nx_hook_entry", "nx_site_inline", "nx_site_midhook", "stx_diag", "xc_native_caption",
+                "xc_voice_cursor", "xc_voice_edge"}
+    platform = {"_Unwind_Resume", "__cxa_guard_abort", "__cxa_guard_acquire", "__cxa_guard_release",
+                "__emutls_get_address", "__gxx_personality_v0", "abort", "memcpy", "memset",
+                "sceRandomGetRandomNumber"}
+    if not required <= incoming or required & after or (incoming & after) - platform:
+        raise ValueError("引擎宿主引用检查失败")
+    if any(s.startswith("nxmod_") for s in after) or not (before-incoming) <= after:
+        raise ValueError("引擎错误地引用或提供了个人模块")
+    print(f"引擎绑定 {len(incoming-after)} 项，生成代码尚需系统或运行库 {len(incoming & after)} 项")
+
+
+def check(directory, runtime, independent=None, engine=None):
     first, second = (report(directory / f"{n}.log") for n in (1, 2))
     if (first[4] or first[7] or first[6] != len(modules) or second[4] != first[3] or
             second[7] != len(modules) or first[:4] != second[:4] or first[5:7] != second[5:7] or first[8:] != second[8:]):
@@ -51,6 +74,8 @@ def check(directory, runtime, independent=None):
             raise ValueError("登记表总长度不符")
         print(f"七张原包登记表校验通过，共 {total} 字节")
         missing = audit(directory, link=(work, runtime), registry=work)
+        if engine:
+            check_engine(work, engine)
         if bool(first[9]) == missing:
             raise ValueError("完整性标志与实际未解析引用冲突")
         return int(missing)

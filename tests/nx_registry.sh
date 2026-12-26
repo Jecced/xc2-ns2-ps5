@@ -14,8 +14,20 @@ sdk=$(realpath "${PS5_PAYLOAD_SDK:?}")
 cd "$(mktemp -d "$out/registry-XXXXXXXX")"
 echo "private test directory $PWD"
 flags=(-std=c++20 -O1 -I"$here/engine/compiler" -I"$here/engine" -I"$nx/include" -I"$out/reference/tools/gen_cpp")
+if [[ -n ${XC_ENGINE_DIR:-} ]]; then
+    engine=$(realpath "$XC_ENGINE_DIR")
+    flags+=(-DXC_ENGINE_BIND -I"$engine/port/xc2/xc2/src")
+fi
 clang++-18 "${flags[@]}" -fsanitize=undefined -fno-sanitize-recover=all "$here/tests/nx_registry.cpp" -o gen
-"$sdk/bin/prospero-clang++" "${flags[@]}" -c "$here/tests/nx_registry.cpp" -o gen-target.o
+"$sdk/bin/prospero-clang++" "${flags[@]}" -D__PROSPERO__ -c "$here/tests/nx_registry.cpp" -o gen-target.o
+if [[ -n ${XC_ENGINE_DIR:-} ]]; then
+    llvm-nm-18 --undefined-only gen-target.o > interface.txt
+    for symbol in xc2_rt_main xc2_rt_build_stamp xc2_rt_set_modules; do grep -wq "$symbol" interface.txt; done
+    (cd "$engine/bin"; sha256sum -c --status SHA256SUMS.txt)
+    ld.lld-18 -r gen-target.o "$engine/bin/joined.o" -o engine-interface.o
+    llvm-nm-18 --undefined-only engine-interface.o > external.txt
+    if grep -E ' (xc2_rt_|nxmod_)' external.txt; then exit 6; fi
+fi
 ./gen "$source" .
 python3 -B - "$ref" "$dir" <<'PY'
 from pathlib import Path
