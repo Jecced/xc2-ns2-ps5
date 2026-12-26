@@ -87,4 +87,21 @@ int main() {
     c->ex_addr=17; c->x[1]=0x90000000;
     op_39(c); op_40(c); op_41(c); op_42(c);
     assert(c->ex_addr==UINT64_MAX && c->x[3]==0x90000000);
+    c->v[1].f[0]=-1.5f; c->v[1].f[1]=0.001f; c->v[1].f[2]=INFINITY; c->v[1].f[3]=NAN;
+    op_43(c);
+    assert(c->v[1].s32[0]==-384 && !c->v[1].s32[1] && c->v[1].s32[2]==INT32_MAX && !c->v[1].s32[3]);
+    op_44(c);
+    assert(c->v[1].f[0]==-1.5f);
+    c->v[2].f[0]=1.5f; c->v[2].f[1]=NAN;
+    op_45(c);
+    assert(c->v[2].u32[0]==UINT32_MAX && !c->v[2].u32[1]);
+    c->v[4].s16[0]=c->v[5].s16[0]=INT16_MIN;
+    op_46(c);
+    assert(c->v[4].s16[0]==INT16_MAX && !c->v[4].d[1]);
+    c->v[5].s32[0]=3; c->v[6].s32[2]=1<<30;
+    op_47(c);
+    assert(c->v[5].s32[0]==2);
+    c->v[7].s32[0]=-6; c->v[8].s32[0]=3;
+    op_48(c); op_49(c);
+    assert(c->v[7].s32[0]==-2 && c->v[8].s32[0]==-3);
 }

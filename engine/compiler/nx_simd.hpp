@@ -2,12 +2,17 @@
 // 参照 nxrecomp/lift/a64.py 的 AdvSIMD 解码。操作符对应运行时 neon.h 的枚举。
 #pragma once
 #include "nx_float.hpp"
+#include "nx_vector_math.hpp"
 namespace xc::compiler::nx {
 inline string vector_op(uint32_t w) {
     if((w&0x8e000000)!=0x0e000000) return {};
     const unsigned rd=w&31,rn=(w>>5)&31,rm=(w>>16)&31,sz=(w>>22)&1,size=(w>>22)&3;
     const bool q=w&(1u<<30),u=w&(1u<<29),scalar=w&(1u<<28),a=w&(1u<<23);
     if(scalar && !q) return {};
+    if(!scalar) {
+        auto math=vector_math(w);
+        if(!math.empty()) return math;
+    }
     if((w&0x9ff80c00)==0x0f000400) {
         const unsigned imm=(((w>>16)&7)<<5)|rn,mode=(w>>12)&15;
         uint64_t value=0;

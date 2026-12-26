@@ -43,3 +43,10 @@ msr nzcv, x1
 mrs x3, nzcv
 clrex
 dmb ish
+fcvtzs v1.4s, v1.4s, #8
+scvtf v1.4s, v1.4s, #8
+facge v2.4s, v1.4s, v2.4s
+sqdmulh v4.4h, v4.4h, v5.4h
+sqrdmulh v5.4s, v5.4s, v6.s[2]
+shadd v7.4s, v7.4s, v8.4s
+shsub v8.4s, v7.4s, v8.4s
