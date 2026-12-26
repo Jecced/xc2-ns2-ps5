@@ -7,7 +7,8 @@
 #include "nx_decode.hpp"
 #include "nx_tail.hpp"
 #include "nx_jump.hpp"
-#include "nx_slots.hpp"
+#include "nx_landing.hpp"
+#include "nx_resume.hpp"
 #include "xc_emitter.hpp"
 #include "ranges.hpp"
 #include <memory>
@@ -126,6 +127,8 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
         return it==relative->end()?image.u64(off):it->second;
     };
     const auto slots=unwind::native_slots(image,base);
+    const unwind::ExceptionTable exceptions(image,base);
+    const unwind::LandingPlan landing(image,base,slots,exceptions.view());
     result.functions=rows.size();
     std::vector<std::string> statements;
     std::set<U> labels,calls;
@@ -222,12 +225,14 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
         body.clear();
         for(auto target:calls) body+="extern \"C\" void f_"+nx::hex_digits(target)+"(Ctx*);\n";
         U pc=base+start;
+        nx::ResumeBody resume(pc,base+end,landing.owner,landing.catchers.count(pc),labels);
         body+="extern \"C\" ";
         if(sites.entry.count(pc) || sites.middle.count(pc) || sites.noinline.count(pc))
             body+="__attribute__((noinline)) ";
-        body+="void "+name+"(Ctx *__restrict c) {\n  c->fn = "+nx::literal(pc)+";\n";
+        body+=resume.declaration+"  c->fn = "+nx::literal(pc)+";\n";
         if(sites.entry.count(pc)) body+="  if (nx_hook_entry(c, "+nx::literal(pc)+")) return;\n";
         if(localDispatch) body+="  uint64_t jt = 0;\n  const uint64_t lr0 = c->x[30];\n";
+        body+=resume.dispatch;
         for(auto& text:statements) {
             if(localDispatch || labels.count(pc)) body+="L_"+nx::hex_digits(pc)+": ";
             else body+="  ";
@@ -249,7 +254,7 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
                 body+="  case "+nx::literal(target)+": goto L_"+nx::hex_digits(target)+";\n";
             body+="  default: if (jt == lr0) return; call_indirect(c, jt); return; }\n";
         }
-        body+="}\n";
+        body+="}\n"+resume.wrapper;
         if(sink) sink(context,name,body);
         ++result.candidates;
         result.operations+=statements.size();
