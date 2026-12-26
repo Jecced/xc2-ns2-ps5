@@ -33,7 +33,8 @@ struct NativeSites {
     std::map<uint64_t,Hash> assist;
     std::set<uint64_t> entry,middle,before,noinline;
 };
-Coverage native_units(unsigned index,const std::vector<uint8_t>& nso,Sink sink,void* context,const NativeSites& sites);
+Coverage native_units(unsigned index,const std::vector<uint8_t>& nso,Sink sink,void* context,const NativeSites& sites,
+                      std::string* registration=nullptr);
 std::vector<uint64_t> entries(unsigned index,const std::vector<uint8_t>& nso);
 Report lift(unsigned index,const std::vector<uint8_t>& nso,Sink sink,void* context);
 }

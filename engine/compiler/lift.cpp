@@ -11,6 +11,7 @@
 #include "nx_landing.hpp"
 #include "nx_resume.hpp"
 #include "nx_captions.hpp"
+#include "nx_registry.hpp"
 #include "xc_emitter.hpp"
 #include "ranges.hpp"
 #include <memory>
@@ -110,7 +111,9 @@ xc::compiler::LeafStats xc::compiler::integer_leaves(unsigned index,const Bytes&
     }
     return result;
 }
-xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& nso,Sink sink,void* context,const NativeSites& sites) {
+xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& nso,Sink sink,void* context,
+                                                 const NativeSites& sites,std::string* registration) {
+    if(registration) registration->clear();
     if(!boot::compatible(index,nso) || nso.size()>128*1024*1024)
         throw std::invalid_argument("invalid module");
     const uint64_t base=boot::profiles[index].base;
@@ -304,5 +307,6 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
     if(emittedAssist.size()!=sites.assist.size()) throw std::runtime_error("missing assist site");
     if(index==0 && (sites.captions.size()!=6 || captionCount!=12))
         throw std::runtime_error("missing caption site");
+    if(registration) *registration=nx::registry(index,image.h.size[0],rows,landing.owner);
     return result;
 }
