@@ -99,6 +99,8 @@ static bool home_wait() {
     const auto drawn=xc::ps5::menu_draws.load(), pages=xc::ps5::menu_changes.load();
     NXLOG_I("xc2.focus","paused at frame boundary reason=%s",
             reason==PauseReason::settings?"settings":"desktop");
+    // 暂停期间不再推送性能日志，必须在进入暂停循环前写出最后一条状态。
+    nxrt::log_flush();
     (void)nxrt::platform::gamepad_rumble(1,0,0,1);
     bool background=false;
     do {
@@ -124,6 +126,7 @@ static bool home_wait() {
         (unsigned long long)ticks,(unsigned long long)frames,(unsigned long long)submitted,
         (unsigned long long)(xc::ps5::menu_draws.load()-drawn),
         (unsigned long long)(xc::ps5::menu_changes.load()-pages),int(background));
+    nxrt::log_flush();
     return true;
 }
 void arm_frame_boundary(uint64_t main_base) {''')

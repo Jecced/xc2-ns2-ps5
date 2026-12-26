@@ -27,7 +27,7 @@ source = r"""
 using namespace std::chrono;
 #define NXLOG_I(...) ((void)0)
 static bool pause_on_home,settings,away,broken;
-static int scenario,beats,loops,pumps,resets,cut;
+static int scenario,beats,loops,pumps,resets,cut,flushed;
 static uint64_t wall=4000,at;
 struct TestClock {
     using time_point=steady_clock::time_point;
@@ -44,7 +44,11 @@ void xc3n2_ps5_frame_heartbeat(){++beats;}
 namespace xc::ps5 {void scene_cut(){++cut;}}
 namespace nxrt {
 bool config_get_bool(const char*,const char*,bool){return pause_on_home;}
-void diag_progress(){assert(xc::ps5::home.paused);}
+void log_flush(){
+    assert(flushed<2 && xc::ps5::home.paused.load()==(flushed==0));
+    ++flushed;
+}
+void diag_progress(){assert(xc::ps5::home.paused && flushed==1);}
 namespace platform {bool gamepad_rumble(unsigned,int,int,int){return true;}}
 namespace play {
 struct Limiter {void reset_schedule(){++resets;}};
@@ -87,11 +91,11 @@ int main(int argc,char** argv){
     pause_on_home=argc==1;
     auto run=[](int n,bool menu,bool background,bool expected,int draws,int sleeps) {
         settings=menu;away=background;scenario=n;
-        loops=pumps=beats=resets=cut=0;
+        loops=pumps=beats=resets=cut=flushed=0;
         wall+=100;
         at=home.tick(read_clock);
         auto epoch=home.seq.load();
-        assert(home_wait()==expected);
+        assert(home_wait()==expected && flushed==(expected?2:0));
         assert(!home.paused && home.seq==epoch+(expected?4:0) && home.tick(read_clock)==at);
         assert(pumps==draws && loops==sleeps && beats==expected && cut==expected && resets==expected);
         wall+=17;
