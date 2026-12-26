@@ -21,7 +21,8 @@ python3 -B "$here/engine/compiler/embed_sites.py" "$work/source/xc2/xc2/sites" x
 unset XC_EXEFS XC_SITE_DIR XC_REFERENCE_LIFT XC_PRIOR_ENTRIES
 echo '#include <nxrecomp/cxx.h>' > prefix.cpp
 "$sdk/bin/prospero-clang++" -std=c++20 -DNX_INLINE_INDIRECT -DNX_NOESCAPE_CTX -DNDEBUG \
-    -ffp-contract=off -fno-exceptions -fno-rtti -E -P -I"$nx/include" prefix.cpp -o headers.cpp
+    -ffp-contract=off -fno-exceptions -fno-rtti -E -P -I"$nx/include" prefix.cpp -o headers-raw.cpp
+python3 -B "$here/engine/compiler/prepare_headers.py" headers-raw.cpp headers.cpp
 llvm-objcopy-18 -I binary -O elf64-x86-64 --rename-section .data=.rodata,alloc,load,readonly,data,contents headers.cpp headers.o
 flags=(-std=c++20 -O1 -ffunction-sections -fdata-sections -I. -I"$here/engine/compiler" -I"$here/engine"
        -I"$nx/include" -I"$out/reference/tools/gen_cpp" -I"$cap/capstone-5.0.9/src/include" -I"$lib" -DZSTD_DISABLE_ASM)

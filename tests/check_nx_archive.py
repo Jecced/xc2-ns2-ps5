@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -23,7 +24,25 @@ def report(path):
     return tuple(map(int, results[0]))
 
 
-def check_engine(work, engine):
+def check_linkage(work, units):
+    for i in range(units):
+        path = work / f"part-{i}.o"
+        data = path.read_bytes()
+        offset, = struct.unpack_from("<Q", data, 40)
+        stride, count = struct.unpack_from("<HH", data, 58)
+        if stride != 64 or not count or offset + stride * count > len(data):
+            raise ValueError(f"{path.name} 节表越界")
+        for n in range(count):
+            kind, flags = struct.unpack_from("<IQ", data, offset + n * stride + 4)
+            if kind in (9, 14, 17) or flags & (0x200 | 0x400):
+                raise ValueError(f"{path.name} 包含运行时链接器不支持的节")
+        output = subprocess.check_output(["llvm-nm-18", "--extern-only", "--defined-only", "-j", path], text=True)
+        if any(not re.fullmatch(r"[fu]_[0-9a-f]+", s) for s in output.splitlines()):
+            raise ValueError(f"{path.name} 意外导出了来宾入口以外的定义")
+    print(f"运行时链接属性通过，共 {units} 个分片")
+
+
+def check_engine(work, engine, runtime_link=False):
     subprocess.run(["sha256sum", "-c", "--status", "SHA256SUMS.txt"], cwd=engine, check=True)
     def external(path):
         return set(subprocess.check_output(["llvm-nm-18", "--undefined-only", "-j", path], text=True).splitlines())
@@ -36,6 +55,8 @@ def check_engine(work, engine):
     required = {"call_indirect", "guest_mrs", "guest_svc", "guest_trap", "host_import", "nx_catch_call",
                 "nx_hook_entry", "nx_site_inline", "nx_site_midhook", "stx_diag", "xc_native_caption",
                 "xc_voice_cursor", "xc_voice_edge"}
+    if runtime_link:
+        required.add("nx_spin_hook")
     platform = {"_Unwind_Resume", "__cxa_guard_abort", "__cxa_guard_acquire", "__cxa_guard_release",
                 "__emutls_get_address", "__gxx_personality_v0", "abort", "memcpy", "memset",
                 "sceRandomGetRandomNumber"}
@@ -46,7 +67,7 @@ def check_engine(work, engine):
     print(f"引擎绑定 {len(incoming-after)} 项，生成代码尚需系统或运行库 {len(incoming & after)} 项")
 
 
-def check(directory, runtime, independent=None, engine=None, update=False):
+def check(directory, runtime, independent=None, engine=None, update=False, runtime_link=False):
     first, second = (report(directory / f"{n}.log") for n in (1, 2))
     if update:
         previous = report(directory / "0.log")
@@ -82,8 +103,10 @@ def check(directory, runtime, independent=None, engine=None, update=False):
             raise ValueError("登记表总长度不符")
         print(f"七张原包登记表校验通过，共 {total} 字节")
         missing = audit(directory, link=(work, runtime), registry=work, incremental=update)
+        if runtime_link:
+            check_linkage(work, first[3])
         if engine:
-            check_engine(work, engine)
+            check_engine(work, engine, runtime_link)
         if bool(first[9]) == missing:
             raise ValueError("完整性标志与实际未解析引用冲突")
         return int(missing)
@@ -96,4 +119,5 @@ if __name__ == "__main__":
     parser.add_argument("independent", type=Path, nargs="?")
     parser.add_argument("engine", type=Path, nargs="?")
     parser.add_argument("--update", action="store_true")
+    parser.add_argument("--runtime-link", action="store_true", help="核对引擎自旋回调和运行时可链接节")
     sys.exit(check(**vars(parser.parse_args())))
