@@ -9,19 +9,29 @@ def apply(path, s, once, section):
         anchor = '        if (!nxrt::nvn::install_backend(bd))'
         s = once(s, anchor, '''
         if (auto* session=xc::boot::local_session) {
-            if(headless || !xc::pack::active() || !xc::pack::nup_name(exefs)) return 4;
+            // 尚未接入 NVN 后端。先停绘制与设备，再等运行时的监控线程退出。
+            auto abort_setup=[&](int rc) {
+                NXLOG_E("package","initialization stopped code=%d",rc);
+                nxrt::log_flush();
+                nxrt::play::stop();
+                gfx_renderer.reset();
+                gfx_device.reset();
+                if(!headless) nxrt::platform::shutdown();
+                nxrt::shutdown();
+                return rc;
+            };
+            if(headless || !xc::pack::active() || !xc::pack::nup_name(exefs)) return abort_setup(4);
             nxrt::play::StartOptions early;
             early.device=gfx_device.get();
             early.renderer=gfx_renderer.get();
             early.window=early.overlay=true;
             early.external_frame_boundary=nxrt::config_get_bool("xc2","frame_boundary",true);
-            if(!nxrt::play::start(early)) return 5;
+            if(!nxrt::play::start(early)) return abort_setup(5);
             if(!xc::loading::prepare(*gfx_renderer,xc_audio_missing,nxrt::config_get_bool("fs","full_index",true)) ||
                     !g_modules || g_module_count!=7 || session->shaderDirectory->empty()) {
-                nxrt::play::stop();
-                return 6;
+                return abort_setup(6);
             }
-            for(const auto& m:module_table()) if(!m.file || !m.nx || !m.abi) return 7;
+            for(const auto& m:module_table()) if(!m.file || !m.nx || !m.abi) return abort_setup(7);
             nxrt::config_set("nvn","shader_cache",(*session->shaderDirectory+"/spirv").c_str());
             programs_file=*session->shaderDirectory+"/programs.bin";
             NXLOG_I("package","native modules=%d shader directory ready",g_module_count);
