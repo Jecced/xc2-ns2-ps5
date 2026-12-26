@@ -21,6 +21,15 @@ struct Coverage {
 // 仅供离线编译验证。一个函数中任何位置不能转换，整段拒绝。
 struct NativeSites {
     using Hash=std::array<uint8_t,32>;
+    struct Caption {
+        uint64_t pc;
+        size_t length;
+        Hash expected;
+        std::string before,after;
+        bool retain;
+    };
+    std::map<uint64_t,std::vector<Caption>> captions;
+    std::string cue;
     std::map<uint64_t,Hash> assist;
     std::set<uint64_t> entry,middle,before,noinline;
 };

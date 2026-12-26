@@ -22,48 +22,47 @@ def modify(target, address, fn, decl):
     return path
 
 
-def window(s):
+def window(s, rewrite=once):
     # 不改原生文字、选项、纵排、双栏、显示及清屏指令。
     cmd = "(void)(adds32(c, (uint32_t)c->x[8], ~(uint32_t)68ULL, 1));"
-    s = once(s, cmd, "xc_native_caption(0, c->x[8]);\n  " + cmd)
+    s = rewrite(s, cmd, "xc_native_caption(0, c->x[8]);\n  " + cmd)
     option = "if ((uint32_t)c->x[8] == 0) goto L_7100480354;"
-    s = once(s, option, "xc_native_caption(1, c->x[8]);\n  " + option)
+    s = rewrite(s, option, "xc_native_caption(1, c->x[8]);\n  " + option)
     hidden = "c->x[30] = 0x71004801ecULL; f_7100783d20(c);"
-    s = once(s, hidden, hidden + "\n  xc_native_caption(2, c->x[0]);")
+    s = rewrite(s, hidden, hidden + "\n  xc_native_caption(2, c->x[0]);")
     apply = "c->x[30] = 0x710048031cULL; f_71003e2540(c);"
-    return once(s, apply, "xc_native_caption(3, c->x[22]);\n  " + apply +
+    return rewrite(s, apply, "xc_native_caption(3, c->x[22]);\n  " + apply +
                 "\n  xc_native_caption(4, 0);")
 
 
-def layout(s):
+def layout(s, rewrite=once):
     # 指定样式查找失败时原函数直接退出。仅字幕提交期间走游戏已有的默认排版分支。
     miss = "if (c->x[0] == 0) goto L_710077b950;"
-    s = once(s, miss, """if (c->x[0] == 0) {
+    s = rewrite(s, miss, """if (c->x[0] == 0) {
     if (xc_native_caption(5, 0)) goto L_710077b964;
     goto L_710077b950;
   }""")
     for pc in ("91c", "97c"):
         update = f"c->x[30] = 0x710077b{pc}ULL; f_7100789040(c);"
-        s = once(s, update, update + "\n  xc_native_caption(6, c->x[19]);")
+        s = rewrite(s, update, update + "\n  xc_native_caption(6, c->x[19]);")
     return s
 
 
-def voice(s):
+def voice(s, rewrite=once):
     start = "c->x[30] = 0x710010e6e4ULL; f_710010eca0(c);"
-    return once(s, start, "xc_voice_edge(0,0,0);\n  " + start + "\n  xc_issue_cue(c);")
+    return rewrite(s, start, "xc_voice_edge(0,0,0);\n  " + start + "\n  xc_issue_cue(c);")
 
 
-def voice_sites(path):
-    s = path.read_text(encoding="utf-8")
+def voice_sites_text(s, rewrite=once):
     for pc, fn, handle in (("36f0","199c10","c->x[22]"), ("375c","198c40","rd64(c->x[20]+1232ULL)")):
         play = f"c->x[30] = 0x710011{pc}ULL; f_7100{fn}(c);"
-        s = once(s, play, play + f"\n  xc_voice_edge(1,{handle},0);")
+        s = rewrite(s, play, play + f"\n  xc_voice_edge(1,{handle},0);")
     cursor = """c->x[30] = 0x7100112ac8ULL; f_7100199970(c);
   if (((c->x[0] >> 0) & 1) == 0) goto L_7100112a8c;
   {  uint64_t a = c->x[26] + 76ULL; c->v[1] = rdv(a, 4);  }
   {  uint64_t a = c->x[31] + 8ULL; c->v[0] = rdv(a, 4);  }"""
-    s = once(s, cursor, cursor + "\n  xc_voice_cursor(c->v[1].f[0],c->v[0].f[0]);")
-    path.write_text(s, encoding="utf-8", newline="\n")
+    s = rewrite(s, cursor, cursor + "\n  xc_voice_cursor(c->v[1].f[0],c->v[0].f[0]);")
+    return s
 
 
 # 原生更新在倒计时严格小于零时才发送。零等待的即时语音复用相同的窗口门控和发送函数。
@@ -89,13 +88,17 @@ static void xc_issue_cue(Ctx* c) {
 }"""
 
 
+def post_window(s, rewrite=once):
+    post = "c->x[30] = 0x7100480428ULL; f_7100788100(c);"
+    return rewrite(s, post, post + "\n  xc_native_caption(7, 0);")
+
+
 def adapt(target: Path):
     decl = 'extern "C" uint32_t xc_native_caption(uint32_t, uint64_t);'
     widget = modify(target, "480010", window, decl)
-    post = "c->x[30] = 0x7100480428ULL; f_7100788100(c);"
-    s = once(widget.read_text(encoding="utf-8"), post, post + "\n  xc_native_caption(7, 0);")
+    s = post_window(widget.read_text(encoding="utf-8"))
     widget.write_text(s, encoding="utf-8", newline="\n")
     talk = modify(target, "10e1c0", voice, ISSUE)
-    voice_sites(talk)
+    talk.write_text(voice_sites_text(talk.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
     mods = [widget, modify(target, "77b8a0", layout, decl), talk]
     return mods

@@ -28,6 +28,7 @@ def build():
     output.mkdir(mode=0o700)
     sys.path[:0] = [str(nx), str(root / "engine")]
     from check_title import profile
+    import native_sites
     from nxrecomp import program
     original = program.Lifter.lift
 
@@ -47,6 +48,8 @@ def build():
         spec = dict(kind="nso", path=str(path), name=name, base=base, game="xc2ns2",
                     patches=None, sites=str(site) if site.is_file() else None, index=index)
         program.lift_module(spec, str(output / name), jobs=3)
+        if name == "main":
+            native_sites.adapt(output / name)
 
 
 if __name__ == "__main__":

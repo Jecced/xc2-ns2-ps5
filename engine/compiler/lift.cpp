@@ -10,6 +10,7 @@
 #include "nx_jump.hpp"
 #include "nx_landing.hpp"
 #include "nx_resume.hpp"
+#include "nx_captions.hpp"
 #include "xc_emitter.hpp"
 #include "ranges.hpp"
 #include <memory>
@@ -124,6 +125,7 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
         }
     } else if(!sites.assist.empty()) throw std::runtime_error("unexpected assist sites");
     std::set<U> emittedAssist;
+    size_t captionCount=0;
     std::set<U> discovered;
     auto rows=boundaries(image,index,&discovered);
     Coverage result;
@@ -257,6 +259,7 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
         for(auto target:calls) if(target<base || !rows.count(target-base)) bad=true;
         if(bad) {++result.unresolved;continue;}
         body.clear();
+        if(index==0) captionCount+=attach_captions(sites,start,statements,body);
         for(auto target:calls) body+="extern \"C\" void f_"+nx::hex_digits(target)+"(Ctx*);\n";
         U pc=base+start;
         nx::ResumeBody resume(pc,base+end,landing.owner,landing.catchers.count(pc),labels);
@@ -299,5 +302,7 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
         result.operations+=statements.size();
     }
     if(emittedAssist.size()!=sites.assist.size()) throw std::runtime_error("missing assist site");
+    if(index==0 && (sites.captions.size()!=6 || captionCount!=12))
+        throw std::runtime_error("missing caption site");
     return result;
 }
