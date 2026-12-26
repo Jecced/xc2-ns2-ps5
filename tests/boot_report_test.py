@@ -142,6 +142,18 @@ class Report(unittest.TestCase):
             self.assertIn("35.491 毫秒", out.getvalue())
             self.assertIn("6.252 毫秒", out.getvalue())
 
+    def test_fade(self):
+        cold = decode(boot(True))
+        self.assertNotIn("fade", cold["observations"])
+        for black, label in ((0, "未确认黑帧"), (1, "已提交黑帧")):
+            msg = f"\n[ 32.1 I test] package: handoff fade frames=20 black={black} elapsed_us=320193"
+            warm = decode(boot(False) + msg)
+            self.assertEqual(warm["observations"]["fade"], (20, black, 320193))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                compare(cold, warm)
+            self.assertIn(f"淡出 20 帧，320.193 毫秒，{label}", out.getvalue())
+
     def test_incomparable(self):
         for a, b in [("2560", "1280"), ("3840", "1920"), ("taau", "fsr"), ("nup-1", "nup-2")]:
             with self.subTest(a=a), self.assertRaises(ValueError):

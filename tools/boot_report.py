@@ -15,6 +15,9 @@ def observations(events):
             info["cover"] = tuple(map(int, cover.groups()))
         if line.endswith(": released loading cover") and "cover" in info:
             info["cover_released"] = True
+        fade = re.match(r"package: handoff fade frames=(\d+) black=([01]) elapsed_us=(\d+)\b", line)
+        if fade:
+            info["fade"] = tuple(map(int, fade.groups()))
         if line.startswith("ps5_gpu: GPU HANG CHECKPOINT REPORT"):
             info["gpu_alerts"] += 1
         if line.startswith("watchdog: FREEZE"):
@@ -129,6 +132,10 @@ def compare(cold, warm):
             if uploaded:
                 state += "，已回收" if info.get("cover_released") else "，未见回收记录"
             print(f"  加载页使用{state}。启动计划含缓存校验 {plan/1000:.3f} 毫秒，上传阶段 {upload/1000:.3f} 毫秒")
+        if "fade" in info:
+            frames, black, us = info["fade"]
+            end = "已提交黑帧" if black else "未确认黑帧"
+            print(f"  加载页淡出 {frames} 帧，{us/1000:.3f} 毫秒，{end}")
         if "trim" in info:
             visited, released, before, after, ms = info["trim"]
             print(f"  编译后收缩 {released}/{visited} 个堆，映射 {before} → {after} MiB，耗时 {ms:.2f} 毫秒")

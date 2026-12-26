@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · [Release notes](RELEASE_NOTES.md) · [Build guide](BUILDING.md) · [Test record](VALIDATION.md) · [Sources](SOURCES.md)
 
-A standalone PS5 runtime for Xenoblade Chronicles 2, Switch 2 Edition. **Bring your own complete version 3.0.1 NUP.** The console prepares the seven program modules, shaders and caches on first launch. No PC-side game conversion is required. The current candidate is `v0.1.0-beta.1`. Testing has been on PS5 system software 11.60.
+A standalone PS5 runtime for Xenoblade Chronicles 2, Switch 2 Edition. **Bring your own complete version 3.0.1 NUP.** The console prepares the seven program modules, shaders and caches on first launch. No PC-side game conversion is required. The current source beta is `v0.1.0-beta.1`. Testing has been on PS5 system software 11.60.
 
 ## Pick an archive
 
@@ -20,7 +20,7 @@ Use an environment that already supports folder applications. Check your archive
 
 1. Place one complete 3.0.1 enhanced-edition NUP directly in `/data/xc2-ns2-ps5/`. Spaces, Chinese filenames and any capitalization of `.nup` work. The runtime only searches this directory. If several files match, it checks `input.nup` first.
 2. Keep the console running while the two preparation bars advance. Allow several minutes and leave free storage for local caches. Later starts reuse verified results, even if you rename the same file. When upgrading from an earlier test build, the runtime automatically replaces outdated shaders that could turn surfaces black. Leave the cache in place.
-3. The first launch shows a cloudscape. The console reads the square icon from your NUP and combines its title artwork and English logo into a 4K cover. **Later launches use the cached cover** with progress in the lower right. If validation fails, the cloudscape returns while the runtime tries to rebuild the images.
+3. The first launch shows a cloudscape. The console reads the square icon from your NUP and combines its title artwork and English logo into a 4K cover. **Later launches use the cached cover** with progress in the lower right. The loading screen fades to black over about 0.32 seconds before handing off to the game. If validation fails, the cloudscape returns while the runtime tries to rebuild the images.
 4. New installations start with an original X2 placeholder. The runtime requests a home screen refresh when the artwork is ready. If the placeholder persists after exiting, register the same directory again with your application manager. Updates preserve existing home artwork and custom icons. The loading screen works independently of the system refresh.
 5. Defaults are 2560×1440 rendering, 3840×2160 output, TAAU with medium ghosting reduction and a 60 FPS target. Frame generation, the performance overlay, navigation and built-in assists start off. Standard performance logs are on and detailed logs are off. Setup and settings use Simplified Chinese for Chinese system languages and English otherwise.
 
