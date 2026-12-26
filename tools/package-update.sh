@@ -29,8 +29,8 @@ mkdir "$out/files" "$out/files/licenses"
 "$tool" self --inspect --file "$out/files/eboot.bin" >/dev/null
 (cd "$out/files" && sha256sum eboot.bin) > "$out/eboot.sha256"
 cp "$link/BC7ENC-LICENSE.txt" "$link/FidelityFX-LICENSE.txt" "$compiler/ZSTD-LICENSE.txt" \
-   "$here/LICENSE" "$here/SOURCES.md" "$out/files/"
-cp "$here/licenses/SavageWind-MIT.txt" "$here/licenses/NotoSansSC-OFL.txt" "$out/files/licenses/"
+   "$here/LICENSE" "$here/NOTICE" "$here/SOURCES.md" "$out/files/"
+cp "$here/licenses/SavageWind-MIT.txt" "$here/licenses/NotoSansSC-OFL.txt" "$here/licenses/ThirdParty.txt" "$out/files/licenses/"
 cp "$here/examples/1440p-4k.ini.example" "$out/files/xc2ns2.ini"
 python3 -B "$here/tools/check_release.py" --update "$out/files" --sha256 "$(cut -d' ' -f1 "$out/eboot.sha256")" \
     --link "$link" --compiler "$compiler"

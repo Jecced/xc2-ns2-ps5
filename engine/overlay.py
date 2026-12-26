@@ -15,7 +15,7 @@ def overlay(ps5, nx, once):
         const auto size=ImGui::CalcTextSize(text);
         const float x=std::max(0.f,(float(f.extent.width)-size.x)*.5f);
         const float y=std::max(0.f,float(f.extent.height)-size.y-24.f*ui_scale);
-        auto* draw=ImGui::GetBackgroundDrawList();
+        auto* draw=ImGui::GetForegroundDrawList();
         draw->AddText({x+ui_scale,y+ui_scale},ImGui::GetColorU32(ImVec4(0.f,0.f,0.f,alpha)),text);
         draw->AddText({x,y},ImGui::GetColorU32(ImVec4(.93f,.87f,.70f,alpha)),text);
     }
@@ -51,7 +51,10 @@ def overlay(ps5, nx, once):
                "    if (!dd || (!dd->TotalVtxCount && !s.ribbon_sink.active)) return;")
     ps5 = once(ps5, "    ImGui_ImplVulkan_RenderDrawData(dd, f.cmd);",
                render + "    if (dd->TotalVtxCount) ImGui_ImplVulkan_RenderDrawData(dd, f.cmd);")
-    ps5 = once(ps5, "    ImGui::Render();", draw + "    ImGui::Render();")
+    # 加载画面和署名共用前景绘制列表，最后提交署名，避免被全屏进度页遮住。
+    toast = "    if (show_toast) s.draw_boot_toast(f, toast_alpha);\n"
+    ps5 = once(ps5, toast, "")
+    ps5 = once(ps5, "    ImGui::Render();", draw + toast + "    ImGui::Render();")
     return ps5 + "\nnamespace nxrt::gfx {\n" + part("void Overlay::set_hud_callback(", "void Overlay::set_picker(") + """
 // 桌面资源选择器和 PBR 编辑器依赖鼠标，不在手柄菜单中注册。
 void Overlay::set_picker(PickerCallbacks) {}

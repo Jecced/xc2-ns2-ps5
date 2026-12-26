@@ -456,14 +456,7 @@ bool scan(Node& dir, std::string& msg) {
         s = once(s, "0x4000000000ULL - a", "xc2_vamm_end() - a")
         s = s.replace("inside PS5 W3 [160, 256) GiB", "in the reserved guest window")
     elif name == "xc3n2_memory_ps5.cpp":
-        # 早期构造函数先记录进入 main 的诊断，读取本机配置后再决定是否追加来源。
-        s = once(s, "        if (port_legal_notice_format_banner(legal_banner, sizeof(legal_banner)) > 0) {",
-                 r'''        if (nxrt::config_get_bool("ps5","show_boot_credit",true) &&
-            port_legal_notice_format_banner(legal_banner, sizeof(legal_banner)) > 0) {
-            if (auto* fp=std::fopen("logs/ps5_early.log","a")) {
-                std::fprintf(fp, "[xc2-ns2-ps5] %s\n", legal_banner);
-                std::fclose(fp);
-            }''')
+        # 保持上游启动日志和早期初始化记录中的作者声明。
         s = '#include "vamm_commit.hpp"\n#include "temporal.hpp"\n' + s
         a = s.index("int xc3n2_vamm_commit(")
         b = s.index("int xc3n2_vamm_decommit(", a)
@@ -521,9 +514,6 @@ int xc3n2_vamm_contains(uint64_t addr) {""")
             s = s[:i] + "    " + action + "\n" + s[i:]
     elif name == "xc3n2_stubs_ps5.cpp":
         s = movie.terminate(s, once, section)
-        s = once(s, "        char legal_banner[256];\n", "")
-        s = section(s, "        if (port_legal_notice_format_banner(legal_banner, sizeof(legal_banner)) > 0) {",
-                    "        std::fflush(fp);", "")
         s = '#include <stdint.h>\nextern "C" uint64_t xc2_vamm_end(void);\n' + s
         s = section(s, "uint64_t alias_base() {", "void release_alias_guard()", """uint64_t alias_base() { return xc2_vamm_end() - kAliasSize; }
 """)

@@ -341,14 +341,10 @@ int main(int argc,char** argv) {
             assert(win->ContentSize.x<=win->InnerRect.GetWidth()-2*win->WindowPadding.x+1);
             assert(!win->ScrollMax.y);
             if (i==4) {
-                // 关闭来源行后不留空白，恢复时两种字号都应回到原高度。
+                // 来源行固定显示，且在两档字号下仍能稳定容纳整页。
                 const float full=win->ContentSize.y;
-                s.show_port_credit=false;
                 frame();frame();
-                assert(win->ContentSize.y<full && !win->ScrollMax.y);
-                s.show_port_credit=true;
-                frame();frame();
-                assert(win->ContentSize.y==full);
+                assert(win->ContentSize.y==full && !win->ScrollMax.y);
             }
             tap(next);
         }

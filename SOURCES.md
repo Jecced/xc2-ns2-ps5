@@ -1,6 +1,6 @@
 # 来源与边界
 
-2026-12-23 核验。四份独立浅克隆位于同级 xc2-ps5-references。第二阶段起直接编译 XC2 增强版运行时和 XC3 PS5 平台源码。按固定提交导出到构建目录，不改动原克隆。普通版 XC2 与 FEFW PS5 只做对照。
+2026-12-26 复核。四份独立浅克隆位于同级 xc2-ps5-references。第二阶段起直接编译 XC2 增强版运行时和 XC3 PS5 平台源码。按固定提交导出到构建目录，不改动原克隆。普通版 XC2 与 FEFW PS5 只做对照。
 
 | 项目 | 固定版本 | 对照点 |
 | --- | --- | --- |
@@ -13,7 +13,7 @@
 
 引擎源清单由 [stage.py](engine/stage.py) 固定。XC2 的 nxrt、dav1d 及专用模块来自 XC2 增强版。XC3 提供 PS5 平台、Volk、ImGui、zstd 等依赖，保留其上游许可文件。桌面平台差异由 [adapt.py](engine/adapt.py) 和 [图形适配](engine/render.py) 生成。上游 XC3 的帧生成占位接口由新增的 Vulkan 送显逻辑补充。
 
-音频依赖为 [Ogg 1.3.5](https://github.com/xiph/ogg/tree/e1774cd77f471443541596e09078e78fdc342e4f) 与 [Vorbis 1.3.7](https://github.com/xiph/vorbis/tree/0657aee69dec8508a0011f47f3b69d7538e9d262)，各自的 COPYING 随外部克隆保留。严格共享链接另使用本机的 LLVM 18 内建库、PS5 平台库、RADV 和系统导入声明。共享链接产物用于本地诊断。公开分发前仍需审查各依赖的分发许可、对应源码和声明。
+音频依赖为 [Ogg 1.3.5](https://github.com/xiph/ogg/tree/e1774cd77f471443541596e09078e78fdc342e4f) 与 [Vorbis 1.3.7](https://github.com/xiph/vorbis/tree/0657aee69dec8508a0011f47f3b69d7538e9d262)，各自的 COPYING 随外部克隆保留。主机独立版另链接 LLVM/Clang 18、PS5 平台库、RADV、Capstone 和 shaderc。完整声明及第三方审查范围见下。
 
 本仓库新增组件按 GPL-3.0-or-later 提供，保留各文件原声明。参见 [GPL 全文](LICENSE) 和 [Savage Wind MIT 声明](licenses/SavageWind-MIT.txt)。
 
@@ -36,3 +36,19 @@
 - [Savage Wind 主机编译器](https://github.com/bizkut/SavageWindRecomp/blob/ps5-v0.2.1/runtime/gamecode_compile.cpp)的输入为三个模块，生成代码使用其自己的调用约定。本项目以 XC2 自身的 ABI 登记七个模块，着色器绑定规则参照 [XC2 增强版的转换器](https://github.com/weile10000/xc2-ns2-recomp/tree/1e1c3e2264b5ec66dbea72978fe20acb41ade0e0/third_party/fefw-recomp/tools/shaders/harness)。独立入口使用 [Savage Wind 的固定提交](https://github.com/bizkut/SavageWindRecomp/tree/9abe0fb672ad3394cef85037640ef05edefb1183) 中的通用生成器和图形转换代码。运行时链接器的三个文件由 `adapt_link.py` 逐一核对源码摘要。
 - 指针认证采用 [QEMU v9.2.0 的实现](https://github.com/qemu/qemu/blob/v9.2.0/target/arm/tcg/pauth_helper.c)。`tools/prepare-pauth.sh` 验证源文件并在构建目录中保留作者和 LGPL-2.1-or-later 声明。发布前应一并核对所链接组件的许可证、源码提供方式和版本。编译工具还使用 LLVM/Clang 18.1.8、Capstone 5.0.9、shaderc 与 zstd 1.5.7。
 - 新安装桌面登记调用方式参考[应用登记示例](https://github.com/itsPLK/ps5-payload-manager/blob/main/src/app_installer.c)。本项目只针对自身标题目录，未引入外部安装器、系统数据库写入或提权流程。
+
+## 第 303 批分发清单
+
+本项目将平台代码的构建、配置、输入、界面、图形、缓存和游戏启动流程改为适配 XC2，保留 Cloudiny 的 [NOTICE](NOTICE)、启动提示、菜单署名与启动日志。下游发布不应删除或遮挡这些内容。上游构建器未随包提供。游戏模块与预加载着色器只在玩家设备上生成，不在程序包或源码归档中分发。
+
+[第三方许可合集](licenses/ThirdParty.txt) 保留上游条款和署名。所附上游清单可能同时列出其桌面版可选组件，不表示本端包含相应文件。程序集另附项目 GPL、Savage Wind、字体、BC7ENC、FidelityFX 和 Zstandard 许可文本。
+
+| 构建输入 | 对应源码和变更 |
+| --- | --- |
+| 图形、音频及输入依赖 | [XC2 原清单](https://github.com/weile10000/xc2-ns2-recomp/blob/1e1c3e2264b5ec66dbea72978fe20acb41ade0e0/THIRD_PARTY_NOTICES.md) 和 [XC3 原清单](https://github.com/Cloudiny/xc3n2-ps5-recomp/blob/3ae0941783fcdae24b4ab4eeb5479ac116e10729/THIRD_PARTY_NOTICES.md)。包括 dav1d、nxnative、miniz、ImGui、volk、VMA、Vulkan-Headers、FSR 1 及纹理排列。Ogg、Vorbis 版本见上文 |
+| 主机生成器和图形转换 | [Savage Wind 9abe0fb](https://github.com/bizkut/SavageWindRecomp/tree/9abe0fb672ad3394cef85037640ef05edefb1183)、[Eglantine / Eden](https://github.com/teasergames/dbk-recomp/tree/39037e9a662cf24f5ccd6d39aa5c6ebdc124b08b)。适配脚本在 `engine/compiler/`。指令扩展、宿主绑定和缓存格式属于本项目 |
+| 工具链 | [LLVM 18.1.8](https://github.com/llvm/llvm-project/tree/llvmorg-18.1.8)、[Capstone 5.0.9](https://github.com/capstone-engine/capstone/tree/5.0.9)、[shaderc v2026.3](https://github.com/google/shaderc/tree/v2026.3)、glslang、SPIRV-Tools 与 SPIRV-Headers。shaderc 和 SPIRV-Tools 使用 Apache-2.0，合集内相同正文仅保留一份。主机工具链补丁随固定版本 Savage Wind 提供 |
+| 平台与运行库 | [平台源码](https://github.com/bizkut/ps5-forever-sdk/tree/fdb2763789a50a4fcc9a98dcae13f5e336c6a1ee)、[RADV 源码](https://github.com/bizkut/ps5-forever-mesa/tree/f10c4bac9b71c45a4c794ecc3c227eb6f6a56361)。独立运行库取自 [BlackBearReloaded 的开源实现及移植来源](https://github.com/bizkut/SavageWindRecomp/blob/9abe0fb672ad3394cef85037640ef05edefb1183/ps5/tooling/PROVENANCE.md)，从固定源码重建。无索尼程序文件 |
+| 可选帧生成 | 只提供运行时代码。LSFG 的商业软件、转换缓存和 MihawkGen 外部模型不在归档中。不从原包生成这些文件 |
+
+正式对外分发时，在同一下载页提供与程序匹配的完整对应源码和构建、安装脚本。上述链接用于溯源，不能代替对实际所需源码的提供。平台库与 Mesa 采用混合许可，候选包的技术检查不构成对所有对象文件授权的法律结论。

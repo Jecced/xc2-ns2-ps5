@@ -14,7 +14,11 @@ FONT = "engine/menu.ttf"
 FONT_HASH = "6c92d3f5526d364f532220872760556fd2e0d76b589ced449431a8124b8171dc"
 TEMPLATE = "examples/1440p-4k.ini.example"
 TEXT = frozenset(".h .hpp .c .cpp .S .py .sh .cmake .inc .ld .comp .md".split())
-NOTICES = ("LICENSE", "SOURCES.md", "licenses/SavageWind-MIT.txt", "licenses/NotoSansSC-OFL.txt")
+NOTICE_HASHES = {
+    "NOTICE": "94bdbef094040675bb44abd24afe0454aa2fcca75a8b256661e0877c776f99ff",
+    "licenses/ThirdParty.txt": "7aa2d0251e486df1ce907a0906f3fcc038286e3e9e2200a0a0765fd86d3fcd96",
+}
+NOTICES = ("LICENSE", "SOURCES.md", "licenses/SavageWind-MIT.txt", "licenses/NotoSansSC-OFL.txt", *NOTICE_HASHES)
 LINK_NOTICES = ("BC7ENC-LICENSE.txt", "FidelityFX-LICENSE.txt")
 PRIVATE = re.compile(r"(?:^|/)(?:save(?:s|-.*)?|logs|local|secrets?|keys?|private|game|romfs|exefs|"
                      r"nup-runtime-v[^/]*|native-run-[^/]*|shader[-_]cache|radv-shader-cache|"
@@ -55,6 +59,8 @@ def entries(history):
 
 
 def check_data(name, data, historic):
+    if name in NOTICE_HASHES and not historic:
+        require(hashlib.sha256(data).hexdigest() == NOTICE_HASHES[name], f"来源声明已变，需重新核对 {name}")
     if name == FONT:
         require(data.startswith(b"\0\1\0\0") and all(t in data[:1024] for t in (b"name", b"cmap", b"OS/2")),
                 "菜单字体文件格式异常")
@@ -81,6 +87,7 @@ def template_check(path):
             ("framegen", "0"), ("fps_hud_pos", "0"))), "安装模板混入个人调试或帧生成选项")
     for section in ini.sections():
         for key in ini[section]:
+            require(key != "show_boot_credit", "模板不得控制作者声明")
             require(not key.startswith(("bench", "probe", "test_", "trace", "shader_cache", "pipeline_")),
                     "模板含测试开关或缓存定位")
 
@@ -128,6 +135,8 @@ def sha(path):
 
 
 def expected_files(link, compiler):
+    for name, digest in NOTICE_HASHES.items():
+        require(sha(ROOT / name) == digest, f"缺少经核对的第三方声明 {name}")
     result = {name: ROOT / name for name in NOTICES}
     result["xc2ns2.ini"] = ROOT / TEMPLATE
     result.update({name: link / name for name in LINK_NOTICES})

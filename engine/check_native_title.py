@@ -29,6 +29,7 @@ def check(path, bench=False, build_root=(), developer=False):
         for section in elf.iter_sections():
             if section.name.startswith(".rodata") and section["sh_flags"] & 2:
                 contents = section.data()
+                require(b"show_boot_credit" not in contents, "程序含已移除的署名覆盖选项")
                 markers.update(key for key in DEV_MARKERS if key in contents)
                 require(not any(root in contents for root in roots), "主机程序常量含本机构建路径")
         if developer:

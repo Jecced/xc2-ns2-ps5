@@ -32,7 +32,6 @@ bool menu_session=false,boot_captured=false;
 int boot_res{},boot_rate{},boot_lang{};
 bool initial_warm{};
 bool detailed_log{},initial_detail{};
-bool show_port_credit=true;
 bool lead_one{},initial_lead{};
 double last_real{},last_gen{},last_out{},last_p99_ms{};
 bool save_navigation(bool enabled) {
@@ -408,7 +407,7 @@ void draw_ps5_menu(const FrameInfo& f) {
             int lang=lang_idx;
             if (choices(tr("游戏语言","Game language"),&lang,langs,12,3) &&
                 save("system","language",language_keys[lang],true)) lang_idx=lang;
-        if (show_port_credit) ImGui::TextDisabled("PS5 Port  |  %s",legal_notice.credit_url);
+            ImGui::TextDisabled("PS5 Port  |  %s",legal_notice.credit_url);
         ImGui::Separator();
         if (ImGui::Button(tr("退出到 PS5 主画面","Exit to PS5 home screen"),{-1,0})) ImGui::OpenPopup(tr("退出游戏","Exit game"));
         if (ImGui::BeginPopupModal(tr("退出游戏","Exit game"),nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {

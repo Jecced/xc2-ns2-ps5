@@ -11,6 +11,16 @@ def check(work, dev):
     base = port / "ps5base/ps5"
     title = port / "xc2/xc2/src"
     rt = port / "xc2/third_party/fefw-recomp/runtime/src"
+    # 两类构建都保留启动、设置和日志署名，前景的全屏加载页不能遮挡启动文字。
+    overlay = (base/"xc3n2_overlay_ps5.cpp").read_text(encoding="utf-8")
+    assert overlay.index("cb(canvas);") < overlay.index("if (show_toast) s.draw_boot_toast(") < overlay.index("ImGui::Render();")
+    assert "auto* draw=ImGui::GetForegroundDrawList();" in overlay
+    assert "show_boot_credit" not in overlay and "show_port_credit" not in overlay
+    for part in ("xc3n2_stubs_ps5.cpp", "xc3n2_memory_ps5.cpp"):
+        source = (base/part).read_text(encoding="utf-8")
+        assert "port_legal_notice_format_banner(" in source and "show_boot_credit" not in source
+    menu = (Path(__file__).resolve().parents[1]/"engine/menu.inc").read_text(encoding="utf-8")
+    assert 'ImGui::TextDisabled("PS5 Port  |  %s",legal_notice.credit_url)' in menu and "show_port_credit" not in menu
     # 已撤下的旧实验在两种构建中都不能进入高频路径。上游普通等待和帧边界继续生效。
     for path, keep, removed in [
         (rt/"gfx/nvn/api_dlss_replay.cpp", "if (selected) xc_fsr_retry();", ("fsr_warm", "xc_fsr_reserve")),

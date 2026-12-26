@@ -50,6 +50,15 @@ with tempfile.TemporaryDirectory() as tmp:
     digest = check.sha(program)
     verify = lambda: check.update_check(folder, digest, work, work)
     verify()
+    for filename in check.NOTICE_HASHES:
+        f = folder / filename
+        saved = f.read_bytes()
+        f.unlink()
+        reject(verify)
+        f.write_bytes(saved[:12])
+        reject(verify)
+        reject(lambda: check.check_data(filename, b"wrong notice", False))
+        f.write_bytes(saved)
     for name in ("bad.log", "input.nup", "licenses/user.sav", "sce_sys", "cmd_input.txt"):
         extra = folder / name
         extra.write_bytes(b"unexpected")
