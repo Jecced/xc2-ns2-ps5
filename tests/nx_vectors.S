@@ -84,3 +84,13 @@ sha256h2 q0, q1, v2.4s
 sha256su1 v0.4s, v1.4s, v2.4s
 pmull v0.1q, v1.1d, v2.1d
 pmull2 v0.1q, v1.2d, v2.2d
+srshr v0.4s, v1.4s, #2
+sqrshl v2.4s, v1.4s, v3.4s
+sqdmlal v4.4s, v5.4h, v6.h[3]
+ssra v7.4s, v1.4s, #2
+sqshl v8.4s, v1.4s, #1
+sqshlu v9.4s, v1.4s, #2
+sli v10.4s, v1.4s, #8
+sri v10.4s, v1.4s, #8
+bic v11.4s, #255, lsl #8
+orr v12.2s, #1

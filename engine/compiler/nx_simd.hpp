@@ -3,12 +3,19 @@
 #pragma once
 #include "nx_float.hpp"
 #include "nx_vector_math.hpp"
+#include "nx_vector_shift.hpp"
+#include "nx_flow.hpp"
 namespace xc::compiler::nx {
 inline string vector_op(uint32_t w) {
     if((w&0x8e000000)!=0x0e000000) return {};
     const unsigned rd=w&31,rn=(w>>5)&31,rm=(w>>16)&31,sz=(w>>22)&1,size=(w>>22)&3;
     const bool q=w&(1u<<30),u=w&(1u<<29),scalar=w&(1u<<28),a=w&(1u<<23);
     if(scalar && !q) return {};
+    const unsigned shiftOp=(w>>11)&31;
+    if((w&(1u<<24)) || (shiftOp>=9 && shiftOp<=11) || shiftOp==18) {
+        auto shift=vector_shift(w);
+        if(!shift.empty()) return shift;
+    }
     // ARMv8 扩展按原寄存器次序调用 nxrecomp/cxx.h。此处只处理指令编码和参数类型。
     const unsigned extension=(w>>12)&7;
     if((w&0xffffcc00)==0x4e284800) {
@@ -34,6 +41,13 @@ inline string vector_op(uint32_t w) {
     }
     if((w&0x9ff80c00)==0x0f000400) {
         const unsigned imm=(((w>>16)&7)<<5)|rn,mode=(w>>12)&15;
+        if((mode&1) && mode<=11 && !scalar) {
+            unsigned bits=mode<8?32:16;
+            auto n=to_string(bits),lane="r.u"+n+"[k]",v=hex_digits(imm<<(8*((mode>>1)&3)));
+            return "{ V128 r = "+vec(rd)+"; for (int k = 0; k < "+to_string((q?128:64)/bits)+"; k++) "+
+                   lane+" = "+lane+(u?" & ":" | ")+"uint"+n+"_t("+(u?"~":"")+"0x"+v+"ull); "+
+                   (q?"":"r.u64[1] = 0; ")+vec(rd)+" = r; }";
+        }
         uint64_t value=0;
         if(mode==15) {
             double v=fp_value(imm);
