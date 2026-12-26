@@ -32,7 +32,7 @@ with open("vectors.cpp", "x", encoding="utf-8", newline="\n") as f:
     for i, stmt in enumerate(stmts):
         f.write(f'extern "C" void op_{i}(Ctx* c) {{ {stmt} }}\n')
 PY
-clang++-18 -std=c++20 -mcx16 -O1 -fsanitize=undefined -fno-sanitize-recover=all -I"$nx/include" \
+clang++-18 -std=c++20 -mcx16 -O1 -fwrapv -fsanitize=undefined -fno-sanitize-recover=all -I"$nx/include" \
     -I. "$here/tests/nx_vectors.cpp" -o vectors
 ./vectors
 "$previous/check" "$previous/headers.cpp" vectors.cpp vectors-ps5.o

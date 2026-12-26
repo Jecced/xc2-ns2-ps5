@@ -29,11 +29,13 @@ static bool compile_unit(const std::string& code,std::vector<char>& out,std::str
     clang::CompilerInstance cc;
     cc.createDiagnostics(new clang::TextDiagnosticPrinter(diagnostics, new clang::DiagnosticOptions()));
     auto opts=std::make_shared<clang::CompilerInvocation>();
-    const char* args[]={"-triple","x86_64-sie-ps5","-emit-obj","-target-cpu","x86-64-v3",
+    std::vector<const char*> args={"-triple","x86_64-sie-ps5","-emit-obj","-target-cpu","x86-64-v3",
         "-mrelocation-model","pic","-pic-level","2","-ffunction-sections","-fdata-sections",
         "-fno-plt","-funwind-tables=2","-femulated-tls","-fvisibility=hidden",
         "-fdenormal-fp-math=ieee","-fgnuc-version=4.2.1","-fdeclspec",cpp?"-std=c++20":"-std=gnu11",
         "-O1","-Wno-unused-label","-ferror-limit","5","-x",cpp?"c++":"c",cpp?"/xc/unit.cpp":"/xc/unit.c"};
+    // 来宾整数加减乘按位宽回绕，避免优化器将跨越有符号边界的路径当作不可达。
+    if(cpp) args.push_back("-fwrapv");
     if (!clang::CompilerInvocation::CreateFromArgs(*opts,args,cc.getDiagnostics())) return false;
     opts->getFrontendOpts().DisableFree=false;
     opts->getCodeGenOpts().DisableFree=false;
@@ -97,7 +99,7 @@ static bool cached_unit(const std::string& path,const std::string& code,std::vec
     why.clear();
     out.clear();
     llvm::SHA256 h;
-    h.update(llvm::StringRef(cpp?"xc2-trial-x64-ps5-cpp20-v1-" LLVM_VERSION_STRING:
+    h.update(llvm::StringRef(cpp?"xc2-trial-x64-ps5-cpp20-v2-wrap-" LLVM_VERSION_STRING:
                                   "xc2-trial-x64-ps5-v1-" LLVM_VERSION_STRING));
     h.update(llvm::StringRef(code));
     const auto key=h.final();
