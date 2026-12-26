@@ -65,7 +65,7 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
             ++painted;
         }
     });
-    unsigned last=setup.count,nextMark=10;
+    unsigned last=setup.count,nextMark=10,nextGraphics=10;
     auto changed=start;
     for (;;) {
         auto now=steady_clock::now();
@@ -89,13 +89,21 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
             nextMark=(done/10+1)*10;
             nxrt::log_flush();
         }
+        const bool paired=setup.paired() && i==0;
+        const unsigned graphics=paired?setup.progress[1].load():0;
+        if(paired && graphics>=nextGraphics && graphics<100) {
+            NXLOG_I("package","setup kind=%u progress=%u elapsed_ms=%lld",unsigned(Step::graphics),graphics,
+                    (long long)duration_cast<milliseconds>(now-start).count());
+            nextGraphics=(graphics/10+1)*10;
+            nxrt::log_flush();
+        }
         const bool percent=step==Step::shaders || step==Step::program || step==Step::graphics;
         const unsigned count=percent?100:step==Step::art?21:step==Step::buttons?buttons:step==Step::audio?pack::audio_count:pack::startup_count;
         const bool failed=finished && setup.failures.load()!=0;
         v={indexing?plan.jobs[plan.current.load()].label:"",i+1,setup.count,
             indexing?double(plan.scanned()):double(done),indexing?double(plan.total):double(count),
             duration<double>(now-start).count(),finished && !failed,failed,step,zh,done,count,
-            duration<double>(now-changed).count(),setup.blocked()};
+            duration<double>(now-changed).count(),setup.blocked(),paired,graphics};
         nxrt::diag_progress();
         nxrt::gfx::FrameInfo frame{};
         if (renderer.begin_frame(&frame)) {

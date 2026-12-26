@@ -17,6 +17,8 @@ struct View {
     unsigned item{},items{};
     double stage_seconds{};
     bool blocked=false;
+    bool paired=false;
+    unsigned graphics=0;
 };
 
 // 独立矢量绘制，不依赖正在扫描的游戏资源。所有坐标基于 1920 × 1080。
@@ -146,9 +148,11 @@ inline void draw(ImDrawList& d,ImFont* font,float width,float height,const View&
     line(174,113,205,113,gold);
     text(225,91,39,white,v.zh?"异度之刃 2":"Xenoblade Chronicles 2");
     const double local=std::clamp(v.done/std::max(1.,v.total),0.,1.);
-    float fraction=v.complete?1.f:float(std::clamp((v.number-1.+local)/std::max(1u,v.count),0.,.9999));
+    const double shaders=v.paired?std::min(v.graphics,100u)*.01:0.;
+    float fraction=v.complete?1.f:float(std::clamp((v.number-1.+local+shaders)/std::max(1u,v.count),0.,.9999));
     const char* state=v.blocked?(v.zh?"无法启动游戏":"Unable to start the game"):
         v.failed?(v.zh?"继续加载游戏":"Continuing without some caches"):
+        v.paired && !v.complete?(v.zh?"正在准备程序和着色器":"Preparing game code and shaders"):
         stage_title(v.complete?Step::count:v.step,v.zh);
     text(144,760,55,white,state);
     char str[128];
@@ -164,11 +168,13 @@ inline void draw(ImDrawList& d,ImFont* font,float width,float height,const View&
     star(edge,866,16+2*std::sin(3*t),gold);
     std::snprintf(str,sizeof str,v.zh?"步骤 %u / %u    %s":"Step %u of %u    %s",
         v.number,v.count,v.step==Step::index?index_label(v.label,v.zh):(v.zh?"正在处理本地资源":"Processing local files"));
+    if(v.paired) std::snprintf(str,sizeof str,v.zh?"程序 %u%%    着色器 %u%%":"Code %u%%    Shaders %u%%",
+        v.item,v.graphics);
     const char* detail=v.blocked?(v.zh?"请检查游戏版本、可用空间和启动日志":"Check the game version, free space and startup log"):
         v.failed?(v.zh?"部分缓存未完成，下次启动重试":"Some caches will be retried on the next launch"):
         v.complete?(v.zh?"正在加载游戏":"Loading game"):str;
     text(144,901,34,IM_COL32(184,216,228,255),detail);
-    if (v.complete || v.failed)
+    if (v.complete || v.failed || v.paired)
         std::snprintf(str,sizeof str,v.zh?"用时 %.1f 秒":"Elapsed %.1f s",v.seconds);
     else if (v.step==Step::program || v.step==Step::graphics)
         std::snprintf(str,sizeof str,v.zh?"本步 %u%%    已用 %.0f 秒":"Step %u%%    Elapsed %.0f s",v.item,v.stage_seconds);

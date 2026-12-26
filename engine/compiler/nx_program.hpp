@@ -27,14 +27,14 @@ public:
     ProgramReport prepare(const std::string& directory,const std::string& header,const char* stamp,
                  std::span<const GameExport> exports,GameLinkAllocator allocator,
                  std::atomic<unsigned>& progress,const std::atomic<unsigned>& stop,unsigned workers,
-                 bool (*seal)(void*,NativeImage::Layout)) {
+                 bool (*seal)(void*,NativeImage::Layout),std::atomic<bool>* inputsReady=nullptr) {
         using Clock=std::chrono::steady_clock;
         if(image || stop || !seal || !pack::active()) throw std::runtime_error("invalid program state");
         const auto start=Clock::now();
         auto raw=read_inputs(stop);
         const auto loaded=Clock::now();
         NativeCache cache;
-        cache.prepare(raw,directory,header,progress,stop,workers);
+        cache.prepare(raw,directory,header,progress,stop,workers,inputsReady);
         const auto compiled=Clock::now();
         if(stop || cache.objects.size()!=NativeCache::count) throw std::runtime_error("native build stopped");
         std::vector<std::string> names;

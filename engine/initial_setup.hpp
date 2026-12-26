@@ -2,6 +2,7 @@
 #pragma once
 #include "package.hpp"
 #include "native_session.hpp"
+#include "native_pair.hpp"
 #include "home_art.hpp"
 #include "shader_sources.hpp"
 #include <sys/stat.h>
@@ -99,8 +100,19 @@ struct Setup {
         default: return false;
         }
     }
+    bool paired() const { return session && session->inputsReady; }
     void run() noexcept {
-        for (unsigned i=0;i<count && !index.stop;++i) {
+        unsigned begin=0;
+        if(paired()) {
+            const unsigned failed=boot::prepare_pair(*session->inputsReady,index.stop,[&](unsigned i) {
+                return run_one(i);
+            });
+            if(failed&1) failures.fetch_or(1u<<unsigned(Step::program));
+            if(failed&2) failures.fetch_or(1u<<unsigned(Step::graphics));
+            if(failed || index.stop) {finished=true;return;}
+            begin=2;
+        }
+        for (unsigned i=begin;i<count && !index.stop;++i) {
             current=i;
             bool ok=false;
             try { ok=run_one(i); } catch (...) {}

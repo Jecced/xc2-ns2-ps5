@@ -38,6 +38,30 @@ int main(int argc,char** argv) {
         ok.run();
         assert(!ok.blocked() && ok.finished && calls==4 && ok.count==2 &&
                ok.progress[0]==100 && ok.progress[1]==100);
+        std::atomic<bool> ready{};
+        session.owner=&ready;
+        session.inputsReady=&ready;
+        session.cpu=[](void* data,std::atomic<unsigned>&,const std::atomic<unsigned>&) {
+            static_cast<std::atomic<bool>*>(data)->store(true);
+            return true;
+        };
+        session.shaders=[](void* data,std::atomic<unsigned>&,const std::atomic<unsigned>&) {
+            return static_cast<std::atomic<bool>*>(data)->load();
+        };
+        loading::Setup paired(false,{},nullptr,nullptr,false);
+        paired.run();
+        assert(paired.paired() && paired.finished && !paired.blocked() && ready &&
+               paired.progress[0]==100 && paired.progress[1]==100);
+        ready=false;
+        dir.clear();
+        loading::Setup missing(false,{},nullptr,nullptr,false);
+        missing.run();
+        assert(missing.finished && missing.blocked() && ready);
+        ready=false;
+        session.cpu=fail;
+        loading::Setup invalid(false,{},nullptr,nullptr,false);
+        invalid.run();
+        assert(invalid.finished && invalid.blocked() && !ready && invalid.progress[1]==0);
         boot::local_session=nullptr;
     }
     loading::Setup setup(!audio);

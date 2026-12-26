@@ -12,6 +12,8 @@ struct NativeSession {
     Build shaders;
     const std::string* shaderDirectory;
     bool (*unwind)(void*,unsigned,const void*,uint32_t,uint64_t,const uint64_t*,uint64_t*);
+    // 可选。CPU 完成原包读取、版本校验并创建缓存目录后才允许着色器读包。
+    std::atomic<bool>* inputsReady=nullptr;
     bool valid() const { return owner && cpu && shaders && shaderDirectory && unwind; }
 };
 inline NativeSession* local_session=nullptr;

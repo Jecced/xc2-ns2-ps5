@@ -23,6 +23,7 @@ struct Title {
     std::string directory,shaderPath;
     ps5_exec_region region{};
     nx::Program program;
+    std::atomic<bool> inputsReady{};
 
     static int allocate(void* self,size_t bytes,size_t alignment,void** rw,uintptr_t* rx) {
         auto& r=static_cast<Title*>(self)->region;
@@ -64,7 +65,7 @@ struct Title {
         const size_t n=uintptr_t(_binary_headers_cpp_end)-uintptr_t(_binary_headers_cpp_start);
         if(!n || n>(8u<<20)) return false;
         const auto report=self.program.prepare(self.directory,std::string(_binary_headers_cpp_start,n),XC2_BUILD_STAMP,
-            nx::engine_exports(),{owner,allocate,release},progress,stop,5,seal);
+            nx::engine_exports(),{owner,allocate,release},progress,stop,5,seal,&self.inputsReady);
         NXLOG_I("program","functions=%zu resume=%zu image=%zu hits=%u/%u direct=%d repaired=%d "
                 "read_ms=%.0f prepare_ms=%.0f link_ms=%.0f bind_ms=%.0f",
                 report.functions,report.resumes,report.bytes,report.hits,NativeCache::count,
@@ -98,7 +99,7 @@ int xc2_registered_main(int argc,char** argv) try {
     if(!stamp || std::strcmp(stamp,XC2_BUILD_STAMP) || xc::boot::local_session) return 3;
     Title title;
     title.directory=std::string(xc3n2_ps5_writable_root())+"/nup-runtime-v1";
-    xc::boot::NativeSession session{&title,Title::cpu,Title::graphics,&title.shaderPath,Title::unwind};
+    xc::boot::NativeSession session{&title,Title::cpu,Title::graphics,&title.shaderPath,Title::unwind,&title.inputsReady};
     xc::boot::local_session=&session;
     struct Reset {~Reset(){xc::boot::local_session=nullptr;}} reset;
     std::fprintf(stderr,"XC2: native startup build=%s\n",stamp);

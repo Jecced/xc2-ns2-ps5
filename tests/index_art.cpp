@@ -31,6 +31,8 @@ int main(int argc,char** argv) {
         v.zh=zh; v.step=step; v.stage_seconds=v.seconds;
         v.blocked=v.failed && (step==Step::program || step==Step::graphics);
         v.item=1; v.items=3;
+        v.paired=step==Step::program && h!=1080;
+        if(v.paired) {v.number=1; v.count=7; v.graphics=100; v.item=83; v.items=100;}
         io.DisplaySize={float(h*16/9),float(h)};
         ImGui::NewFrame();
         xc::loading::draw(*ImGui::GetForegroundDrawList(),font,io.DisplaySize.x,io.DisplaySize.y,v);

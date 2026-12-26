@@ -34,12 +34,15 @@ public:
     bool repaired=false;
     std::vector<std::vector<char>> objects;
     void prepare(const NativeInputs& raw,const std::string& directory,const std::string& header,
-                 std::atomic<unsigned>& progress,const std::atomic<unsigned>& stop,unsigned workers) {
+                 std::atomic<unsigned>& progress,const std::atomic<unsigned>& stop,unsigned workers,
+                 std::atomic<bool>* inputsReady=nullptr) {
         if(!objects.empty() || !same_modules(raw)) throw std::runtime_error("invalid program input");
         struct stat st{};
         if(directory.empty() || (mkdir(directory.c_str(),0700) && errno!=EEXIST) ||
             lstat(directory.c_str(),&st) || !S_ISDIR(st.st_mode))
             throw std::runtime_error("cannot open native cache directory");
+        // 后续 CPU 工作只访问已验证的内存映像和独立对象文件。
+        if(inputsReady && !stop) inputsReady->store(true);
         {
             NativeProducts products(progress,stop,count);
             if(read(directory,products)) {
