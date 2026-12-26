@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <cstdint>
+#include <array>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -18,6 +20,8 @@ struct Coverage {
 };
 // 仅供离线编译验证。一个函数中任何位置不能转换，整段拒绝。
 struct NativeSites {
+    using Hash=std::array<uint8_t,32>;
+    std::map<uint64_t,Hash> assist;
     std::set<uint64_t> entry,middle,before,noinline;
 };
 Coverage native_units(unsigned index,const std::vector<uint8_t>& nso,Sink sink,void* context,const NativeSites& sites);

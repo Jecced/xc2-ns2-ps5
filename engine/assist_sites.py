@@ -2,7 +2,6 @@
 import hashlib
 import re
 import struct
-import lz4.block
 
 EXPECTED = {
     0x33C5DC: "b19bcbd0f401b83f34af4c75a017d2de8b2ab574054422cf8b94d3c9092bf8ab",
@@ -20,6 +19,7 @@ def prepare(main, sites, base):
     if start or size != 12516928:
         raise ValueError("主模块代码区布局不匹配")
     if data[12] & 1:
+        import lz4.block
         length, = struct.unpack_from("<I", data, 96)
         code = lz4.block.decompress(data[offset:offset+length], uncompressed_size=size)
     else:

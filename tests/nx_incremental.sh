@@ -10,7 +10,6 @@ headers=$(realpath "${3:?指定 nx_integer.sh 输出的目录}/headers.cpp")
 reg=$(realpath "${4:?指定 nx_registry.sh 的输出目录}")
 pauth=$(realpath "${5:?指定认证运行库 PS5 目标文件}")
 source=$(realpath "${XC_EXEFS:?}")
-export XC_SITE_DIR=${XC_SITE_DIR:?}
 [[ "$current" != "$here" && "$current" != "$here/"* ]] || exit 2
 run=$(mktemp -d "$current/incremental-XXXXXXXX")
 echo "private test directory $run"

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 固定 ps5-v0.2.1，仅复用通用 AArch64 发现和翻译，禁用原作的补丁、布局和符号列表。
 #include "lift.hpp"
+#include "clang.hpp"
 #include "module_bind.hpp"
 #include "extra_ops.hpp"
 #include "nx_integer.hpp"
@@ -113,6 +114,16 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
         throw std::invalid_argument("invalid module");
     const uint64_t base=boot::profiles[index].base;
     Nso image(nso);
+    if(index==0) {
+        if(image.h.off[0] || image.h.size[0]!=12516928 || image.image.size()<12516928 || sites.assist.size()!=3)
+            throw std::runtime_error("invalid assist profile");
+        for(const auto& [pos,hash]:sites.assist) {
+            if(pos<16 || pos>12516928-20 || (pos&3) || !sites.before.contains(base+pos) ||
+               source_digest(std::span(image.image).subspan(pos-16,36))!=hash)
+                throw std::runtime_error("assist site mismatch");
+        }
+    } else if(!sites.assist.empty()) throw std::runtime_error("unexpected assist sites");
+    std::set<U> emittedAssist;
     std::set<U> discovered;
     auto rows=boundaries(image,index,&discovered);
     Coverage result;
@@ -261,6 +272,8 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
             else body+="  ";
             // 跳转到站点也必须执行回调，因此包在标签内。
             bool before=sites.before.count(pc),middle=pc!=base+start && sites.middle.count(pc);
+            if(before && sites.assist.contains(pc-base) && !emittedAssist.insert(pc-base).second)
+                throw std::runtime_error("duplicate assist site");
             if(before || middle) body+="{ ";
             if(before) body+="nx_site_inline(c, "+nx::literal(pc)+"); ";
             if(middle) body+="if (nx_site_midhook(c, "+nx::literal(pc)+")) return; ";
@@ -285,5 +298,6 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
         ++result.candidates;
         result.operations+=statements.size();
     }
+    if(emittedAssist.size()!=sites.assist.size()) throw std::runtime_error("missing assist site");
     return result;
 }

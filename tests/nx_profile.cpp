@@ -8,34 +8,12 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
-#include <sstream>
+#include "xc_sites.hpp"
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
 #include <string>
 using Clock=std::chrono::steady_clock;
-static xc::compiler::NativeSites read_sites(std::string name) {
-    xc::compiler::NativeSites sites;
-    if(name!="main" && name!="sdk" && name!="rtld") return sites;
-    auto dir=std::getenv("XC_SITE_DIR");
-    if(!dir) throw std::runtime_error("missing XC_SITE_DIR");
-    std::ifstream in(std::string(dir)+"/sites-"+name+".txt");
-    if(!in) throw std::runtime_error("missing module sites");
-    std::string line,kind,extra;
-    while(std::getline(in,line)) {
-        std::istringstream row(line.substr(0,line.find('#')));
-        if(!(row>>kind)) continue;
-        uint64_t address=0;
-        if(!(row>>std::hex>>address) || (address&3) || row>>extra) throw std::runtime_error("bad site");
-        if(kind=="entryhook") sites.entry.insert(address);
-        else if(kind=="inline") sites.before.insert(address);
-        else if(kind=="midhook") sites.middle.insert(address);
-        else if(kind=="noinline") sites.noinline.insert(address);
-        else throw std::runtime_error("unsupported site type");
-    }
-    if(!in.eof()) throw std::runtime_error("site read failed");
-    return sites;
-}
 static double seconds(Clock::time_point start) {return std::chrono::duration<double>(Clock::now()-start).count();}
 struct Profile {
     std::string directory,header;
@@ -91,7 +69,7 @@ int main(int argc,char** argv) try {
         std::ifstream stream(std::string(argv[1])+"/"+name,std::ios::binary);
         if(!stream) return 5;
         std::vector<uint8_t> bytes(std::istreambuf_iterator<char>{stream},{});
-        auto r=xc::compiler::native_units(i,bytes,p.collect,&p,read_sites(name));
+        auto r=xc::compiler::native_units(i,bytes,p.collect,&p,xc::compiler::embedded_sites(i));
         std::fprintf(stderr,"%s candidates=%zu/%zu ops=%zu unsupported=%zu indirect=%zu end=%zu unresolved=%zu stubs=%zu guarded=%zu\n",
                      name,r.candidates,r.functions,r.operations,r.unknown,r.dispatch,r.fallthrough,r.unresolved,r.stubs,r.guarded);
         if(r.functions!=r.candidates+r.unknown+r.dispatch+r.fallthrough+r.unresolved) return 6;

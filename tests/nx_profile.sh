@@ -18,7 +18,10 @@ cap="$SW_SOURCE/build/s9-cpp/deps"
 run=$(mktemp -d "$t/profile-XXXXXXXX")
 echo "private test directory $run"
 cd "$run"
-flags=(-std=c++20 -O1 -ffunction-sections -fdata-sections -I"$here/engine/compiler" -I"$here/engine"
+python3 -B "$here/tests/nx_sites.py" "$XC_SITE_DIR"
+python3 -B "$here/engine/compiler/embed_sites.py" "$XC_SITE_DIR" xc_sites.hpp
+unset XC_SITE_DIR
+flags=(-std=c++20 -O1 -ffunction-sections -fdata-sections -I. -I"$here/engine/compiler" -I"$here/engine"
        -I"$nx/include" -I"$out/reference/tools/gen_cpp" -I"$cap/capstone-5.0.9/src/include")
 clang++-18 "${flags[@]}" -fsanitize=undefined -fno-sanitize-recover=all "$here/tests/nx_tail.cpp" -o tail
 ./tail

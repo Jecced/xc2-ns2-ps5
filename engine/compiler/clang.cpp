@@ -67,6 +67,11 @@ bool object_cpp20(const std::string& code,std::vector<char>& out,std::string& wh
 #include <sys/stat.h>
 #include <unistd.h>
 namespace xc::compiler {
+std::array<uint8_t,32> source_digest(std::span<const uint8_t> data) {
+    llvm::SHA256 h;
+    h.update(llvm::StringRef(reinterpret_cast<const char*>(data.data()),data.size()));
+    return h.final();
+}
 namespace {
 using Hash=std::array<uint8_t,32>;
 struct Header { Hash source,content; };
