@@ -43,7 +43,12 @@ int main(int argc,char** argv) try {
         const bool ok=!std::strcmp(pass,"test-host");
         std::atomic<unsigned> progress{},stop{unsigned(!std::strcmp(pass,"cancel"))};
         auto prepare=[&](nx::Program& program) {
-            program.prepare(argv[2],prefix,pass,api,{nullptr,allocate,release},progress,stop,3);
+            const auto stats=program.prepare(argv[2],prefix,pass,api,{nullptr,allocate,release},progress,stop,3);
+            assert(stats.functions==110631 && stats.resumes==742 && stats.bytes>0);
+            assert(stats.hits==104 && stats.direct && !stats.repaired);
+            assert(stats.read_ms>=0 && stats.prepare_ms>=0 && stats.link_ms>=0 && stats.bind_ms>=0);
+            std::printf("program read=%.1f prepare=%.1f link=%.1f bind=%.1f ms\n",
+                        stats.read_ms,stats.prepare_ms,stats.link_ms,stats.bind_ms);
         };
         try {
             nx::Program session;

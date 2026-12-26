@@ -64,7 +64,7 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
             ++painted;
         }
     });
-    unsigned last=setup.count;
+    unsigned last=setup.count,nextMark=10;
     auto changed=start;
     for (;;) {
         auto now=steady_clock::now();
@@ -75,11 +75,19 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
         const auto step=setup.steps[i];
         if (last!=i) {
             last=i;
+            nextMark=10;
             changed=now;
             NXLOG_I("package","setup step=%u/%u kind=%u",i+1,setup.count,unsigned(step));
         }
         const bool indexing=step==Step::index;
         const auto done=setup.progress[i].load();
+        // 首次编译可能持续数分钟。每十分之一记录一次，日志只含阶段和耗时。
+        if ((step==Step::program || step==Step::graphics) && done>=nextMark && done<100) {
+            NXLOG_I("package","setup kind=%u progress=%u elapsed_ms=%lld",unsigned(step),done,
+                    (long long)duration_cast<milliseconds>(now-changed).count());
+            nextMark=(done/10+1)*10;
+            nxrt::log_flush();
+        }
         const bool percent=step==Step::shaders || step==Step::program || step==Step::graphics;
         const unsigned count=percent?100:step==Step::art?21:step==Step::buttons?buttons:step==Step::audio?pack::audio_count:pack::startup_count;
         const bool failed=finished && setup.failures.load()!=0;

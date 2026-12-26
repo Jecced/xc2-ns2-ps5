@@ -8,6 +8,7 @@
 #include "nx_exports.hpp"
 #include "native_session.hpp"
 #include <ps5platform/exec.h>
+#include "nxrt/log.h"
 #include <cstdio>
 #define XC_NATIVE_TITLE 1
 #define XC_MANAGED_HOME 1
@@ -28,7 +29,7 @@ struct Title {
         ps5_exec_request request{bytes,0,uintptr_t(&allocate),PS5_EXEC_NEAR|PS5_EXEC_DUAL_VIEW};
         const auto rc=ps5_exec_alloc(&request,&r);
         if(rc) {
-            std::fprintf(stderr,"XC2: native allocation error=%#x\n",unsigned(rc));
+            NXLOG_E("program","allocation failed code=%#x",unsigned(rc));
             return 0;
         }
         if(!r.base || !r.write_view || r.base==r.write_view ||
@@ -47,11 +48,17 @@ struct Title {
         auto& self=*static_cast<Title*>(owner);
         const size_t n=uintptr_t(_binary_headers_cpp_end)-uintptr_t(_binary_headers_cpp_start);
         if(!n || n>(8u<<20)) return false;
-        self.program.prepare(self.directory,std::string(_binary_headers_cpp_start,n),XC2_BUILD_STAMP,
+        const auto report=self.program.prepare(self.directory,std::string(_binary_headers_cpp_start,n),XC2_BUILD_STAMP,
             nx::engine_exports(),{owner,allocate,release},progress,stop,3);
+        NXLOG_I("program","functions=%zu resume=%zu image=%zu hits=%u/%u direct=%d repaired=%d "
+                "read_ms=%.0f prepare_ms=%.0f link_ms=%.0f bind_ms=%.0f",
+                report.functions,report.resumes,report.bytes,report.hits,NativeCache::count,
+                int(report.direct),int(report.repaired),report.read_ms,report.prepare_ms,report.link_ms,report.bind_ms);
+        nxrt::log_flush();
         return !stop;
     } catch(const std::exception& e) {
-        std::fprintf(stderr,"XC2: native compiler failed %.256s\n",e.what());
+        NXLOG_E("program","preparation failed %.180s",e.what());
+        nxrt::log_flush();
         return false;
     }
     static bool graphics(void* owner,std::atomic<unsigned>& progress,const std::atomic<unsigned>& stop) try {
@@ -59,7 +66,8 @@ struct Title {
         self.shaderPath=prepare_shaders(self.directory,progress,stop);
         return !self.shaderPath.empty() && !stop;
     } catch(const std::exception& e) {
-        std::fprintf(stderr,"XC2: shader preparation failed %.256s\n",e.what());
+        NXLOG_E("program","shader preparation failed %.180s",e.what());
+        nxrt::log_flush();
         return false;
     }
     static bool unwind(void* owner,unsigned i,const void* rows,uint32_t index,uint64_t cfa,

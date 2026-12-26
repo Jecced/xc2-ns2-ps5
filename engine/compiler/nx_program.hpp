@@ -8,6 +8,12 @@
 #include <cstdio>
 
 namespace xc::compiler::nx {
+struct ProgramReport {
+    size_t functions,resumes,bytes;
+    unsigned hits;
+    bool direct,repaired;
+    double read_ms,prepare_ms,link_ms,bind_ms;
+};
 class Program {
     // 销毁顺序必须先解绑模块，再释放指令映像。
     std::unique_ptr<NativeImage> image;
@@ -18,13 +24,14 @@ public:
         if(!image || i>=std::size(boot::profiles)) return false;
         return xc::compiler::unwind::restore(modules.cfi(i),rows,row,cfa,before,after);
     }
-    void prepare(const std::string& directory,const std::string& header,const char* stamp,
+    ProgramReport prepare(const std::string& directory,const std::string& header,const char* stamp,
                  std::span<const GameExport> exports,GameLinkAllocator allocator,
                  std::atomic<unsigned>& progress,const std::atomic<unsigned>& stop,unsigned workers) {
         using Clock=std::chrono::steady_clock;
         if(image || stop || !pack::active()) throw std::runtime_error("invalid program state");
         const auto start=Clock::now();
         auto raw=read_inputs(stop);
+        const auto loaded=Clock::now();
         NativeCache cache;
         cache.prepare(raw,directory,header,progress,stop,workers);
         const auto compiled=Clock::now();
@@ -50,11 +57,9 @@ public:
         }
         if(stop || modules.publish(stamp)) throw std::runtime_error("module registration failed");
         auto millis=[](auto t){return std::chrono::duration<double,std::milli>(t).count();};
-        std::fprintf(stderr,"XC2: native functions=%zu resume=%zu image=%zu hits=%u/%u direct=%d repaired=%d "
-                     "compile_ms=%.0f link_ms=%.0f bind_ms=%.0f\n",image->functions(),image->resumes(),
-                     image->bytes(),cache.hits,NativeCache::count,int(cache.direct),int(cache.repaired),
-                     millis(compiled-start),millis(linked-compiled),millis(Clock::now()-linked));
         progress=100;
+        return {image->functions(),image->resumes(),image->bytes(),cache.hits,cache.direct,cache.repaired,
+                millis(loaded-start),millis(compiled-loaded),millis(linked-compiled),millis(Clock::now()-linked)};
     }
 };
 }
