@@ -26,9 +26,11 @@ for key in PS5_PAYLOAD_SDK VK_INCLUDE RADV_ARCHIVE MIHAWK_ROOT XC_ZSTD_ARCHIVE X
     fi
 done
 cd "$root"
+start_tree=
 if [[ -e .git ]]; then
     [[ -z $(git status --porcelain --untracked-files=all) ]] || { echo "需要干净的源码树" >&2; exit 2; }
     python3 -B tools/public_tree.py --scan
+    start_tree=$(git rev-parse 'HEAD^{tree}')
 fi
 python3 -B tools/build_inputs.py "$refs" --stage "$dest/sources"
 export SW_SOURCE="$dest/sources" XC_SW_GIT="$sw" XC_MANAGED_HOME=1 XC_DEVTOOLS=0
@@ -40,4 +42,9 @@ bash engine/link_title.sh "$dest/engine" --native "$dest/link"
 python3 -B tools/link_inventory.py "$dest/link"
 bash tools/package-update.sh "$dest/link" "$dest/native" "$dest/update"
 python3 -B tools/package_beta.py "$dest" "$dest/release"
+if [[ -n ${start_tree:-} ]]; then
+    [[ -z $(git status --porcelain --untracked-files=all) && $(git rev-parse 'HEAD^{tree}') == "$start_tree" ]] ||
+        { echo '编译期间源码发生变化' >&2; exit 2; }
+    printf '%s\n' "$start_tree" > "$dest/source.tree"
+fi
 echo '安装包和更新包验证完成。'

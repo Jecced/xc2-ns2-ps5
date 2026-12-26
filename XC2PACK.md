@@ -1,11 +1,13 @@
 # XC2Pack 分块格式和复测
 
+该格式仅用于历史个人构建。当前公开独立版直接读取 NUP，无需转换。参见[独立版安装说明](README.md)。
+
 ## 生成与切换
 
 使用 Python 3.14 或更高版本。只处理本地自备的增强版 3.0.1 单文件 NUP。输入从头到尾只读，无需提前解包。输出目录需要至少能容纳一个新包，文件系统需支持单个 31 GB 文件和同目录硬链接。
 
 ```powershell
-python -B -X utf8 tools/xc2pack.py D:\games\input.nup D:\games\input.xc2pack
+python -B -X utf8 tools/xc2pack.py .\input.nup .\input.xc2pack
 python -B -X utf8 tests/xc2pack.py
 ```
 

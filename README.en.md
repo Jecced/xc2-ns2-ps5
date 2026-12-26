@@ -1,10 +1,12 @@
 # xc2-ns2-ps5
 
-[简体中文](README.md) · [Build guide](BUILDING.md) · [Test record](VALIDATION.md) · [Sources](SOURCES.md)
+[简体中文](README.md) · [Release notes](RELEASE_NOTES.md) · [Build guide](BUILDING.md) · [Test record](VALIDATION.md) · [Sources](SOURCES.md)
 
 A standalone PS5 runtime for Xenoblade Chronicles 2, Switch 2 Edition. **Bring your own complete version 3.0.1 NUP.** The console prepares the seven program modules, shaders and caches on first launch. No PC-side game conversion is required. The current candidate is `v0.1.0-beta.1`. Testing has been on PS5 system software 11.60.
 
 ## Pick an archive
+
+This repository provides source code. The build scripts generate the installation and update archives. GitHub's **Download ZIP** contains source code only.
 
 | Situation | Filename ending | Action |
 | --- | --- | --- |
@@ -17,7 +19,7 @@ Use an environment that already supports folder applications. Check your archive
 ## First launch
 
 1. Place one complete 3.0.1 enhanced-edition NUP directly in `/data/xc2-ns2-ps5/`. Spaces, Chinese filenames and any capitalization of `.nup` work. The runtime only searches this directory. If several files match, it checks `input.nup` first.
-2. Keep the console running while the two preparation bars advance. Allow several minutes and leave free storage for local caches. Later starts reuse verified results, even if you rename the same file.
+2. Keep the console running while the two preparation bars advance. Allow several minutes and leave free storage for local caches. Later starts reuse verified results, even if you rename the same file. When upgrading from an earlier test build, the runtime automatically replaces outdated shaders that could turn surfaces black. Leave the cache in place.
 3. The installer uses an original placeholder. On first run, the runtime tries to prepare the home icon and background from your copy and requests a refresh. It preserves custom images. If the X2 placeholder persists, close the game and register the same folder again with your application manager. Keep the installation in place. The game can start even when the home refresh service is unavailable.
 4. Defaults are 2560×1440 rendering, 3840×2160 output, TAAU with medium ghosting reduction and a 60 FPS target. Frame generation, performance overlay, navigation and built-in assists start off. Setup and settings use Simplified Chinese for Chinese system languages and English otherwise.
 
@@ -49,4 +51,4 @@ Based on [XC2 enhanced edition](https://github.com/weile10000/xc2-ns2-recomp), [
 
 The project is licensed under [GPL-3.0-or-later](LICENSE). See [NOTICE](NOTICE), [source details](SOURCES.md) and [third-party licenses](licenses/ThirdParty.txt). This independent project is unaffiliated with Nintendo, MONOLITHSOFT or Sony. Use only a copy you are authorized to use. No game, original artwork, commercial DLL, precompiled game modules or game shader packs are distributed.
 
-[Engineering notes](DEVELOPMENT.md) · [Scope](ACCEPTANCE.md) · [Release checklist](RELEASE.md)
+[Contributing](CONTRIBUTING.md) · [Engineering notes](DEVELOPMENT.md) · [Scope](ACCEPTANCE.md) · [Release checklist](RELEASE.md)

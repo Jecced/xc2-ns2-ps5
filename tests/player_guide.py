@@ -11,7 +11,7 @@ sys.path.insert(0, str(root / "tools"))
 import package_beta as package
 from check_release import TEMPLATE
 
-for name in ("README.md", "README.en.md", "BUILDING.md", "SOURCES.md", "RELEASE.md"):
+for name in ("README.md", "README.en.md", "BUILDING.md", "SOURCES.md", "RELEASE.md", "CONTRIBUTING.md", "RELEASE_NOTES.md"):
     text = (root / name).read_text(encoding="utf-8")
     assert not text.startswith("\ufeff")
     for rel in re.findall(r"\]\(([^)]+)\)", text):

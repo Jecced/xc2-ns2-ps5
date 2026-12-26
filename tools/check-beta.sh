@@ -17,7 +17,7 @@ fi
 python3 -B tools/package_beta.py "$build" "$build/release" --check
 python3 -B engine/check_native_title.py "$build/link/xc2.elf" --build-root "$build" --build-root "$root"
 python3 -B tools/link_inventory.py "$build/link" --check
-for name in link_inventory build_inputs check_release public_tree player_guide package_beta boot_report_test pace_report_test; do
+for name in release_bundle link_inventory build_inputs check_release public_tree player_guide package_beta boot_report_test pace_report_test; do
     python3 -B "tests/$name.py"
 done
 python3 -B tests/release_paths.py "$build/engine" --release-only
@@ -31,3 +31,6 @@ fi
 cmake "${cmake_args[@]}"
 cmake --build "$work" --parallel "${JOBS:-8}"
 ctest --test-dir "$work" --output-on-failure --no-tests=error
+if [[ ${XC_TEST_SHADERS:-0} == 1 ]]; then
+    bash tests/shader_predicate.sh "$build" "$work"
+fi
