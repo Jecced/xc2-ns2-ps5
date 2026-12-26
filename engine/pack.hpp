@@ -24,6 +24,8 @@ using Tree = std::map<std::string,Entry>;
 struct Index {
     // 来自原包目录的 bf2.arh、bf2.ard 内容摘要，用于识别版本，无需重读整个压缩流。
     std::array<uint8_t,64> archive_id{};
+    // 主程序可选的图标等元数据。缺少这一段不影响游戏内容。
+    uint64_t metadata_offset{},metadata_size{};
     Tree modules;
     std::map<uint64_t,Tree> images;  // 0 表示 Program 1，其他键为追加内容 ID。
 };

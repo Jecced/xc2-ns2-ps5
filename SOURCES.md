@@ -52,3 +52,27 @@
 | 可选帧生成 | 只提供运行时代码。LSFG 的商业软件、转换缓存和 MihawkGen 外部模型不在归档中。不从原包生成这些文件 |
 
 正式对外分发时，在同一下载页提供与程序匹配的完整对应源码和构建、安装脚本。上述链接用于溯源，不能代替对实际所需源码的提供。平台库与 Mesa 采用混合许可，候选包的技术检查不构成对所有对象文件授权的法律结论。
+
+## JPEG 图标解码
+
+[stb_image 2.30 固定源码](https://github.com/bizkut/SavageWindRecomp/blob/9abe0fb672ad3394cef85037640ef05edefb1183/third_party/stb/stb_image.h) 仅打开内存 JPEG 解码，采用 MIT 许可。
+
+```text
+ALTERNATIVE A - MIT License
+Copyright (c) 2017 Sean Barrett
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

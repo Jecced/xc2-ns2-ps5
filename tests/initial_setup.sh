@@ -19,7 +19,7 @@ c++ "${flags[@]}" tests/boot_cache.cpp engine/{pack,seek}.cpp "$out/zstd.a" -o "
 bc="$work/bin/engine/bc7enc_rdo-b9438627eef73a1157e84201b6fa6eb2ffd6d9f0"
 bc=${BC7ENC_ROOT:-$bc}
 t="$work/port/ps5base/third_party"
-c++ "${flags[@]}" -I"$work/port/xc2/third_party/miniz" -I"$bc" -I"$t/tiling/include" -I"$t/textures/include" \
+c++ "${flags[@]}" -I"$work/port/stb" -I"$work/port/xc2/third_party/miniz" -I"$bc" -I"$t/tiling/include" -I"$t/textures/include" \
     "$t/tiling/src/tegra_tiling.cpp" "$bc/bc7enc.cpp" engine/{home_art,buttons,shader_sources}.cpp tests/initial_setup.cpp tests/shader_host.cpp "$src/xc2_nav_mesh.cpp" engine/{pack,seek,package}.cpp \
     "$out/zstd.a" -lcrypto -l:liblz4.so.1 -o "$out/check"
 f="$out/input.nup"

@@ -30,6 +30,13 @@ bool active() { return state().fd>=0; }
 const std::string& source() { return state().path; }
 const std::string& cache_base() { return state().base; }
 const Index& catalog() { return state().index; }
+bool read_metadata(std::vector<uint8_t>& out) {
+    const auto& t=catalog();
+    out.clear();
+    if(!active() || !t.metadata_size || t.metadata_size>(2u<<20)) return false;
+    out.resize(t.metadata_size);
+    return fetch(state().fd,t.metadata_offset,out.data(),out.size());
+}
 static bool mount_at(const std::string& path,const std::string& prefix) {
     if (active()) return source()==path && cache_base()==prefix;
     int fd=open(path.c_str(),O_RDONLY);

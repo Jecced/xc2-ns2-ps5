@@ -16,6 +16,11 @@ python3 -B engine/stage.py "$refs" "$w/source"
 bash engine/media.sh "$w/media"
 python3 -B engine/embed.py engine/menu.ttf "$w/bin/engine/menu_font.inc" xc_font
 python3 -B engine/adapt.py "$w/source" "$w/port"
+# 只启用 JPEG 解码，单独抽取固定头文件，避免把其他上游头文件加入搜索路径。
+stb="$SW_SOURCE/third_party/stb/stb_image.h"
+echo "594c2fe35d49488b4382dbfaec8f98366defca819d916ac95becf3e75f4200b3  $stb" | sha256sum -c -
+mkdir -p "$w/port/stb"
+cp "$stb" "$w/port/stb/stb_image.h"
 python3 -B engine/temporal_shader.py "$w/port/xc2/third_party/fefw-recomp/runtime"
 python3 -B engine/prepare_fsr.py "$SW_SOURCE" "$w/port/ffx"
 cmake -S . -B "$w/bin" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/ps5.cmake" \

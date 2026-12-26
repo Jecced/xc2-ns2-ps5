@@ -55,7 +55,7 @@ if(xc_mode STREQUAL "1")
 elseif(NOT xc_mode STREQUAL "0")
   message(FATAL_ERROR "请重新运行 engine/adapt.py 生成正式或开发版源码")
 endif()
-target_include_directories(xc_engine PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+target_include_directories(xc_engine PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${XC_ENGINE_SOURCE}/stb"
   "${T}/vulkan-headers/include" "${T}/volk" "${P}" "${P}/include" "${P}/win32_compat"
   "${E}/include" "${E}/src" "${E}/src/gfx" "${E}/src/gfx/play"
   "${E}/src/gfx/nvn/third_party" "${E}/games" "${U}/xc2/src"

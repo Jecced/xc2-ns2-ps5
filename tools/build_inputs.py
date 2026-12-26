@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "engine"))
 from stage import SOURCES
 
 SW = "9abe0fb672ad3394cef85037640ef05edefb1183"
-SUBSET = ("tools/ffx_shaders.py", "third_party/FidelityFX", "runtime/nvn/vulkan/fsr3.cpp",
+SUBSET = ("third_party/stb/stb_image.h", "tools/ffx_shaders.py", "third_party/FidelityFX", "runtime/nvn/vulkan/fsr3.cpp",
           "runtime/nvn/vulkan/fsr3.h", "runtime/nvn/vulkan/ffx_shaders.cpp",
           "runtime/gamecode_link.c", "runtime/gamecode_link.h",
           "runtime/gamecode_exports.h", "ps5/runtime/libc.prx.sha256", "ps5/tooling",

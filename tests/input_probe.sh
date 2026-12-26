@@ -45,7 +45,7 @@ if [[ -n ${XC_COMPILER_DIR:-} ]]; then
     extra+=("$c/clang-host.o" "$c/lift-host.o" "$c/include.o" "$sw/build/s9-cpp/deps/capstone-build/libcapstone.a"
         -Wl,--start-group "$host"/lib/libclang*.a "$host"/lib/libLLVM*.a -Wl,--end-group "${system[@]}")
 fi
-c++ "${flags[@]}" -I"$work/port/xc2/third_party/miniz" -I"$bc" -I"$t/tiling/include" -I"$t/textures/include" \
+c++ "${flags[@]}" -I"$work/port/stb" -I"$work/port/xc2/third_party/miniz" -I"$bc" -I"$t/tiling/include" -I"$t/textures/include" \
     "$t/tiling/src/tegra_tiling.cpp" "$bc/bc7enc.cpp" engine/{home_art,buttons,shader_sources}.cpp tests/input_probe.cpp tests/shader_host.cpp "$src/xc2_nav_mesh.cpp" engine/{pack,seek,package}.cpp \
     "$out/zstd.a" "${extra[@]}" -lcrypto -l:liblz4.so.1 -o "$out/check"
 f="$out/测试.NUP"

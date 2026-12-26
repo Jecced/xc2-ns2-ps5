@@ -9,6 +9,7 @@ bool active();
 const std::string& source();
 const std::string& cache_base();
 const Index& catalog();
+bool read_metadata(std::vector<uint8_t>& out);
 std::string addon(uint64_t id);
 const Tree* image(const std::string& path);
 bool module(const std::string& name,std::vector<uint8_t>& out);

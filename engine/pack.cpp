@@ -129,6 +129,11 @@ bool parse(int fd,Index& result) {
         auto p=b+48+64*i;
         U id=u64(p);
         if (program_one(p)) {
+            const U meta=u64(p+32),len=u64(p+40);
+            if (!packed && meta>=t.data && meta<=t.limit && len && len<=(2u<<20) && len<=t.limit-meta) {
+                fresh.metadata_offset=meta;
+                fresh.metadata_size=len;
+            }
             if (fresh.images.count(0) || !t.walk(u32(p+12),fresh.modules,"") ||
                 !t.walk(u32(p+16),fresh.images[0],"",0,&fresh.archive_id)) return false;
         } else if (p[24]==2 && (id>>12)==(0x0100e95004039000ull>>12) &&

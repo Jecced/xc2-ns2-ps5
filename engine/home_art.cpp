@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// 仅从玩家自己的 3.0.1 归档读取无字标题美术，输出到个人目录。
+// 仅从玩家自己的 3.0.1 归档读取包尾图标、标题和底图，输出到个人目录。
+#include "home_icon.hpp"
 #include "home_art.hpp"
 #include "cache_lifecycle.hpp"
 #include <cstdlib>
@@ -11,6 +12,16 @@
 #define MINIZ_NO_ARCHIVE_WRITING_APIS
 #define MINIZ_NO_ZLIB_COMPATIBLE_NAMES
 #include "miniz.h"
+#define STB_IMAGE_STATIC
+#define STBI_ONLY_JPEG
+#define STBI_NO_STDIO
+#define STBI_NO_LINEAR
+#define STBI_NO_HDR
+#define STBI_NO_THREAD_LOCALS
+#define STBI_NO_SIMD
+#define STBI_MAX_DIMENSIONS 1024
+#define STB_IMAGE_IMPLEMENTATION
+#include <stb_image.h>
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
@@ -24,7 +35,14 @@ namespace xc::art {
 namespace {
 using Bytes=std::vector<uint8_t>;
 using Image=std::vector<uint32_t>;
-constexpr unsigned w=2560,h=1440;
+constexpr uint32_t schema=2;
+struct Texture {
+    uint64_t pos;
+    const char* name;
+    uint32_t packed,check,decoded,tiled,w,h;
+};
+constexpr Texture background{9582678704ull,"mnu001_titlebg.wilay",1044958,0x3386604b,3940352,3932160,2560,1440};
+constexpr Texture title{9585081136ull,"mnu001_titlelogo_us.wilay",223817,0x7f340295,1564672,1556480,1520,680};
 constexpr size_t dds_size=148+3840*2160;
 // BC3 颜色按 RGB565 展开，透明度独立插值。
 inline void decode(const uint8_t* b,uint32_t* dst) {
@@ -47,18 +65,18 @@ inline void decode(const uint8_t* b,uint32_t* dst) {
         dst[j]=color[(b[12+j/4]>>(2*(j%4)))&3] | alpha[(bits>>(3*j))&7]<<24;
 }
 
-bool read_art(Image& image) {
+bool read_art(const Texture& tex,Image& image) {
     // 固定到增强版 3.0.1，完整核对记录名、压缩头、布局和纹理描述。
-    constexpr uint64_t pos=9582678704ull;
+    const auto& [pos,name,packed,check,decoded,tiled,w,h]=tex;
     const auto& tree=pack::catalog().images.at(0);
     uint32_t header[12]{};
     if (!pack::read(tree,"bf2.ard",pos,header,sizeof header) ||
-        header[0]!=0x31636278 || header[1]!=1 || header[2]!=3940352 ||
-        header[3]!=1044958 || header[4]!=0x3386604b ||
-        std::memcmp(header+5,"mnu001_titlebg.wilay",21)) return false;
+        header[0]!=0x31636278 || header[1]!=1 || header[2]!=decoded ||
+        header[3]!=packed || header[4]!=check || std::strlen(name)>=28 ||
+        std::memcmp(header+5,name,std::strlen(name)+1)) return false;
     Bytes src(header[3]),raw(header[2]);
     mz_ulong len=raw.size();
-    constexpr uint32_t desc[]={0x3c0000,4096,w,h,1,1,68,1,10001,0x4d49424c};
+    const uint32_t desc[]={tiled,4096,w,h,1,1,68,1,10001,0x4d49424c};
     if (!pack::read(tree,"bf2.ard",pos+sizeof header,src.data(),src.size()) ||
         mz_uncompress(raw.data(),&len,src.data(),src.size())!=MZ_OK || len!=raw.size() ||
         std::memcmp(raw.data(),"LAHD",4) ||
@@ -77,8 +95,90 @@ bool read_art(Image& image) {
     return true;
 }
 
-// 避开标题图左右的透明边，保留主角和远景。图标只取双主角，背景不叠加版本字样。
+// 双线性缩放在预乘透明度后进行，避免标题笔画出现黑边。颜色通道顺序为 RGBA。
+Image resize(const Image& src,int w,int h,int dx,int dy) {
+    Image out(dx*dy);
+    for(int y=0;y<dy;y++) {
+        const double v=std::clamp((y+.5)*h/dy-.5,0.,h-1.);
+        const int j=int(v),next=std::min(j+1,h-1);
+        for(int x=0;x<dx;x++) {
+            const double u=std::clamp((x+.5)*w/dx-.5,0.,w-1.);
+            const int i=int(u),right=std::min(i+1,w-1);
+            const uint32_t p[]={src[j*w+i],src[j*w+right],src[next*w+i],src[next*w+right]};
+            const double a=u-i,b=v-j;
+            double weights[]={(1-a)*(1-b),a*(1-b),(1-a)*b,a*b};
+            double alpha=0;
+            for(int k=0;k<4;k++) alpha+=weights[k]*=p[k]>>24;
+            if(alpha<.5) continue;
+            uint32_t c=uint32_t(alpha+.5)<<24;
+            for(unsigned s=0;s<24;s+=8) {
+                double n=0;
+                for(int k=0;k<4;k++) n+=weights[k]*((p[k]>>s)&255);
+                c|=uint32_t(n/alpha+.5)<<s;
+            }
+            out[y*dx+x]=c;
+        }
+    }
+    return out;
+}
+
+Image official_icon() {
+    Bytes metadata;
+    if(!pack::read_metadata(metadata)) return {};
+    auto bytes=icon_jpeg(metadata);
+    int w=0,h=0,n=0;
+    if(bytes.empty() || !stbi_info_from_memory(bytes.data(),int(bytes.size()),&w,&h,&n) ||
+       w!=h || w<128 || w>1024 || n!=3) return {};
+    std::unique_ptr<stbi_uc,decltype(&stbi_image_free)> rgba(
+        stbi_load_from_memory(bytes.data(),int(bytes.size()),&w,&h,&n,4),stbi_image_free);
+    if(!rgba || w!=h || w<128 || w>1024) return {};
+    Image image(w*h);
+    std::memcpy(image.data(),rgba.get(),w*h*4);
+    return resize(image,w,h,512,512);
+}
+
+void blend(uint32_t& dst,uint32_t src,unsigned alpha) {
+    if(!alpha) return;
+    uint32_t c=0xff000000;
+    for(unsigned s=0;s<24;s+=8) {
+        const auto v=((dst>>s)&255)*(255-alpha)+((src>>s)&255)*alpha;
+        c|=((v+127)/255)<<s;
+    }
+    dst=c;
+}
+
+void add_logo(Image& bg,const Image& logo) {
+    // 以 4K 封面为基准，左 49%、上 4.8%、宽 46%。投影只处理标题附近的矩形。
+    constexpr int x0=1882,y0=104,lw=1766,lh=790,pad=78,sw=lw+pad*2,sh=lh+pad*2;
+    static_assert(x0>=pad && y0>=pad && x0+lw+pad<=3840 && y0+lh+pad+15<=2160);
+    Image label=resize(logo,title.w,title.h,lw,lh);
+    Bytes shadow(sw*sh),tmp(sw*sh);
+    for(int y=0;y<lh;++y) for(int x=0;x<lw;++x)
+        shadow[(y+pad)*sw+x+pad]=label[y*lw+x]>>24;
+    auto blur=[](const Bytes& in,Bytes& out,int start,int stride,int n) {
+        constexpr int r=25;
+        int sum=0;
+        for(int i=-r;i<n;i++) {
+            if(i+r<n) sum+=in[start+(i+r)*stride];
+            if(i>r) sum-=in[start+(i-r-1)*stride];
+            if(i>=0) out[start+i*stride]=uint8_t((sum+r)/(2*r+1));
+        }
+    };
+    for(int pass=0;pass<3;++pass) {
+        for(int y=0;y<sh;y++) blur(shadow,tmp,y*sw,1,sw);
+        for(int x=0;x<sw;x++) blur(tmp,shadow,x,sw,sh);
+    }
+    for(int y=0;y<sh;++y) for(int x=0;x<sw;++x)
+        blend(bg[(y0+15-pad+y)*3840+x0-pad+x],0x442610,shadow[y*sw+x]*3/5);
+    for(int y=0;y<lh;++y) for(int x=0;x<lw;++x) {
+        const auto c=label[y*lw+x];
+        blend(bg[(y0+y)*3840+x0+x],c,c>>24);
+    }
+}
+
+// 避开标题图左右的透明边，保留主角和远景。
 Image crop(const Image& src,int dx,int dy,int left,int top,int width,int height) {
+    constexpr int w=background.w;
     Image out(dx*dy);
     for(int y=0;y<dy;y++) {
         const double v=top+(y+.5)*height/dy-.5;
@@ -143,7 +243,7 @@ bool ready(const std::string& dir,const Id& id) {
     struct stat st{};
     bool ok=!fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_size==sizeof r && pack::fetch(fd,0,&r,sizeof r);
     close(fd);
-    ok=ok && r.schema==1 && r.id==id && r.png_size>32 && r.png_size<(2u<<20) &&
+    ok=ok && r.schema==schema && r.id==id && r.png_size>32 && r.png_size<(2u<<20) &&
         valid(dir+"/icon0.png",r.png_size,r.png_crc) &&
         valid(dir+"/pic0.dds",dds_size,r.dds_crc) && valid(dir+"/pic1.dds",dds_size,r.dds_crc);
     if(ok) cache::discard_temporary(dir,[](std::string_view name) {
@@ -156,15 +256,22 @@ bool build(const std::string& dir,const Id& id,std::atomic<unsigned>& progress,c
     if(stop || (mkdir(dir.c_str(),0700) && errno!=EEXIST) ||
        lstat(dir.c_str(),&st) || !S_ISDIR(st.st_mode) || !cache::Directory(dir)) return false;
     Image image;
-    if(!read_art(image) || stop) return false;
+    if(!read_art(background,image) || stop) return false;
     progress=1;
-    auto icon=crop(image,512,512,350,240,1152,1152);
+    auto icon=official_icon();
+    if(icon.empty()) icon=crop(image,512,512,350,240,1152,1152);
     size_t len=0;
     std::unique_ptr<void,decltype(&mz_free)> png(tdefl_write_image_to_png_file_in_memory(
         icon.data(),512,512,4,&len),mz_free);
     if(!png || !len || len>=2u<<20 || stop) return false;
     progress=2;
     auto bg=crop(image,3840,2160,272,264,2016,1134);
+    Image().swap(image);
+    {
+        Image logo;
+        if(!read_art(title,logo) || stop) return false;
+        add_logo(bg,logo);
+    }
     Bytes dds(dds_size);
     uint32_t head[37]={0x20534444,124,0xa1007,2160,3840,3840*2160,1,1};
     head[19]=32; head[20]=4; head[21]=0x30315844; head[27]=0x1000;
@@ -175,7 +282,7 @@ bool build(const std::string& dir,const Id& id,std::atomic<unsigned>& progress,c
                 dds.data()+148+y*3840,120*3840,nullptr)!=A2B_OK) return false;
         ++progress;
     }
-    Record r{id,1,uint32_t(len),uint32_t(mz_crc32(0,static_cast<uint8_t*>(png.get()),len)),
+    Record r{id,schema,uint32_t(len),uint32_t(mz_crc32(0,static_cast<uint8_t*>(png.get()),len)),
              uint32_t(mz_crc32(0,dds.data(),dds.size()))};
     if(stop || !save(dir+"/icon0.png",png.get(),len) || !save(dir+"/pic0.dds",dds.data(),dds.size()) ||
        !save(dir+"/pic1.dds",dds.data(),dds.size()) || !save(dir+"/art-v1.bin",&r,sizeof r)) return false;
