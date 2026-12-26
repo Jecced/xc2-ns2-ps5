@@ -4,9 +4,9 @@
 #include "clang.hpp"
 #include "nx_flow.hpp"
 #include "nx_products.hpp"
+#include "ordered_jobs.hpp"
 #include <chrono>
-#include <deque>
-#include <future>
+#include <memory>
 #include <stdexcept>
 namespace xc::compiler {
 class NativeJobs {
@@ -15,32 +15,31 @@ class NativeJobs {
     std::string root,prefix;
     unsigned limit;
     NativeProducts* products;
-    std::deque<std::future<Result>> pending;
+    // 队列析构必须早于工作线程会访问的目录、头文件和 products 指针。
+    using Pool=OrderedJobs<Result,5>;
+    std::unique_ptr<Pool> pool;
     void accept(Result r) {
         bytes+=r.object.size();
         hits+=r.hit;
         if(products) products->append(std::move(r.object));
-    }
-    void drain_one() {
-        auto item=std::move(pending.front());
-        pending.pop_front();
-        accept(item.get());
     }
 public:
     size_t units=0,hits=0,bytes=0;
     double blocked=0;
     NativeJobs(std::string dir,std::string header,unsigned jobs,NativeProducts* output=nullptr):
         root(std::move(dir)),prefix(std::move(header)),limit(jobs),products(output) {
-        if(!jobs || jobs>3) throw std::invalid_argument("worker count outside [1,3]");
         prefix+=nx::returnHelpers;
+        if(jobs!=1) pool=std::make_unique<Pool>(jobs);
     }
     NativeJobs(const NativeJobs&)=delete;
     NativeJobs& operator=(const NativeJobs&)=delete;
     void submit(std::string source) {
         if(products) products->check();
         auto start=Clock::now();
-        if(pending.size()>=limit) drain_one();
+        if(limit!=1 && !pool) throw std::logic_error("submitting to finished queue");
+        if(pool && pool->full()) accept(pool->take());
         auto compile=[this,id=units++,code=std::move(source)] {
+            if(products) products->check();
             std::string error;
             std::vector<char> object;
             bool hit=false;
@@ -51,12 +50,15 @@ public:
             return Result{std::move(object),hit};
         };
         if(limit==1) accept(compile());
-        else pending.emplace_back(std::async(std::launch::async,std::move(compile)));
+        else pool->submit(std::move(compile));
         blocked+=std::chrono::duration<double>(Clock::now()-start).count();
     }
     void finish() {
         auto start=Clock::now();
-        while(!pending.empty()) drain_one();
+        if(pool) {
+            while(!pool->empty()) accept(pool->take());
+            pool.reset();
+        }
         blocked+=std::chrono::duration<double>(Clock::now()-start).count();
     }
 };

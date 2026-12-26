@@ -45,7 +45,7 @@ clang++-18 "${flags[@]}" -fuse-ld=lld -Wl,--gc-sections archive-host.o lift-host
 mkdir cache
 for pass in 1 2; do
     status=0
-    /usr/bin/time -f 'real=%e maxrss=%M' ./archive "$input" "$run/cache" >"cache/$pass.log" 2>&1 || status=$?
+    /usr/bin/time -f 'real=%e maxrss=%M' ./archive "$input" "$run/cache" "${XC_TEST_JOBS:-3}" >"cache/$pass.log" 2>&1 || status=$?
     cat "cache/$pass.log"
     [[ $status == 0 || $status == 4 ]] || exit "$status"
     if [[ $pass == 1 ]]; then initial=$status; else [[ $initial == "$status" ]] || exit 7; fi

@@ -9,10 +9,12 @@ int main(int argc,char** argv) try {
     using namespace xc::compiler;
     using Clock=std::chrono::steady_clock;
     auto start=Clock::now();
-    if(argc!=3 || !xc::pack::mount_trial(argv[1],argv[2])) return 2;
+    if((argc!=3 && argc!=4) || !xc::pack::mount_trial(argv[1],argv[2])) return 2;
     const auto len=uintptr_t(_binary_headers_cpp_end)-uintptr_t(_binary_headers_cpp_start);
     if(!len || len>(8u<<20)) return 3;
-    const auto stats=compile_archive(argv[2],std::string(_binary_headers_cpp_start,len),3);
+    const auto workers=argc==4?std::stoul(argv[3]):3;
+    if(!workers || workers>5) return 3;
+    const auto stats=compile_archive(argv[2],std::string(_binary_headers_cpp_start,len),workers);
     const double seconds=std::chrono::duration<double>(Clock::now()-start).count();
     std::printf("functions=%zu/%zu instructions=%zu units=%zu hits=%zu bytes=%zu tables=%zu reused=%zu tableBytes=%zu total=%.3f complete=%d\n",
                 stats.converted,stats.entries,stats.operations,stats.units,stats.hits,stats.bytes,stats.tables,

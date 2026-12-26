@@ -16,6 +16,26 @@ int main() {
     const char* cpp=R"(consteval int size(){return 42;}
         extern "C" int probe(){return size();})";
     using namespace xc::compiler;
+    // 第一片主动等待第四片，确认后面的任务能先执行，结果仍按提交顺序返回。
+    for(auto count:{0u,6u}) {
+        try {OrderedJobs<int,5> invalid(count); assert(false);}
+        catch(const std::invalid_argument&) {}
+    }
+    {
+        std::promise<void> release;
+        auto future=release.get_future();
+        OrderedJobs<int,5> ordered(2);
+        ordered.submit([&]{return future.wait_for(std::chrono::seconds(5))==std::future_status::ready?1:0;});
+        ordered.submit([]()->int{throw std::runtime_error("expected");});
+        ordered.submit([]{return 3;});
+        ordered.submit([&]{release.set_value();return 4;});
+        assert(ordered.full());
+        try {ordered.submit([]{return 5;}); assert(false);} catch(const std::invalid_argument&) {}
+        assert(ordered.take()==1);
+        try {ordered.take(); assert(false);} catch(const std::runtime_error&) {}
+        assert(ordered.take()==3 && ordered.take()==4 && ordered.empty());
+        try {ordered.take(); assert(false);} catch(const std::logic_error&) {}
+    }
     assert(object_cpp20(cpp,b,error) && !b.empty());
     assert(!object(cpp,b,error) && b.empty());
     assert(!object_cpp20("#include \"/etc/passwd\"\n",b,error) && b.empty());
@@ -62,7 +82,7 @@ int main() {
     std::array<uint8_t,32> expected{};
     for(unsigned pass=0;pass<4;++pass) {
         NativeProducts products(progress,stop,3,pass==3);
-        NativeJobs jobs(tmp,header,pass==0?1:3,&products);
+        NativeJobs jobs(tmp,header,pass==0?1:pass==3?5:3,&products);
         jobs.submit("int alpha(){return 1;}");
         jobs.submit("int beta(){return 2;}");
         jobs.submit("int gamma(){return 3;}");
