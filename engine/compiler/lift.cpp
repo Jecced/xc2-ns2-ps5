@@ -199,6 +199,17 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
                 }
                 auto unique=tables->targets(base+start,base+end,base+pos,reg);
                 if(unique.empty()) {
+                    auto inside=[&](const auto& points) {
+                        auto it=points.lower_bound(base+start);
+                        return it!=points.end() && *it<base+end;
+                    };
+                    const auto pad=landing.owner.lower_bound(base+start);
+                    if((pad==landing.owner.end() || pad->first>=base+end) &&
+                       !inside(sites.before) && !inside(sites.middle) &&
+                       tables->argument_tail(base+start,base+end,base+pos,reg)) {
+                        statements[(pos-start)/4]="{ call_indirect(c, "+nx::reg(reg)+"); return; }";
+                        continue;
+                    }
                     // 未能静态推断目标时，保留普通 BR 的运行时地址和当前函数内每个合法指令标签。
                     if(reg>=31 || statements.size()>16384) {resolved=false;break;}
                     localDispatch=true;

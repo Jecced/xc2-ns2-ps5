@@ -2,6 +2,7 @@
 // 参照 nxrecomp/jumptables.py。仅在普通 BR 需要分派时向前查找表项、锚点和索引上界。
 #pragma once
 #include <capstone/capstone.h>
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <set>
@@ -101,6 +102,62 @@ public:
     ~JumpReader() {cs_free(ins,1);cs_close(&handle);}
     JumpReader(const JumpReader&)=delete;
     JumpReader& operator=(const JumpReader&)=delete;
+    // 短函数经 BR 转发参数。跟踪所有可达分支，包含从后续基本块返回的边。
+    // 各路径合流取交集，调用后的寄存器及 32 位写入均不能证明仍是原始地址。
+    bool argument_tail(Addr start,Addr end,Addr pc,unsigned r) {
+        if(start<base || pc<start || pc>=end || end-start>256*4 || ((start|pc|end)&3) ||
+           end-base>bytes.size() || r>=29) return false;
+        std::array<std::optional<uint32_t>,256> incoming{};
+        std::array<Addr,256> queue{};
+        std::array<bool,256> queued{};
+        unsigned begin=0,finish=0;
+        auto merge=[&](Addr to,uint32_t mask) {
+            if(to<start || to>=end) return;
+            auto k=(to-start)/4;
+            auto& at=incoming[k];
+            if(at && (*at&mask)==*at) return;
+            at=at.value_or(mask)&mask;
+            if(!queued[k]) queue[finish++%queue.size()]=to;
+            queued[k]=true;
+        };
+        merge(start,255);
+        while(begin!=finish) {
+            Addr pos=queue[begin++%queue.size()];
+            queued[(pos-start)/4]=false;
+            if(pos==pc) continue;
+            auto state=incoming[(pos-start)/4];
+            auto o=read(pos);
+            if(!o) return false;
+            const auto& op=*o;
+            if(op.kind==ARM64_INS_RET || op.kind==ARM64_INS_RETAB) continue;
+            if(op.kind==ARM64_INS_BR) return false;
+            if(op.kind==ARM64_INS_B || op.kind==ARM64_INS_CBZ || op.kind==ARM64_INS_CBNZ ||
+               op.kind==ARM64_INS_TBZ || op.kind==ARM64_INS_TBNZ) {
+                if(!op.detail.op_count) return false;
+                auto& dest=op[op.detail.op_count-1];
+                if(dest.type!=ARM64_OP_IMM || (dest.imm&3)) return false;
+                auto target=Addr(dest.imm);
+                merge(target,*state);
+                if(op.kind==ARM64_INS_B && op.detail.cc==ARM64_CC_INVALID) continue;
+            }
+            uint32_t mask=*state;
+            cs_regs inputs{},outputs{};
+            uint8_t ni=0,no=0;
+            if(cs_regs_access(handle,ins,inputs,&ni,outputs,&no)!=CS_ERR_OK) return false;
+            for(unsigned k=0;k<no;k++) {
+                int dst=reg(outputs[k]);
+                if(dst>=0) mask&=~(1u<<dst);
+            }
+            if(op.kind==ARM64_INS_BL || op.kind==ARM64_INS_BLR || op.kind==ARM64_INS_SVC) mask=0;
+            if(op.kind==ARM64_INS_MOV && op.detail.op_count==2) {
+                int dst=id(op[0]),src=id(op[1]);
+                if(dst>=0 && dst<29 && src>=0 && src<29 && op[0].reg>=ARM64_REG_X0 &&
+                   op[1].reg>=ARM64_REG_X0 && (*state&(1u<<src))) mask|=1u<<dst;
+            }
+            merge(pos+4,mask);
+        }
+        return (incoming[(pc-start)/4].value_or(0)&(1u<<r))!=0;
+    }
     // 静态函数指针表可能也含函数内部标签。先查重定位，避免将内部跳转误判为尾调用。
     template<class Pointer>
     bool loaded_tail(Addr start,Addr end,Addr pc,unsigned r,Pointer pointer) {

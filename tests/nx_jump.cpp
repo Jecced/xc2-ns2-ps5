@@ -39,4 +39,17 @@ int main() {
     assert(!tail(base+4) && tail(base+16));
     slots[4]=0xe3; slots[5]=0x03; slots[6]=0x40; slots[7]=0xf9; // ldr x3,[sp]
     assert(!tail(base+16));
+    // cbz x0,转发 / mov x1,xzr / retab / 转发: mov x3,x1 / autibsp / br x3
+    const uint32_t route[]={0xb4000060,0xaa1f03e1,0xd65f0fff,0xaa0103e3,0xd50323ff,0xd61f0060};
+    std::vector<uint8_t> path(sizeof route);
+    auto parameter=[&](uint32_t alternate) {
+        std::memcpy(path.data(),route,sizeof route);
+        std::memcpy(path.data()+8,&alternate,4);
+        xc::compiler::nx::JumpReader graph(path,base);
+        return graph.argument_tail(base,base+sizeof route,base+20,3);
+    };
+    assert(parameter(0xd65f0fff));
+    assert(!parameter(0xd503201f)); // 第二条路径改写了参数
+    assert(!parameter(0x17fffffe)); // 回边
+    assert(!parameter(0xd63f0100)); // blr x8
 }
