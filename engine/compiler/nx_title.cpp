@@ -10,6 +10,7 @@
 #include <ps5platform/exec.h>
 #include "nxrt/log.h"
 #include <cstdio>
+#include <cstdlib>
 #define XC_NATIVE_TITLE 1
 #define XC_MANAGED_HOME 1
 #include "launch.hpp"
@@ -97,6 +98,10 @@ int xc2_registered_main(int argc,char** argv) try {
     using namespace xc::compiler;
     const auto* stamp=xc2_rt_build_stamp();
     if(!stamp || std::strcmp(stamp,XC2_BUILD_STAMP) || xc::boot::local_session) return 3;
+    // 在创建 Vulkan 实例之前关闭本进程的 Mesa 磁盘库。首轮生成的驱动缓存可能让
+    // 图形管线缺少顶点阶段。保留着色器包、引擎管线键和 VkPipelineCache 的复用。
+    if(setenv("MESA_SHADER_CACHE_DISABLE","true",1)!=0)
+        throw std::runtime_error("cannot set driver cache policy");
     Title title;
     title.directory=std::string(xc3n2_ps5_writable_root())+"/nup-runtime-v1";
     xc::boot::NativeSession session{&title,Title::cpu,Title::graphics,&title.shaderPath,Title::unwind,&title.inputsReady};
