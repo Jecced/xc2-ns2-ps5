@@ -2,6 +2,7 @@
 // 限制同时驻留的 Clang 实例。每片只保留输出大小及命中状态，产物写入独立试验目录。
 #pragma once
 #include "clang.hpp"
+#include "nx_flow.hpp"
 #include <chrono>
 #include <deque>
 #include <future>
@@ -25,6 +26,7 @@ public:
     NativeJobs(std::string dir,std::string header,unsigned jobs):
         root(std::move(dir)),prefix(std::move(header)),limit(jobs) {
         if(!jobs || jobs>3) throw std::invalid_argument("worker count outside [1,3]");
+        prefix+=nx::returnHelpers;
     }
     NativeJobs(const NativeJobs&)=delete;
     NativeJobs& operator=(const NativeJobs&)=delete;

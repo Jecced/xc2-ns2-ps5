@@ -18,3 +18,18 @@ sdk=${PS5_PAYLOAD_SDK:?}
 "$sdk/bin/prospero-clang++" "${flags[@]}" -O3 -c "$here/engine/compiler/nx_pauth.cpp" -o "$out/pauth.o"
 llvm-nm-18 --undefined-only "$out/pauth.o" | grep -w sceRandomGetRandomNumber
 llvm-nm-18 -D "$sdk/target/lib/libSceRandom.so" | grep -w sceRandomGetRandomNumber
+clang++-18 "${flags[@]}" -I"$here/engine/compiler" "$here/tests/nx_ops.cpp" -o "$out/ops"
+printf '.text\npacibsp\nautibsp\nretab\n' | llvm-mc-18 -triple=aarch64 -mattr=+pauth -filetype=obj > "$out/arm.o"
+"$sdk/bin/llvm-objcopy" -O binary --only-section=.text "$out/arm.o" "$out/arm.bin"
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$here/tests" python3 - "$out" <<'PY'
+from nx_reference import auth
+from pathlib import Path
+import struct
+import subprocess
+import sys
+root = Path(sys.argv[1])
+words = struct.unpack("<III", (root/"arm.bin").read_bytes())
+raw = "".join(f"1000 {word:x}\n" for word in words)
+text = subprocess.check_output([root/"ops"], input=raw, text=True).splitlines()
+assert text == [auth[word] for word in words]
+PY

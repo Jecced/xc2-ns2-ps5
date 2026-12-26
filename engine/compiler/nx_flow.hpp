@@ -3,6 +3,11 @@
 #pragma once
 #include "nx_memory.hpp"
 namespace xc::compiler::nx {
+inline constexpr char returnHelpers[]=R"(
+extern "C" uint64_t xc_pacibsp(uint64_t,uint64_t);
+extern "C" uint64_t xc_autibsp(uint64_t,uint64_t);
+extern "C" void xc_retab(uint64_t,uint64_t);
+)";
 inline string hex_digits(uint64_t a) {
     char buf[16];
     auto end=std::to_chars(buf,buf+sizeof buf,a,16).ptr;
@@ -42,6 +47,12 @@ struct Flow {
         if((w&0x7e000000)==0x34000000) return "if ("+reg(rt,w>>31)+test+branch(19);
         if((w&0x7e000000)==0x36000000)
             return "if ((("+reg(rt)+" >> "+to_string(((w>>26)&32)|((w>>19)&31))+") & 1)"+test+branch(14);
+        if(w==0xd503237f) return "c->x[30] = xc_pacibsp(c->x[30], c->x[31]);";
+        if(w==0xd50323ff) return "c->x[30] = xc_autibsp(c->x[30], c->x[31]);";
+        if(w==0xd65f0fff) {
+            terminates=true;
+            return "return xc_retab(c->x[30], c->x[31]);";
+        }
         if(w==0xd65f03c0) {terminates=true;return "return;";}
         if((w&0xfffffc1f)==0xd63f0000)
             return "{ uint64_t t = "+reg(rn)+"; c->x[30] = "+literal(pc+4)+"; call_indirect(c, t); }";
