@@ -7,6 +7,8 @@
 #include "nx_flow.hpp"
 namespace xc::compiler::nx {
 inline string decode(uint32_t w,uint64_t pc,Flow& flow) {
+    // UDF #imm16 明确触发来宾未定义指令异常。不能把其他未识别的编码归入此类。
+    if((w>>16)==0) return "guest_trap(\"undefined instruction\", "+literal(pc)+");";
     switch((w>>25)&15) {
     case 4: case 6: case 12: case 14:
         if((w&0xbe000000)==0x0c000000) return vector_io(w);

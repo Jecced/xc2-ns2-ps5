@@ -16,7 +16,7 @@ from check_title import profile
 from module_input import module_input
 from nx_reference import auth
 
-groups = {"memory": {4, 6, 12, 14}, "register": {13}, "float": {7, 15},
+groups = {"reserved": {0, 1, 2, 3}, "memory": {4, 6, 12, 14}, "register": {13}, "float": {7, 15},
           "branch": {10, 11}, "integer": {5, 8, 9}}
 selected = set().union(*(groups[key] for key in sys.argv[4:])) if sys.argv[4:] else set().union(*groups.values())
 counts = collections.Counter()

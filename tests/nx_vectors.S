@@ -56,3 +56,4 @@ sqxtun v1.4h, v1.4s
 shrn v2.4h, v3.4s, #16
 rshrn2 v2.8h, v3.4s, #16
 rshrn v3.2s, v3.2d, #32
+udf #0x8002

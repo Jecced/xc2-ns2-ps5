@@ -3,6 +3,11 @@
 #include "vectors.cpp"
 #include <cassert>
 static unsigned failures;
+static uint64_t trap_address=0;
+extern "C" void guest_trap(const char* reason,uint64_t pc) {
+    assert(!std::strcmp(reason,"undefined instruction"));
+    trap_address=pc;
+}
 extern "C" void stx_diag(Ctx*,uint64_t,uint64_t,uint64_t,uint64_t,int) { ++failures; }
 int main() {
     Ctx state{};
@@ -117,4 +122,6 @@ int main() {
     c->v[3].d[0]=UINT64_MAX; c->v[3].d[1]=0x180000000;
     op_55(c);
     assert(!c->v[3].u32[0] && c->v[3].u32[1]==2 && !c->v[3].d[1]);
+    op_56(c);
+    assert(trap_address==4096+56*4);
 }

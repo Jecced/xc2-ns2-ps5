@@ -113,7 +113,8 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
         throw std::invalid_argument("invalid module");
     const uint64_t base=boot::profiles[index].base;
     Nso image(nso);
-    auto rows=boundaries(image,index);
+    std::set<U> discovered;
+    auto rows=boundaries(image,index,&discovered);
     Coverage result;
     std::unique_ptr<nx::JumpReader> tables;
     std::optional<std::map<U,U>> relative;
@@ -186,6 +187,13 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
                 const auto op=image.u32(pos);
                 if((op&0xfffffc1f)!=0xd61f0000) continue;
                 const unsigned reg=(op>>5)&31;
+                // 后发现的入口可能与已有代码重叠。沿用 nxrecomp 的运行时分派，
+                // 不把原函数内的一次间接跳转推断成新入口的尾调用。
+                if(discovered.count(start)) {
+                    if(reg>=31 || statements.size()>16384) {resolved=false;break;}
+                    localDispatch=true;
+                    continue;
+                }
                 if(nx::tail_call(start,pos,reg,[&](U p){return image.u32(p);},[&](U p){
                     return labels.count(base+p) || sites.before.count(base+p) || sites.middle.count(base+p);
                 })) {
@@ -230,7 +238,7 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
         bool guard=false;
         if(!terminates) {
             if(rows.count(end)) calls.insert(base+end);
-            else if(nx::guarded_call(image.u32(end-4))) guard=true;
+            else if(nx::guarded_call(image.u32(end-4)) || (image.u32(end-4)>>16)==0) guard=true;
             else {++result.fallthrough;continue;}
         }
         for(auto target:calls) if(target<base || !rows.count(target-base)) bad=true;

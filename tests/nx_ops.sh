@@ -27,6 +27,7 @@ words = list(struct.iter_unpack("<I", Path("vectors.bin").read_bytes()))
 rows = "".join(f"{i*4+4096:x} {w:x}\n" for i, (w,) in enumerate(words))
 stmts = subprocess.check_output(["./ops"], input=rows, text=True).splitlines()
 assert len(words) == len(stmts) and all(stmts)
+assert subprocess.check_output(["./ops"], input="1000 10000\n1004 2000000\n", text=True) == "\n\n"
 with open("vectors.cpp", "x", encoding="utf-8", newline="\n") as f:
     for i, stmt in enumerate(stmts):
         f.write(f'extern "C" void op_{i}(Ctx* c) {{ {stmt} }}\n')

@@ -3,7 +3,7 @@
 #pragma once
 namespace xc::compiler {
 using Ranges=std::map<uint64_t,uint64_t>;
-static Ranges boundaries(const Nso& n,unsigned index) {
+static Ranges boundaries(const Nso& n,unsigned index,std::set<U>* discovered=nullptr) {
     const U lo=n.h.off[0],hi=lo+n.h.size[0];
     require(!lo && hi>=8 && hi<=n.image.size() && hi%4==0,"bad text");
     auto in=[&](U x){return x<hi && x%4==0;};
@@ -90,6 +90,7 @@ static Ranges boundaries(const Nso& n,unsigned index) {
         const auto next=rows.upper_bound(*it);
         rows[*it]=next==rows.end()?hi:next->first;
     }
+    if(discovered) *discovered=std::move(new_starts);
     return rows;
 }
 }
