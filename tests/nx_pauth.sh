@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -euo pipefail
+ulimit -c 0
+here=$(realpath "$(dirname "$0")/..")
+out=$(mktemp -d)
+trap 'rm -rf -- "$out"' EXIT
+bash "$here/tools/prepare-pauth.sh" "${1:?指定 QEMU v9.2.0 源文件}" "$out"
+echo invalid > "$out/invalid"
+if bash "$here/tools/prepare-pauth.sh" "$out/invalid" "$out" 2>/dev/null; then exit 1; fi
+flags=(-std=c++20 -I"$out" -Wall -Wextra -Werror)
+for mode in -fsanitize=undefined -O3; do
+    clang++-18 "${flags[@]}" "$mode" -fno-sanitize-recover=all -pthread \
+        "$here/engine/compiler/nx_pauth.cpp" "$here/tests/nx_pauth.cpp" -o "$out/test"
+    "$out/test"
+done
+sdk=${PS5_PAYLOAD_SDK:?}
+"$sdk/bin/prospero-clang++" "${flags[@]}" -O3 -c "$here/engine/compiler/nx_pauth.cpp" -o "$out/pauth.o"
+llvm-nm-18 --undefined-only "$out/pauth.o" | grep -w sceRandomGetRandomNumber
+llvm-nm-18 -D "$sdk/target/lib/libSceRandom.so" | grep -w sceRandomGetRandomNumber
