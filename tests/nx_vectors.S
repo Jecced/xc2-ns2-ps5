@@ -57,3 +57,13 @@ shrn v2.4h, v3.4s, #16
 rshrn2 v2.8h, v3.4s, #16
 rshrn v3.2s, v3.2d, #32
 udf #0x8002
+uaddw v1.8h, v1.8h, v2.8b
+umaxv h3, v1.8h
+rev32 v4.8b, v4.8b
+cmlt v5.8h, v1.8h, #0
+ushl v6.4s, v6.4s, v7.4s
+sshl v8.4s, v8.4s, v7.4s
+uabd v9.8b, v2.8b, v4.8b
+uabdl v10.8h, v2.8b, v4.8b
+smin v11.4s, v6.4s, v8.4s
+umax v12.4s, v6.4s, v8.4s

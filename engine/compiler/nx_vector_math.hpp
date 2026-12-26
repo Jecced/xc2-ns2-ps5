@@ -43,6 +43,48 @@ inline string vector_math(uint32_t w) {
                "u"+n+"[k] = std::fabs(S.f"+n+"[k]) >= std::fabs(T.f"+n+"[k]) ? uint"+n+"_t(~0ull) : 0"+finish;
     }
     const auto key=w&0xbf20fc00;
+    if(narrow==0x2e200800 && size<=1) {
+        auto n=to_string(8u<<size),group=to_string(4>>size);
+        return "{ V128 S = "+src+"; V128 r = nx::vzero()"+loop((q?16:8)>>size)+"u"+n+
+               "[k] = S.u"+n+"[(k / "+group+") * "+group+" + ("+group+" - 1 - k % "+group+")]"+finish;
+    }
+    if(narrow==0x0e20a800 && (size<3 || q)) {
+        auto n=to_string(8u<<size);
+        return "{ V128 S = "+src+"; V128 T = "+src+"; V128 r = nx::vzero()"+loop((q?16:8)>>size)+
+               "u"+n+"[k] = (S.s"+n+"[k] < 0) ? uint"+n+"_t(~0ull) : 0"+finish;
+    }
+    if(narrow==0x2e30a800 && (size<2 || (q && size==2))) {
+        auto n=to_string(8u<<size),a=src+".u"+n+"[k]";
+        return "{ uint"+n+"_t s_ = 0; for (int k = 0; k < "+to_string((q?16:8)>>size)+
+               "; k++) s_ = "+a+" > s_ ? "+a+" : s_; V128 r = nx::vzero(); r.u"+n+"[0] = s_"+finish;
+    }
+    auto binary=[&](unsigned lanes) {
+        return "{ V128 S0 = "+src+"; V128 S1 = "+vec(rm)+"; V128 O = "+dst+"; V128 r = nx::vzero()"+loop(lanes);
+    };
+    auto distance=[](const string& a,const string& b) {
+        return a+" > "+b+" ? uint64_t("+a+") - uint64_t("+b+") : uint64_t("+b+") - uint64_t("+a+")";
+    };
+    if(!q && size<3 && (key==0x2e200000 || key==0x2e201000 || key==0x2e202000 || key==0x2e207000)) {
+        auto n=to_string(8u<<size),wide=to_string(16u<<size);
+        auto a="uint64_t(S0.u"+(key==0x2e201000?wide:n)+"[k])",b="uint64_t(S1.u"+n+"[k])";
+        auto expr=key==0x2e207000?distance(a,b):a+(key==0x2e202000?" - ":" + ")+b;
+        return binary(8>>size)+"u"+wide+"[k] = uint"+wide+"_t("+expr+")"+finish;
+    }
+    auto op=key&0xdfffffff;
+    if((size<3 && (op==0x0e206400 || op==0x0e206c00 || key==0x2e207400)) ||
+       ((size<3 || q) && op==0x0e204400)) {
+        auto n=to_string(8u<<size),lane=(u?"u":"s")+n+"[k]",type=(u?"uint":"int")+n+"_t";
+        auto a="S0."+lane,b="S1."+lane;
+        string expr;
+        if(op==0x0e204400) {
+            auto shift="int8_t(S1.u"+n+"[k])",value=(u?"uint64_t(":"int64_t(")+a+")";
+            auto high=u?"0":"("+a+" < 0 ? -1 : 0)";
+            expr=shift+" >= 0 ? ("+shift+" >= "+n+" ? 0 : "+value+" << "+shift+") : ("+
+                 shift+" <= -"+n+" ? "+high+" : "+value+" >> -"+shift+")";
+        } else if(key==0x2e207400) expr=distance(a,b);
+        else expr=a+(op==0x0e206400?" > ":" < ")+b+" ? "+a+" : "+b;
+        return binary((q?16:8)>>size)+lane+" = "+type+"("+expr+")"+finish;
+    }
     const bool halve=(key==0x0e200400 || key==0x0e202400) && size<3;
     const bool element=(w&0xbf00e400)==0x0f00c000;
     if(halve || ((element || (key&0xdfffffff)==0x0e20b400) && (size==1 || size==2))) {
