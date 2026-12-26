@@ -7,7 +7,7 @@ fetch_codec() {
     local name=$1 tag=$2 rev=$3
     if [[ ! -e "$out/$name" ]]; then
         if [[ -n ${XC_MEDIA_MIRROR:-} ]]; then
-            git clone --quiet --no-checkout --no-hardlinks --local "$(realpath "$XC_MEDIA_MIRROR/$name")" "$out/$name"
+            git clone --quiet --no-checkout --no-local "$(realpath "$XC_MEDIA_MIRROR/$name")" "$out/$name"
             git -C "$out/$name" checkout --quiet --detach "$rev"
         else
             git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$tag" \

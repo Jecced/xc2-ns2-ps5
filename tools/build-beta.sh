@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# 用已准备的开源工具链，从干净目录生成原包版更新目录。不接入主机。
+# 用已准备的开源工具链，从干净目录生成原包版安装和更新包。不接入主机。
 set -euo pipefail
 umask 077
 export PYTHONDONTWRITEBYTECODE=1
@@ -38,4 +38,5 @@ bash engine/build.sh "$refs" "$dest/engine"
 bash engine/compiler/title.sh "$dest/engine" "$root/third_party" "$XC_NATIVE_DIR"
 bash engine/link_title.sh "$dest/engine" --native "$dest/link"
 bash tools/package-update.sh "$dest/link" "$dest/native" "$dest/update"
-echo '更新目录验证完成。'
+python3 -B tools/package_beta.py "$dest" "$dest/release"
+echo '安装包和更新包验证完成。'
