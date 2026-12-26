@@ -67,3 +67,20 @@ uabd v9.8b, v2.8b, v4.8b
 uabdl v10.8h, v2.8b, v4.8b
 smin v11.4s, v6.4s, v8.4s
 umax v12.4s, v6.4s, v8.4s
+.arch armv8-a+crypto
+aese v0.16b, v1.16b
+aesd v0.16b, v1.16b
+aesmc v0.16b, v1.16b
+aesimc v0.16b, v1.16b
+sha1h s0, s1
+sha1su1 v0.4s, v1.4s
+sha256su0 v0.4s, v1.4s
+sha1c q0, s1, v2.4s
+sha1p q0, s1, v2.4s
+sha1m q0, s1, v2.4s
+sha1su0 v0.4s, v1.4s, v2.4s
+sha256h q0, q1, v2.4s
+sha256h2 q0, q1, v2.4s
+sha256su1 v0.4s, v1.4s, v2.4s
+pmull v0.1q, v1.1d, v2.1d
+pmull2 v0.1q, v1.2d, v2.2d

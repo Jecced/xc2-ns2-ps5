@@ -137,4 +137,28 @@ int main() {
     op_63(c); op_64(c); op_65(c); op_66(c);
     assert(c->v[9].u8[0]==239 && c->v[10].u16[0]==239);
     assert(c->v[11].s32[1]==-1 && c->v[12].u32[1]==UINT32_MAX);
+    auto verify=[&](void (*op)(Ctx*),V128 expected) {
+        op(c);
+        assert(!std::memcmp(&c->v[0],&expected,sizeof expected));
+    };
+    auto& d=c->v[0];
+    const auto a=c->v[1],b=c->v[2];
+    verify(op_67,nx::aese(d,a));
+    verify(op_68,nx::aesd(d,a));
+    verify(op_69,nx::aesmc(a));
+    verify(op_70,nx::aesimc(a));
+    V128 one{};
+    one.u32[0]=nx::sha1h(a.u32[0]);
+    verify(op_71,one);
+    verify(op_72,nx::sha1su1(d,a));
+    verify(op_73,nx::sha256su0(d,a));
+    verify(op_74,nx::sha1c(d,a.u32[0],b));
+    verify(op_75,nx::sha1p(d,a.u32[0],b));
+    verify(op_76,nx::sha1m(d,a.u32[0],b));
+    verify(op_77,nx::sha1su0(d,a,b));
+    verify(op_78,nx::sha256h(d,a,b));
+    verify(op_79,nx::sha256h2(d,a,b));
+    verify(op_80,nx::sha256su1(d,a,b));
+    verify(op_81,nx::clmul64(a.u64[0],b.u64[0]));
+    verify(op_82,nx::clmul64(a.u64[1],b.u64[1]));
 }

@@ -9,6 +9,25 @@ inline string vector_op(uint32_t w) {
     const unsigned rd=w&31,rn=(w>>5)&31,rm=(w>>16)&31,sz=(w>>22)&1,size=(w>>22)&3;
     const bool q=w&(1u<<30),u=w&(1u<<29),scalar=w&(1u<<28),a=w&(1u<<23);
     if(scalar && !q) return {};
+    // ARMv8 扩展按原寄存器次序调用 nxrecomp/cxx.h。此处只处理指令编码和参数类型。
+    const unsigned extension=(w>>12)&7;
+    if((w&0xffffcc00)==0x4e284800) {
+        static constexpr const char* names[]={"aese","aesd","aesmc","aesimc"};
+        auto d=vec(rd);
+        return d+" = nx::"+names[extension-4]+"("+(extension<6?d+", ":"")+vec(rn)+");";
+    }
+    if((w&0xffffcc00)==0x5e280800 && extension<3) {
+        if(!extension) return "{ V128 r = nx::vzero(); r.u32[0] = nx::sha1h("+vec(rn)+".u32[0]); "+vec(rd)+" = r; }";
+        return vec(rd)+" = nx::"+(extension==1?"sha1su1":"sha256su0")+"("+vec(rd)+", "+vec(rn)+");";
+    }
+    if((w&0xffe08c00)==0x5e000000 && extension<7) {
+        static constexpr const char* names[]={"sha1c","sha1p","sha1m","sha1su0","sha256h","sha256h2","sha256su1"};
+        return vec(rd)+" = nx::"+names[extension]+"("+vec(rd)+", "+vec(rn)+(extension<3?".u32[0]":"")+", "+vec(rm)+");";
+    }
+    if((w&0xbfe0fc00)==0x0ee0e000) {
+        auto lane=".u64["+to_string(q)+"]";
+        return vec(rd)+" = nx::clmul64("+vec(rn)+lane+", "+vec(rm)+lane+");";
+    }
     if(!scalar) {
         auto math=vector_math(w);
         if(!math.empty()) return math;
