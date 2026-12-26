@@ -4,11 +4,67 @@
 #include <cassert>
 #include <cstdio>
 #include <span>
+#include <filesystem>
+#include <fstream>
+#include "../engine/restore_settings.hpp"
+
+// 用实际的合并器读写临时 INI。确认不会替换存档、缓存路径或未知项。
+static void test_restore(const std::filesystem::path& dir) {
+    namespace fs=std::filesystem;
+    using namespace nxrt;
+    using namespace xc::ps5;
+    auto read=[](const fs::path& p) {
+        std::ifstream in(p,std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in),{});
+    };
+    fs::create_directory(dir);
+    const auto path=dir/"xc2ns2.ini", link=dir/"link.ini";
+    std::ofstream(path)<<"# keep\n[FS]\nsave_dir = /keep/progress\n[system]\nlanguage = ja\n"
+        "[XC2]\nnative_res = 0\nfps = 30\nparty_switch = true\n[ps5]\nframegen = 2 ; keep note\n"
+        "[unknown]\nitem = a\n[nvn]\nshader_cache = /keep/cache\n[ps5]\nframegen = 1\n";
+    assert(config_load_file(path.c_str()));
+    config_set("memory","custom","runtime-only");
+    assert(restore_menu_settings());
+    assert(config_get_str("memory","custom")=="runtime-only");
+    assert(config_get_int("ps5","framegen")==0 && resolution_index()==0);
+    const auto first=read(path);
+    assert(first.find("# keep")!=std::string::npos && first.find("; keep note")!=std::string::npos);
+    assert(first.find("runtime-only")==std::string::npos);
+    assert(config_load_file(path.c_str()));
+    for (auto v:menu_defaults) assert(config_get_str(v.section,v.key)==v.value);
+    for (auto v:display_defaults) assert(config_get_str(v.section,v.key)==v.value);
+    assert(config_get_str("fs","save_dir")=="/keep/progress");
+    assert(config_get_str("nvn","shader_cache")=="/keep/cache");
+    assert(config_get_str("unknown","item")=="a");
+    assert(restore_menu_settings() && read(path)==first);
+    fs::create_symlink(path,link);
+    assert(config_load_file(link.c_str()));
+    config_set("ps5","framegen","2");
+    assert(!restore_menu_settings() && config_get_int("ps5","framegen")==2 && read(path)==first);
+    assert(fs::is_symlink(link));
+    fs::remove(link);
+    const std::string corrupt("a\0b",3);
+    std::ofstream(path,std::ios::binary)<<corrupt;
+    assert(config_load_file(path.c_str()));
+    config_set("ps5","framegen","2");
+    assert(!restore_menu_settings() && read(path)==corrupt && config_get_int("ps5","framegen")==2);
+    fs::remove(path);
+    assert(restore_menu_settings() && config_load_file(path.c_str()));
+    for (auto v:menu_defaults) assert(config_get_str(v.section,v.key)==v.value);
+    for (auto v:display_defaults) assert(config_get_str(v.section,v.key)==v.value);
+    assert(!config_has("fs","save_dir") && !config_has("nvn","shader_cache"));
+    fs::remove(path);
+    assert(fs::is_empty(dir));
+    fs::remove(dir);
+    config_set("ps5","framegen","1");
+    assert(!restore_menu_settings() && config_get_int("ps5","framegen")==1 && !fs::exists(dir));
+}
 
 int main(int argc,char** argv) {
     using namespace nxrt;
     using namespace xc::ps5;
-    assert(argc==2);
+    assert(argc==3);
+    test_restore(argv[2]);
     for(bool seed:{false,true}) {
         config_clear();
         if(seed) assert(config_load_file(argv[1]));

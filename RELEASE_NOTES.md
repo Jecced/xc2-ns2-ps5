@@ -8,6 +8,7 @@
 
 - 默认 1440p 内部渲染、4K 输出，目标 60 FPS。支持 TAAU、FSR 3.1、可选自适应帧生成和性能显示。
 - 长按触摸板打开设置并暂停，L1 / R1 切页。按任一肩键配合触摸板可以开关任务导航。中文和英文设置页按系统语言选择。
+- 「系统」页可一次恢复默认设置。确认后关闭帧生成和内置金手指，保留存档与所有缓存。游戏默认 ○ 确认，设置面板固定 × 确认。
 - 支持手柄振动、按键布局、游戏辅助和视频演出字幕。需要外部文件的帧生成功能默认关闭。商业 DLL、帧生成缓存与模型均不包含在内。
 - 修复了着色器转换时丢失条件判断的问题。它会使船体、甲板和人物变成黑色剪影。早期测试版升级时会自动重新编译着色器，无需删除玩家数据。
 - 初装使用自制占位图。若刷新服务不可用，保留原包生成的图标和背景，游戏可继续启动。退出后可用原应用管理器对同一目录重新登记。
@@ -20,6 +21,7 @@ This is a source beta. Supply your own complete Xenoblade Chronicles 2 Switch 2 
 
 - Defaults to 1440p rendering with 4K output and a 60 FPS target. TAAU, FSR 3.1, optional adaptive frame generation and a performance overlay are available.
 - Hold the touchpad to pause and open settings. Use L1 / R1 to change pages. Combine either shoulder button with the touchpad to toggle quest guidance. Settings follow the system language and support Chinese and English.
+- System → Restore defaults asks for confirmation, then turns off frame generation and built-in cheats while preserving saves and caches. Confirm with ○ in gameplay by default and × in settings.
 - Includes vibration, layout options, gameplay assists and cutscene subtitles. Frame generation starts off. No proprietary DLL, frame generation cache or model is bundled.
 - Fixed a missing shader predicate that could turn the ship, deck and characters into black silhouettes. The runtime rebuilds outdated shaders from earlier test builds automatically.
 - The initial icon is an original placeholder. When home refresh is unavailable, the runtime keeps locally generated artwork and continues. Close the game and register the same folder again using the application manager.

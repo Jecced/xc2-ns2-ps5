@@ -43,6 +43,43 @@ bool save_navigation(bool enabled) {
     status_msg=tr("已保存","Saved");
     return true;
 }
+void reset_settings() {
+    namespace fg=xc::ps5;
+    if (!fg::restore_menu_settings()) {
+        status_msg=tr("恢复失败，设置未变","Reset failed. Settings unchanged.");
+        return;
+    }
+    // 确认落盘后才同步各页。启动快照和运行中的图形资源状态仍由原有逻辑管理。
+    sharp_dirty=volume_dirty=vibration_dirty=false;
+    res_idx=fg::resolution_index();
+    fps_idx=1;
+    lang_idx=0;
+    lead_one=boot_warm=true;
+    detailed_log=false;
+    fg::monitor.logging=true;
+    hud_pos=0;
+    last_hud_pos=1;
+    compact_hud=show_frametime=true;
+    fg::method=0;
+    fg::adaptive=fg::low_latency=fg::split_hud=true;
+    fg::select_temporal(1,2);
+    fg::scene_cut();
+    upscale_idx=1;
+    sharp_pct=80;
+    auto es=nxrt::extras::settings();
+    es.upscale.mode=nxrt::extras::UpscaleMode::Fsr1;
+    es.upscale.sharpness=sharp_pct/100.;
+    nxrt::extras::set_settings(es);
+    audio_vol=100;
+    nxrt::audio::set_master_volume(1.f);
+    fg::strength=100;
+    fg::layout=2;
+    fg::nav_mode=1;
+    fg::landmark_hint=fg::nav_banner=false;
+    ::xc2::nav::set_enabled(false);
+    xc::builtin::session.reset();
+    status_msg=tr("已恢复默认值","Defaults restored");
+}
 void handle_shortcuts(bool blocked) {
     const bool open=xc::ps5::open_requested.exchange(false);
     const auto changes=xc::ps5::nav_requests.exchange(0);
@@ -408,23 +445,45 @@ void draw_ps5_menu(const FrameInfo& f) {
             if (choices(tr("游戏语言","Game language"),&lang,langs,12,3) &&
                 save("system","language",language_keys[lang],true)) lang_idx=lang;
             ImGui::TextDisabled("PS5 Port  |  %s",legal_notice.credit_url);
-        ImGui::Separator();
-        if (ImGui::Button(tr("退出到 PS5 主画面","Exit to PS5 home screen"),{-1,0})) ImGui::OpenPopup(tr("退出游戏","Exit game"));
-        if (ImGui::BeginPopupModal(tr("退出游戏","Exit game"),nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::TextUnformatted(tr("未保存的进度会丢失。确认退出吗？","Unsaved progress will be lost. Exit the game?"));
-            if (ImGui::Button(tr("取消","Cancel")) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight,false)) ImGui::CloseCurrentPopup();
-            ImGui::SetItemDefaultFocus();
-            ImGui::SameLine();
-            if (ImGui::Button(tr("确认退出","Exit"))) {
-                flush_sliders();
-                nxrt::nvn::be::gpu::pipeline_cache_save();
-                fg::reporter.close();
-                nxrt::log_flush();
-                sceSystemServiceLoadExec("exit",nullptr);
-                _exit(0);
+            ImGui::Separator();
+            const auto reset=tr("恢复默认值","Restore defaults");
+            const auto button_width=(ImGui::GetContentRegionAvail().x-ImGui::GetStyle().ItemSpacing.x)*.5f;
+            if (ImGui::Button(reset,{button_width,0})) ImGui::OpenPopup(reset);
+            ImGui::SetNextWindowPos({w*.5f,h*.5f},ImGuiCond_Always,{.5f,.5f});
+            ImGui::SetNextWindowSize({std::min(w*.93f,704*ui_scale),0},ImGuiCond_Always);
+            if (ImGui::BeginPopupModal(reset,nullptr,ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+                ImGui::TextUnformatted(tr("恢复所有设置页的默认值并关闭内置金手指。","Reset all settings and disable built-in cheats."));
+                ImGui::TextUnformatted(tr("存档、缓存和外部模组不受影响。","Saves, caches and external mods will be kept."));
+                ImGui::TextDisabled("%s",tr("部分设置重启游戏后生效。","Some settings apply at next launch."));
+                ImGui::Separator();
+                const bool back=ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight,false);
+                const bool cancel=ImGui::Button(tr("取消","Cancel"),{212*ui_scale,0});
+                ImGui::SetItemDefaultFocus();
+                ImGui::SameLine();
+                const bool confirm=ImGui::Button(tr("确认恢复","Restore"),{212*ui_scale,0});
+                if (back || cancel || confirm) {
+                    if (confirm && !back && !cancel) reset_settings();
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::EndPopup();
             }
-            ImGui::EndPopup();
-        }
+            ImGui::SameLine();
+            if (ImGui::Button(tr("退出到 PS5 主画面","Exit to PS5 home screen"),{-1,0})) ImGui::OpenPopup(tr("退出游戏","Exit game"));
+            if (ImGui::BeginPopupModal(tr("退出游戏","Exit game"),nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
+                ImGui::TextUnformatted(tr("未保存的进度会丢失。确认退出吗？","Unsaved progress will be lost. Exit the game?"));
+                if (ImGui::Button(tr("取消","Cancel")) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight,false)) ImGui::CloseCurrentPopup();
+                ImGui::SetItemDefaultFocus();
+                ImGui::SameLine();
+                if (ImGui::Button(tr("确认退出","Exit"))) {
+                    flush_sliders();
+                    nxrt::nvn::be::gpu::pipeline_cache_save();
+                    fg::reporter.close();
+                    nxrt::log_flush();
+                    sceSystemServiceLoadExec("exit",nullptr);
+                    _exit(0);
+                }
+                ImGui::EndPopup();
+            }
         }
         ImGui::Unindent(254*ui_scale);
     }

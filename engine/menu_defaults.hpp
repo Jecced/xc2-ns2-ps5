@@ -9,12 +9,12 @@ struct MenuDefault {
     const char* value;
 };
 inline constexpr MenuDefault menu_defaults[]={
-    {"system","language","auto"},
     {"xc2","fps","60"},
     {"xc2","nav_overlay","false"},
     {"xc2","nav_mode","1"},
     {"xc2","party_switch","false"},
     {"xc2","dual_aegis","false"},
+    {"system","language","auto"},
     {"nvn","present_ahead","1"},
     {"nvn","acquire_wait","true"},
     {"nvn","snapshot_instances","true"},

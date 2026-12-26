@@ -6,6 +6,7 @@
 #include "../engine/scene.hpp"
 #include "../engine/temporal.hpp"
 #include "../engine/runtime_entries.hpp"
+#include "../engine/menu_defaults.hpp"
 #include "../engine/builtin.hpp"
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -69,6 +70,16 @@ using ::config_write_keys;
 int config_get_int(const char* g,const char* k,int fallback) {
     auto it=ini.find(std::string(g)+"."+k);
     return it==ini.end()?fallback:std::stoi(it->second);
+}
+}
+namespace xc::ps5 {
+int restores{};
+bool restore_menu_settings() {
+    ++restores;
+    if (!writable) return false;
+    for (auto v:display_defaults) config_write(v.section,v.key,v.value);
+    for (auto v:menu_defaults) config_write(v.section,v.key,v.value);
+    return true;
 }
 }
 #include "../engine/resolution.hpp"
@@ -304,6 +315,63 @@ int main(int argc,char** argv) {
     assert(s.lang_idx==10 && ini.at("system.language")=="zh-Hans" && s.zh==original_ui);
     choose(s.tr("游戏语言","Game language"),0,12,3);
     assert(!s.lang_idx && ini.at("system.language")=="auto");
+    const auto reset=s.tr("恢复默认值","Restore defaults");
+    auto open_reset=[&] {
+        focus(reset);
+        tap(press);
+        auto* modal=ImGui::FindWindowByName(reset);
+        if (modal) fprintf(stderr,"modal %d active %d size %.1f %.1f scroll %.1f %.1f content %.1f %.1f\n",height,modal->Active,modal->Size.x,modal->Size.y,modal->ScrollMax.x,modal->ScrollMax.y,modal->ContentSize.x,modal->ContentSize.y);
+        assert(modal && modal->Active && modal->ScrollMax.x<.5f && modal->ScrollMax.y<.5f);
+        assert(modal->Pos.x>=0 && modal->Pos.y>=0 && modal->Pos.x+modal->Size.x<=io.DisplaySize.x &&
+               modal->Pos.y+modal->Size.y<=io.DisplaySize.y);
+        assert(GImGui->NavId==modal->GetID(s.tr("取消","Cancel")));
+        tap(next);
+        assert(s.page==4 && s.visible);
+    };
+    ini["fs.save_dir"]="/keep/save";
+    ini["custom.setting"]="custom";
+    ini["xc2.party_switch"]="true";
+    ini["xc2.dual_aegis"]="true";
+    s.lang_idx=10;
+    s.res_idx=2;
+    s.boot_warm=false;
+    s.detailed_log=true;
+    s.sharp_pct=23;
+    s.audio_vol=13;
+    xc::ps5::method=2;
+    xc::ps5::anti_ghost=3;
+    xc::ps5::layout=3;
+    xc::ps5::nav_banner=true;
+    xc::builtin::session.protect=true;
+    xc::builtin::session.exp=8;
+    const auto before=ini;
+    open_reset();tap(press);
+    assert(!xc::ps5::restores && ini==before && s.visible);
+    open_reset();tap(right);tap(ImGuiKey_GamepadFaceRight);
+    assert(!xc::ps5::restores && ini==before && s.visible);
+    writable=false;
+    open_reset();tap(right);tap(press);
+    assert(xc::ps5::restores==1 && ini==before && xc::ps5::method==2 && xc::ps5::anti_ghost==3 &&
+           xc::ps5::layout==3 && xc::ps5::nav_banner && s.audio_vol==13 && s.sharp_pct==23 &&
+           s.lang_idx==10 && s.res_idx==2 && s.detailed_log && xc::builtin::session.exp==8 &&
+           xc::builtin::session.protect && !s.boot_warm && s.page==4);
+    writable=true;
+    open_reset();tap(right);tap(press);
+    assert(xc::ps5::restores==2 && s.page==4 && s.visible);
+    assert(ini.at("fs.save_dir")=="/keep/save" && ini.at("custom.setting")=="custom");
+    assert(ini.at("xc2.dual_aegis")=="false" && ini.at("xc2.party_switch")=="false");
+    assert(!xc::ps5::method && xc::ps5::adaptive && xc::ps5::low_latency && xc::ps5::split_hud);
+    assert(!s.hud_pos && s.compact_hud && s.last_hud_pos==1 && s.show_frametime);
+    assert(!s.res_idx && s.fps_idx==1 && !s.lang_idx && s.lead_one);
+    assert(xc::ps5::layout==2 && xc::ps5::strength==100 && !xc2::nav::enabled());
+    assert(xc::ps5::nav_mode==1 && !xc::ps5::landmark_hint && !xc::ps5::nav_banner);
+    assert(xc::ps5::temporal_mode==1 && xc::ps5::anti_ghost==2 && xc::ps5::temporal_dirty);
+    assert(s.sharp_pct==80 && s.upscale_idx==1 && nxrt::extras::current.upscale.sharpness==0.8 &&
+           nxrt::extras::current.upscale.mode==nxrt::extras::UpscaleMode::Fsr1);
+    assert(s.boot_warm && !s.detailed_log && xc::ps5::monitor.logging);
+    assert(s.audio_vol==100 && nxrt::audio::gain==1.f);
+    assert(!xc::builtin::session.protect && xc::builtin::session.exp==1 && xc::builtin::session.money==1);
+    tap(right);
     focus(s.tr("退出到 PS5 主画面","Exit to PS5 home screen"));tap(press);
     tap(next);assert(s.page==4);
     tap(ImGuiKey_GamepadFaceRight);assert(s.visible);
@@ -345,6 +413,9 @@ int main(int argc,char** argv) {
                 const float full=win->ContentSize.y;
                 frame();frame();
                 assert(win->ContentSize.y==full && !win->ScrollMax.y);
+                open_reset();
+                tap(ImGuiKey_GamepadFaceRight);
+                assert(s.visible && s.page==4 && xc::ps5::restores==2);
             }
             tap(next);
         }
