@@ -15,10 +15,10 @@ bash tools/build-beta.sh "$REFS" --check
 bash tools/build-beta.sh "$REFS" "$OUT"
 ```
 
-预检可同时列出缺失项。构建会从固定平台源码生成启动对象、导入描述和运行库，核对运行库摘要，再编译与链接。不要发布完整构建目录。它包含中间文件、依赖和调试资料。
+预检可同时列出缺失项。构建会从固定平台源码生成启动对象、导入描述和运行库，核对运行库摘要，再编译与链接。通过检查后，初装和更新包位于 `$OUT/release/`。复查可运行 `python3 -B tools/package_beta.py "$OUT" "$OUT/release" --check`。不要发布完整构建目录。它包含中间文件、依赖和调试资料。
 
 ## English
 
 Use a clean checkout on a case-sensitive Linux filesystem, Bash 5 and Python 3.10+ with pyelftools. Install the host tools listed above. Place the two Git repositories named in [stage.py](engine/stage.py) under `REFS` at the pinned revisions. Prepare the external open-source toolchain under `SW_SOURCE` using the pinned Savage Wind sources. Its host tools and target libraries must already exist. See [the preflight](tools/build_inputs.py) for exact paths, revisions and checksums, and [the driver](tools/build-beta.sh) for variable overrides.
 
-Set `XC_QEMU_PAUTH` and `XC_ZSTD_ARCHIVE` to the required QEMU source file and Zstandard archive. Optionally point `BC7ENC_ROOT` and `XC_MEDIA_MIRROR` at local dependencies. Run the two commands above with a new output directory outside every checkout. No game data, personal caches, commercial library or prior installation is used. Keep the build tree private. See [the release checklist](RELEASE.md) for what can be staged.
+Set `XC_QEMU_PAUTH` and `XC_ZSTD_ARCHIVE` to the required QEMU source file and Zstandard archive. Optionally point `BC7ENC_ROOT` and `XC_MEDIA_MIRROR` at local dependencies. Run the two commands above with a new output directory outside every checkout. No game data, personal caches, commercial library or prior installation is used. The two binary archives are in `$OUT/release/`. Recheck them with the command above. Keep the build tree private. See [the release checklist](RELEASE.md) for what can be staged.

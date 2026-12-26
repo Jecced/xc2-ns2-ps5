@@ -1,0 +1,52 @@
+# xc2-ns2-ps5
+
+[简体中文](README.md) · [Build guide](BUILDING.md) · [Test record](VALIDATION.md) · [Sources](SOURCES.md)
+
+A standalone PS5 runtime for Xenoblade Chronicles 2, Switch 2 Edition. **Bring your own complete version 3.0.1 NUP.** The console prepares the seven program modules, shaders and caches on first launch. No PC-side game conversion is required. The current candidate is `v0.1.0-beta.1`. Testing has been on PS5 system software 11.60.
+
+## Pick an archive
+
+| Situation | Filename ending | Action |
+| --- | --- | --- |
+| New installation | `install.zip` | Copy the entire `PPSA89202` directory into `/data/homebrew/`. Register the folder once using your existing application manager. |
+| Update an existing standalone installation | `update.zip` | Save and close the game. Back up the application, settings and saves. Merge the files into the existing application directory, keeping other files in place. |
+| Read or build the project | `source.zip` | Follow the [build guide](BUILDING.md) to prepare the pinned open-source toolchain. |
+
+Use an environment that already supports folder applications. Check your archive against `SHA256SUMS`. Stop if another application uses this title ID. Before updating, confirm that your current installation has `sce_module/libc.prx` and `sce_sys/param.json`. The update omits both and the placeholder icon. **Never replace the whole installation with the update directory.**
+
+## First launch
+
+1. Place one complete 3.0.1 enhanced-edition NUP directly in `/data/xc2-ns2-ps5/`. Spaces, Chinese filenames and any capitalization of `.nup` work. The runtime only searches this directory. If several files match, it checks `input.nup` first.
+2. Keep the console running while the two preparation bars advance. Allow several minutes and leave free storage for local caches. Later starts reuse verified results, even if you rename the same file.
+3. The installer uses an original placeholder. On first run, the runtime tries to prepare the home icon and background from your copy and requests a refresh. It preserves custom images. The system may take time to refresh the home screen.
+4. Defaults are 2560×1440 rendering, 3840×2160 output, TAAU with medium ghosting reduction and a 60 FPS target. Frame generation, performance overlay, navigation and built-in assists start off. Setup and settings use Simplified Chinese for Chinese system languages and English otherwise.
+
+Default saves live in `/data/xc2-ns2-ps5/save/`. Player settings live in `/data/xc2-ns2-ps5/xc2ns2.ini`. If you selected another save directory, back it up separately. The complete read index alone is about 7.9 MiB. Compiled objects, shaders, audio, artwork and read caches use additional space. New scenes can still create pipelines on demand.
+
+## Controls
+
+| Task | Control |
+| --- | --- |
+| Open settings and pause | **Click and hold the touchpad for about 0.65 seconds.** A short click opens the map. Options opens the game's own menu. |
+| Navigate settings | L1 / R1 switch tabs. Use the D-pad or left stick, × to confirm and ○ to go back. Choose your gameplay layout under Controller. |
+| Toggle quest guidance | R1 + touchpad or L1 + touchpad. Quick Settings → Quest guidance also offers the marker and route modes. |
+| Check frame rate | Quick Settings → Performance overlay separates rendered, generated and output FPS. Frame generation has adaptive and low-latency options. |
+| Change graphics | Graphics → Anti-Aliasing & Upscaling offers TAAU, FSR 3.1 or Off. Restart the application to change render resolution. |
+| Language and diagnostics | System controls game language and logging. The panel marks settings that need a restart. |
+
+Wait for the pause indicator when opening settings. The guidance shortcuts leave the game running. Frame generation is optional. MihawkGen requires a matching `network.fgw` and LSFG requires your own authorized `lsfg_spirv.cache` in the same directory as the NUP. Neither is distributed here or generated from your game. No Windows DLL is required.
+
+## Troubleshooting
+
+- **Game missing** — Check the edition, version, download completion, folder depth and extension. The standard edition, extracted directories and unfinished downloads are unsupported.
+- **Repeated slow startup** — Check free space and write permissions. Keep `nup-runtime-v1` and `input.nup.*` even if your NUP has a different name. Preserve your saves.
+- **Low frame rate** — Compare rendered FPS with final output. Dense scenes, first-use pipeline creation and higher resolutions add work. If models flicker, turn off the one-frame submission option and restart. Changing graphics or frame generation may briefly interrupt rendering.
+- **Issue reports** — Include the runtime version, system software, graphics settings, scene and steps. Share only short redacted excerpts from `logs/`. Keep your game, saves, commercial components, caches and device identifiers private. Back up saves before using assists. Awarded items and currency can persist.
+
+## Acknowledgments
+
+Based on [XC2 enhanced edition](https://github.com/weile10000/xc2-ns2-recomp), [Cloudiny's PS5 port](https://github.com/Cloudiny/xc3n2-ps5-recomp), [Savage Wind](https://github.com/bizkut/SavageWindRecomp) and other open-source projects. Quest guidance comes from the XC2 project. Startup, menu and log credits are retained.
+
+The project is licensed under [GPL-3.0-or-later](LICENSE). See [NOTICE](NOTICE), [source details](SOURCES.md) and [third-party licenses](licenses/ThirdParty.txt). This independent project is unaffiliated with Nintendo, MONOLITHSOFT or Sony. Use only a copy you are authorized to use. No game, original artwork, commercial DLL, precompiled game modules or game shader packs are distributed.
+
+[Engineering notes](DEVELOPMENT.md) · [Scope](ACCEPTANCE.md) · [Release checklist](RELEASE.md)
