@@ -171,3 +171,36 @@ def diagnostics(s, once, section):
         key = 'XC_DETAIL_I("vcodec",' + prefix
         s = once(s, key, 'NXLOG_I("vcodec",' + prefix)
     return '#include "detail_log.hpp"\n' + s
+
+
+def audio(s, once, section):
+    # 只处理本作 48 kHz 双声道过场的特定描述符，合法偏移、输入设备和不可读区间沿用原行为。
+    s = '#include "movie_audio.hpp"\n' + s
+    s = once(s, 'struct Entry {', '''struct Entry {
+    bool movie_offset=false;''')
+    s = once(s, '    const uint32_t channels_;', '''    const uint32_t channels_;
+    uint64_t movie_fixed_=0, movie_unreadable_=0;''')
+    s = section(s, '    const bool in_range = d.offset <= d.capacity', '    } else if (d.size) {', '''    const auto src=xc::ps5::movie_samples(dir_==Dir::Out,rate_,channels_,
+        d.buffer,d.capacity,d.size,d.offset);
+    if (src.addr && guest_readable(src.addr,d.size)) {
+        e.samples=src.addr;
+        e.movie_offset=src.corrected;
+''')
+    s = once(s, '    if (readable) std::memcpy(pcm.data(),', '''    // 仅音频线程累加。shutdown 已 join 才取汇总，避免每个包争用一把锁。
+    if (!readable) ++movie_unreadable_;
+    else if (e.movie_offset && !movie_fixed_++)
+        NXLOG_I("audout","movie PCM offset corrected, %llu bytes at buffer start",
+            static_cast<unsigned long long>(n));
+    if (readable) std::memcpy(pcm.data(),''')
+    return once(s, '''    release_all_locked();
+}
+
+void Stream::halt()''', '''    release_all_locked();
+    if (movie_fixed_ || movie_unreadable_) {
+        NXLOG_I("audout","movie PCM corrected=%llu unreadable=%llu",
+            static_cast<unsigned long long>(movie_fixed_),static_cast<unsigned long long>(movie_unreadable_));
+        movie_fixed_=movie_unreadable_=0;
+    }
+}
+
+void Stream::halt()''')

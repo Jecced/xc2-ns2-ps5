@@ -110,6 +110,8 @@ def adapt(path, s, developer=False):
     elif name == "svc_info.cpp":
         s = once(s, 'GetThreadId(handle 0x%x) -> tid %u", h, t->id',
                  'GetThreadId(handle 0x%x) -> tid %llu", h, static_cast<unsigned long long>(t->id)')
+    elif name == "audio_out.cpp" and path.parent.name == "services":
+        s = movie.audio(s, once, section)
     elif name == "video_codec.cpp":
         s = movie.video(s, once, section)
         s = movie.diagnostics(s, once, section)
