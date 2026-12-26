@@ -199,6 +199,7 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
             terminates=flow.terminates;
         }
         if(bad) {++result.unknown;continue;}
+        bool localDispatch=false;
         if(dispatch) {
             bool resolved=true;
             for(U pos=start;pos<end;pos+=4) {
@@ -217,7 +218,12 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
                     continue;
                 }
                 auto unique=tables->targets(base+start,base+end,base+pos,reg);
-                if(unique.empty()) {resolved=false;break;}
+                if(unique.empty()) {
+                    // 未能静态推断目标时，保留普通 BR 的运行时地址和当前函数内每个合法指令标签。
+                    if(reg>=31 || statements.size()>16384) {resolved=false;break;}
+                    localDispatch=true;
+                    continue;
+                }
                 const auto value=nx::reg(reg);
                 auto branch="switch ("+value+") { ";
                 for(auto addr:unique) {
@@ -244,8 +250,9 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
             body+="__attribute__((noinline)) ";
         body+="void "+name+"(Ctx *__restrict c) {\n  c->fn = "+nx::literal(pc)+";\n";
         if(sites.entry.count(pc)) body+="  if (nx_hook_entry(c, "+nx::literal(pc)+")) return;\n";
+        if(localDispatch) body+="  uint64_t jt = 0;\n  const uint64_t lr0 = c->x[30];\n";
         for(auto& text:statements) {
-            if(labels.count(pc)) body+="L_"+nx::hex_digits(pc)+": ";
+            if(localDispatch || labels.count(pc)) body+="L_"+nx::hex_digits(pc)+": ";
             else body+="  ";
             // 跳转到站点也必须执行回调，因此包在标签内。
             bool before=sites.before.count(pc),middle=pc!=base+start && sites.middle.count(pc);
@@ -259,6 +266,12 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
         }
         if(!terminates) body+="  f_"+nx::hex_digits(base+end)+"(c); return;\n";
         else body+="  return;\n";
+        if(localDispatch) {
+            body+="L_dispatch: switch (jt) {\n";
+            for(U target=base+start;target<base+end;target+=4)
+                body+="  case "+nx::literal(target)+": goto L_"+nx::hex_digits(target)+";\n";
+            body+="  default: if (jt == lr0) return; call_indirect(c, jt); return; }\n";
+        }
         body+="}\n";
         if(sink) sink(context,name,body);
         ++result.candidates;
