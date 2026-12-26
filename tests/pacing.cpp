@@ -100,13 +100,15 @@ int main() {
     assert(tones.lookup(2,"",0,detect).xc2 && tones.lookup(2,"",0,detect).xc2 && probes==6);
     ps5::Camera camera;
     float vp[16]{};
+    assert(!camera.jump(nullptr) && !camera.seen_view);
+    assert(!camera.jump(vp) && !camera.seen_view);
     vp[11]=1;
-    assert(!camera.jump(vp));
+    assert(!camera.jump(vp) && camera.seen_view);
     vp[3]=0.1f; vp[11]=0.995f;
     assert(!camera.jump(vp));
     vp[3]=1; vp[11]=0;
     assert(camera.jump(vp) && !camera.jump(vp));
-    assert(!camera.jump(nullptr));
+    assert(!camera.jump(nullptr) && !camera.valid && camera.seen_view);
     vp[3]=-1;
     assert(!camera.jump(vp));
     ps5::History history;

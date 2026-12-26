@@ -237,6 +237,13 @@ public:
         monitor.gpu_sample(start,measured,gpu_ns);
         bool pause=ui_paused || game_paused.load() || home.paused.load();
         if (pause!=monitor.paused) { monitor.paused=pause; monitor.clear_history(); }
+        // 读条与标题之间只有黑底和加载图标。保留游戏实际提交的画面，
+        // 不把这一段送进插帧历史，第一幅有效视图按已有的切镜逻辑重新起步。
+        if (!camera.seen_view) {
+            want_scene=false;
+            history.pause();
+            return;
+        }
         // 原生剧情字幕在最后的界面通道绘制，演出期间始终采集游戏的完整合成图。
         const bool separate=separate_hud(split_hud,pause,in_event.load());
         want_scene=separate;

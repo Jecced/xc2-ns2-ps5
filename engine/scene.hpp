@@ -29,7 +29,8 @@ inline void note_scene(bool paused,bool event) {
 }
 struct Camera {
     float x{},y{},z{};
-    bool valid{},turned{},cut{};
+    // 仅在本次启动首次收到有效透视矩阵后锁存。后续无相机的过场仍可正常合成。
+    bool valid{},turned{},cut{},seen_view{};
     bool jump(const float* vp) {
         turned=cut=false;
         if (!vp) { valid=false; return false; }
@@ -40,7 +41,7 @@ struct Camera {
         // 用单位向量差检测约 0.01 度以上的旋转，避免接近 1 的点积舍入误差。
         float dx=a/len-x,dy=b/len-y,dz=c/len-z;
         turned=valid && !cut && dx*dx+dy*dy+dz*dz>3.04617e-8f;
-        x=a/len; y=b/len; z=c/len; valid=true;
+        x=a/len; y=b/len; z=c/len; seen_view=valid=true;
         return cut;
     }
 };
