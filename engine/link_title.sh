@@ -166,7 +166,8 @@ if (( probe )); then
     exit 0
 fi
 if (( standalone )); then
-    python3 -B "$here/check_native_title.py" xc2.elf "${checks[@]}"
+    python3 -B "$here/check_native_title.py" xc2.elf "${checks[@]}" \
+        --build-root "$root" --build-root "$engine" --build-root "$entry" --build-root "$sw" --build-root "$sdk"
     sha256sum xc2.elf
     exit 0
 fi

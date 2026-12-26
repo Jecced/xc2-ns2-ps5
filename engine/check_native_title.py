@@ -8,13 +8,19 @@ from check_title import check_instrumentation, require
 from elftools.elf.elffile import ELFFile
 
 
-def check(path, bench=False):
+def check(path, bench=False, build_root=()):
     with path.open("rb") as f:
         elf = ELFFile(f)
         require(elf["e_machine"] == "EM_X86_64" and elf["e_type"] == "ET_DYN", "标题架构错误")
         symbols = elf.get_section_by_name(".symtab")
         require(symbols is not None, "缺少用于检查的静态符号表")
         check_instrumentation(elf, symbols, bench, False)
+        # 只检查会一起打包的常量。未封装 ELF 的本地符号表不进入主机程序。
+        roots = [str(p.resolve()).rstrip("/").encode("utf-8") + b"/" for p in build_root]
+        for section in elf.iter_sections():
+            if section.name.startswith(".rodata") and section["sh_flags"] & 2:
+                contents = section.data()
+                require(not any(root in contents for root in roots), "主机程序常量含本机构建路径")
         require(not any(s.name and s["st_shndx"] != "SHN_UNDEF"
                         for s in elf.get_section_by_name(".dynsym").iter_symbols()), "意外的动态导出")
         defs = {s.name for s in symbols.iter_symbols() if s.name and s["st_shndx"] != "SHN_UNDEF"}
@@ -41,4 +47,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path",type=Path)
     parser.add_argument("--bench",action="store_true")
+    parser.add_argument("--build-root", type=Path, action="append", default=[])
     check(**vars(parser.parse_args()))

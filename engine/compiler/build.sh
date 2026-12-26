@@ -19,10 +19,16 @@ for mode in host target; do
     tree=$llvm/$mode
     cxx=clang++-18
     if [[ $mode == target ]]; then cxx=$sdk/bin/prospero-clang++; fi
-    flags=(-std=c++20 -O1 -fno-rtti -ffunction-sections -fdata-sections -I"$here")
+    # LLVM 头文件中的断言使用 __FILE__，编译时去掉本机用户名和构建目录。
+    flags=(-std=c++20 -O1 -fno-rtti -ffunction-sections -fdata-sections -I"$here"
+           "-ffile-prefix-map=$llvm=llvm" "-ffile-prefix-map=$here=compiler")
     "$cxx" "${flags[@]}" -I"$src/clang/include" -I"$tree/tools/clang/include" \
         -I"$src/llvm/include" -I"$tree/include" -c "$here/clang.cpp" -o "clang-$mode.o"
 done
+if LC_ALL=C grep -aFq -e "$llvm/" -e "$here/" clang-target.o; then
+    echo "目标文件仍含编译机路径" >&2
+    exit 1
+fi
 # 与主机程序使用相同版本的编译器库和 PS5 目标，先在本地验证。
 libs=(-Wl,--start-group "$host"/lib/libclang*.a "$host"/lib/libLLVM*.a -Wl,--end-group)
 read -ra system <<<"$("$host/bin/llvm-config" --link-static --system-libs support)"
