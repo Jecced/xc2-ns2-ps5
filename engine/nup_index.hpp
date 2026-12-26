@@ -42,6 +42,13 @@ class NupIndex {
     mutable std::mutex guard;
     std::vector<Row> rows;
     U covered=0,saved=0;
+    // 仅构造时完整读回并通过校验的索引不可变。续建中的表即使写完也保持原锁语义。
+    bool read_only=false;
+    auto read_lock() const {
+        std::unique_lock lock(guard,std::defer_lock);
+        if (!read_only) lock.lock();
+        return lock;
+    }
     bool valid(const Row& r,U start) const {
         return r.start==start && r.length && r.length<=131072 && r.length<=size-start &&
                r.kind<=2 && r.source>=3 && r.source<stored &&
@@ -73,14 +80,14 @@ public:
         tag(e.tag),offset(e.offset),size(e.size),stored(e.stored),
         path(base+".blocks-v1-"+std::to_string(offset)) {
         int fd=open(path.c_str(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
-        if (fd>=0) { restore(fd); close(fd); }
+        if (fd>=0) { read_only=restore(fd) && covered==size; close(fd); }
     }
-    U bytes() const { std::lock_guard lock(guard); return covered; }
+    U bytes() const { auto lock=read_lock(); return covered; }
     U hits() const { return directCount.load(); }
     U copied() const { return directBytes.load(); }
     // 仅完全由原文或重复字节组成的定位窗口能够直接从原包还原。
     bool recoverable(U pos,U len) const {
-        std::lock_guard lock(guard);
+        auto lock=read_lock();
         if (!len || pos>=covered || len>covered-pos) return false;
         auto it=std::upper_bound(rows.begin(),rows.end(),pos,
             [](U at,const Row& row){return at<row.start;});
@@ -97,7 +104,7 @@ public:
         const Row* rowsUsed=local;
         size_t count=0;
         {
-            std::lock_guard lock(guard);
+            auto lock=read_lock();
             if (pos+len>covered) return false;
             auto first=std::upper_bound(rows.begin(),rows.end(),pos,
                 [](U at,const Row& row){return at<row.start;});
@@ -109,7 +116,9 @@ public:
                 ++end;
             }
             count=end-first;
-            if (count<=16) std::copy(first,end,local);
+            // 完整表由当前对象持有，不会扩容；部分表仍需在释放锁前复制记录。
+            if (read_only) rowsUsed=&*first;
+            else if (count<=16) std::copy(first,end,local);
             else { extra.assign(first,end); rowsUsed=extra.data(); }
         }
         auto dst=static_cast<uint8_t*>(out);
@@ -149,6 +158,7 @@ public:
         return true;
     }
     void note(U pos,U source,unsigned len,unsigned kind) {
+        if (read_only) return;
         std::lock_guard lock(guard);
         Row row{pos,source,len,kind};
         if (rows.size()>=maxRows || !valid(row,covered) ||
@@ -157,6 +167,7 @@ public:
     }
     // 在挂载后进度检查或后台扫描结束时发布。部分索引也只能覆盖已验证的前缀。
     bool publish() {
+        if (read_only) return false;
         std::lock_guard lock(guard);
         if (!covered || saved==covered) return false;
         auto tmp=path+".partial";
