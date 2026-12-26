@@ -20,6 +20,7 @@ import pacing
 import movie
 import home_pause
 import movie_crop
+import vertex_input
 
 
 def once(text, old, new):
@@ -98,6 +99,8 @@ def adapt(path, s):
         # 同一 G-buffer 通道内通常复用深度纹理，保持已有强引用，避免逐次绘制先增再减。
         s = once(s, "        g_scene_depth = replay_host_depth_tex_ref();",
                  "        if (g_scene_depth.get() != depth_tex) g_scene_depth = replay_host_depth_tex_ref();")
+    elif name == "nvn_spirv_patch.cpp":
+        s = vertex_input.apply(s, once)
     elif name == "nvn_pipeline.cpp":
         s = cache.pipeline(s, once, section)
     elif name == "nvn_prewarm.cpp":
