@@ -23,7 +23,11 @@ struct Flow {
     uint64_t start,end;
     uint64_t label=0,call=0;
     bool jumps=false,calls=false,dispatch=false,terminates=false;
-    bool extraAuth=false,storeTag=false;
+    bool extraAuth=false,storeTag=false,metadata=false;
+    string metadata_pc(unsigned rd) {
+        metadata=true;
+        return put(rd,"xc_metadata_pc("+reg(rd)+")");
+    }
     string authenticate(unsigned rd,unsigned modifier,bool verify,bool keyB) {
         extraAuth=!keyB;
         const char* helper=verify?(keyB?"xc_autibsp":"xc_autia"):(keyB?"xc_pacibsp":"xc_pacia");
@@ -59,6 +63,7 @@ struct Flow {
         if((w&0x7e000000)==0x34000000) return "if ("+reg(rt,w>>31)+test+branch(19);
         if((w&0x7e000000)==0x36000000)
             return "if ((("+reg(rt)+" >> "+to_string(((w>>26)&32)|((w>>19)&31))+") & 1)"+test+branch(14);
+        if(w==0xd50320ff) return metadata_pc(30);
         if(w==0xd503237f) return "c->x[30] = xc_pacibsp(c->x[30], c->x[31]);";
         if(w==0xd50323ff) return "c->x[30] = xc_autibsp(c->x[30], c->x[31]);";
         if(w==0xd503233f || w==0xd50323bf) return authenticate(30,31,w==0xd50323bf,false);

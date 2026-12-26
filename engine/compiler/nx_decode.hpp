@@ -22,6 +22,7 @@ inline string decode(uint32_t w,uint64_t pc,Flow& flow) {
     case 5: case 8: case 9: return integer(w,pc);
     case 10: case 11: return flow.instruction(w,pc);
     case 13:
+        if((w&0xffffffe0u)==0xdac143e0u) return flow.metadata_pc(w&31);
         if((w&0xffe0fc00u)==0x9ac03000u) {
             flow.extraAuth=true;
             return put(w&31,"xc_pacga("+reg(w>>5&31)+", "+reg(w>>16&31,true,true)+")");

@@ -23,6 +23,7 @@ extended.update({
     0xd50323bf: "c->x[30] = (uint64_t)(xc_autia(c->x[30], c->x[31]));",
     0xd503219f: "c->x[17] = (uint64_t)(xc_autia(c->x[17], c->x[16]));",
     0xd50321df: "c->x[17] = (uint64_t)(xc_autibsp(c->x[17], c->x[16]));",
+    0xd50320ff: "c->x[30] = (uint64_t)(xc_metadata_pc(c->x[30]));",
 })
 
 
@@ -39,7 +40,9 @@ def expected_extension(word):
     helpers = dict(pacia="xc_pacia", pacib="xc_pacibsp", autia="xc_autia", autib="xc_autibsp", pacga="xc_pacga")
     for inst in cs.disasm(word.to_bytes(4, "little"), 0):
         if inst.mnemonic not in helpers:
-            break
+            if inst.mnemonic != "xpaci":
+                break
+            helpers["xpaci"] = "xc_metadata_pc"
         names = [inst.reg_name(op.reg) for op in inst.operands]
         def operand(name):
             if name == "xzr":
@@ -47,7 +50,9 @@ def expected_extension(word):
             n = {"sp": "31", "lr": "30", "fp": "29"}.get(name, name[1:])
             return f"c->x[{int(n)}]"
         dest, *args = map(operand, names)
-        if len(args) == 1:
+        if inst.mnemonic == "xpaci":
+            args = [dest]
+        elif len(args) == 1:
             args.insert(0, dest)
         call = helpers[inst.mnemonic] + "(" + ", ".join(args) + ")"
         result = f"(void)({call});" if dest == "0ULL" else f"{dest} = (uint64_t)({call});"
