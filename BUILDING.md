@@ -22,3 +22,27 @@ bash tools/build-beta.sh "$REFS" "$OUT"
 Use a clean checkout on a case-sensitive Linux filesystem, Bash 5 and Python 3.10+ with pyelftools. Install the host tools listed above. Place the two Git repositories named in [stage.py](engine/stage.py) under `REFS` at the pinned revisions. Prepare the external open-source toolchain under `SW_SOURCE` using the pinned Savage Wind sources. Its host tools and target libraries must already exist. See [the preflight](tools/build_inputs.py) for exact paths, revisions and checksums, and [the driver](tools/build-beta.sh) for variable overrides.
 
 Set `XC_QEMU_PAUTH` and `XC_ZSTD_ARCHIVE` to the required QEMU source file and Zstandard archive. Optionally point `BC7ENC_ROOT` and `XC_MEDIA_MIRROR` at local dependencies. Run the two commands above with a new output directory outside every checkout. No game data, personal caches, commercial library or prior installation is used. The two binary archives are in `$OUT/release/`. Recheck them with the command above. Keep the build tree private. See [the release checklist](RELEASE.md) for what can be staged.
+
+## 固定工具链来源 / Pinned toolchain sources
+
+实际构建分为宿主工具和 PS5 目标库两层。固定上游版本以 [ps5/deps.lock](https://github.com/bizkut/SavageWindRecomp/blob/9abe0fb672ad3394cef85037640ef05edefb1183/ps5/deps.lock) 和 [来源记录](https://github.com/bizkut/SavageWindRecomp/blob/9abe0fb672ad3394cef85037640ef05edefb1183/ps5/release/SOURCE.txt) 为依据。本项目只取所需组件。下表给出目标库源码与构建脚本，完整的上游游戏构建步骤无需执行。
+
+The table lists public inputs for the host tools and target libraries. Use the specified revisions. You only need these components and their dependencies. Do not copy another game's installation into the build tree.
+
+| 组件 / Component | 来源和构建入口 / Source and recipe |
+| --- | --- |
+| SDK | [v0.42 的源码](https://github.com/ps5-payload-dev/sdk/tree/4eb701204fc3f8d31e84cf8ca272974e2be9c867) 和 [平台层](https://github.com/bizkut/ps5-forever-sdk/tree/fdb2763789a50a4fcc9a98dcae13f5e336c6a1ee)。按锁文件放在 `SW_SOURCE` 的同级目录 `forever/PS5_PayloadSDK`，使用 [setup-deps.sh](https://github.com/bizkut/SavageWindRecomp/blob/9abe0fb672ad3394cef85037640ef05edefb1183/ps5/tools/setup-deps.sh)。保留可核验的 Git 对象 |
+| Mesa RADV | [Mesa](https://github.com/bizkut/ps5-forever-mesa/tree/f10c4bac9b71c45a4c794ecc3c227eb6f6a56361) 加 [构建说明及三个补丁](https://github.com/bizkut/ps5-forever/tree/a5f0b29e31153afa13d6462481fb651cfaac650a/ps5/radv)、[交叉编译参数](https://github.com/bizkut/ps5-forever-vulkan/tree/2cf759774168c9f99e9af1b1d87934fb98d8229e) 和 [路径处理](https://github.com/bizkut/SavageWindRecomp/blob/9abe0fb672ad3394cef85037640ef05edefb1183/ps5/tools/meson-radv.sh)。校验 `libvulkan_radeon.ps5.a` |
+| 编译器 / Compiler | [LLVM 和 Clang 18.1.8 构建脚本](https://github.com/bizkut/SavageWindRecomp/blob/9abe0fb672ad3394cef85037640ef05edefb1183/ps5/tools/build-llvm-ps5.sh)。另需 [compiler-rt](https://github.com/llvm/llvm-project/tree/llvmorg-18.1.3/compiler-rt)，本次宿主机为 Ubuntu 的 `libclang-rt-18-dev` 版本 `1:18.1.3-1ubuntu1` |
+| 编译依赖 / Compiler libraries | [Capstone](https://github.com/bizkut/SavageWindRecomp/blob/9abe0fb672ad3394cef85037640ef05edefb1183/ps5/tools/build-capstone-ps5.sh) 取 5.0.9 源码发行版。[shaderc](https://github.com/bizkut/SavageWindRecomp/blob/9abe0fb672ad3394cef85037640ef05edefb1183/ps5/tools/build-shaderc.sh) 取 v2026.3 和其 DEPS 指定的三个依赖 |
+| 其他输入 / Other inputs | [QEMU 9.2.0 源文件](https://github.com/qemu/qemu/blob/v9.2.0/target/arm/tcg/pauth_helper.c)、[Zstandard 1.5.7 标签归档](https://github.com/facebook/zstd/archive/refs/tags/v1.5.7.tar.gz)、[MihawkGen 的 framegen 源码](https://github.com/mihawk-99/PS5_MihawkGen/tree/c57232a9f16bcb6df5fe07c9bb631518f2b1cc0e/framegen)。`MIHAWK_ROOT` 指向含 framegen 的父目录，不使用模型文件 |
+
+## 回归测试 / Local regression
+
+```bash
+bash tools/check-beta.sh "$OUT" "$NEW_TEST_DIR"
+```
+
+可选的 Vulkan 回退测试还需要可用的宿主 Vulkan 驱动。设置 `XC_TEST_VULKAN=1`、`MIHAWK_ROOT` 和 `VK_INCLUDE` 即可。检查程序仅在电脑运行，不连接主机。链接图和静态库抽取记录包含本机路径，留在构建目录。可公开的 `linked-libraries.tsv` 只含最终链接图中的库名、成员名计数以及摘要。静态库中同名成员只计一次，直接输入的对象及早期合并对象不在此表内。署名和对应源码另按 [来源表](SOURCES.md) 核对。
+
+For the optional host Vulkan fallback test, set `XC_TEST_VULKAN=1`, `MIHAWK_ROOT` and `VK_INCLUDE`. The suite runs locally without a console or a game. Keep raw maps private. The sanitized TSV lists archive names, distinct member name counts and hashes from the final link only. Earlier combined inputs and loose objects are covered separately in [SOURCES.md](SOURCES.md).

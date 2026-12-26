@@ -35,6 +35,8 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
             auto result=art::install("/data/homebrew/PPSA89202/sce_sys",setup.art_dir,
                                      pack::catalog().archive_id,art::register_title);
             if(result==art::Result::registered) NXLOG_I("package","home registration accepted, shell unverified");
+            else if(result==art::Result::declined)
+                NXLOG_W("package","home art ready, registration unavailable. Refresh PPSA89202 with the application manager");
             else if(result!=art::Result::unmanaged)
                 NXLOG_W("package","home registration pending status=%d",int(result));
         } catch (...) { NXLOG_W("package","home registration failed"); }

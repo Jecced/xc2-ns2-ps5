@@ -67,7 +67,8 @@ for ((i=0;i<${#link_flags[@]};i++)); do
 done
 if (( standalone )); then
     "$sdk/bin/ld.lld" -r "$engine/bin/joined.o" "$entry/native-entry.o" -o host-check.o
-    flags+=(--wrap=create_mspace)
+    # 留在构建目录供分发前核对实际静态库成员，链接图含本机路径，不进安装包。
+    flags+=(--wrap=create_mspace --why-extract=archive-members.tsv --Map=link-map.txt)
     libs+=("$sw/.deps/ps5/shaderc/lib/libshaderc_combined.a" "$sw/build/ps5/capstone/libcapstone.a"
            --start-group "$sw"/build/ps5/llvm/target/lib/lib{clang,LLVM}*.a --end-group)
 elif (( probe )); then

@@ -64,5 +64,8 @@ def check(work, dev):
 
 if __name__ == "__main__":
     check(sys.argv[1], False)
-    check(sys.argv[2], True)
-    print("正式版与开发版输入、渲染、读取和监测路径隔离通过")
+    if sys.argv[2] == "--release-only":
+        print("正式版输入、渲染、读取和监测路径检查通过")
+    else:
+        check(sys.argv[2], True)
+        print("正式版与开发版输入、渲染、读取和监测路径隔离通过")

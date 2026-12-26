@@ -3,14 +3,16 @@
 #include "paths.hpp"
 #ifdef XC_MANAGED_HOME
 #include "home_art.hpp"
+#include "home_register.hpp"
 extern "C" int sceAppInstUtilInitialize();
 extern "C" int sceAppInstUtilAppInstallTitleDir(const char*,const char*,void*);
 extern "C" int sceAppInstUtilTerminate();
 static int register_home_art() {
-    int rc=sceAppInstUtilInitialize();
-    if(rc) return rc;
-    rc=sceAppInstUtilAppInstallTitleDir("PPSA89202","/data/homebrew/",nullptr);
-    sceAppInstUtilTerminate();
+    // 通过易失槽读取实际函数地址，避免优化器依据非弱函数声明折叠空值检查。
+    xc::art::Init volatile init=sceAppInstUtilInitialize;
+    xc::art::Submit volatile submit=sceAppInstUtilAppInstallTitleDir;
+    xc::art::Term volatile term=sceAppInstUtilTerminate;
+    const int rc=xc::art::refresh({init,submit,term});
     std::fprintf(stderr,"XC2: home registration result=%08x\n",unsigned(rc));
     return rc;
 }

@@ -37,6 +37,7 @@ bash tools/prepare_platform.sh "$TITLE_BUILD"
 bash engine/build.sh "$refs" "$dest/engine"
 bash engine/compiler/title.sh "$dest/engine" "$root/third_party" "$XC_NATIVE_DIR"
 bash engine/link_title.sh "$dest/engine" --native "$dest/link"
+python3 -B tools/link_inventory.py "$dest/link"
 bash tools/package-update.sh "$dest/link" "$dest/native" "$dest/update"
 python3 -B tools/package_beta.py "$dest" "$dest/release"
 echo '安装包和更新包验证完成。'
