@@ -43,6 +43,10 @@ The table lists public inputs for the host tools and target libraries. Use the s
 bash tools/check-beta.sh "$OUT" "$NEW_TEST_DIR"
 ```
 
+设置 `XC_TEST_SHADERS=1` 可同时检测着色器条件输出。该测试需要 Linux 宿主的 `libshaderc.so.1`、`spirv-opt` 和 `spirv-val`。它从合成指令开始，经过正式转换和编译，再检查实际写入的六组深度值，不读取原包或截图。
+
+Set `XC_TEST_SHADERS=1` to test shader predicates with host `libshaderc.so.1`, `spirv-opt` and `spirv-val`. The test compiles synthetic fragment programs and checks six depth results without game data.
+
 可选的 Vulkan 回退测试还需要可用的宿主 Vulkan 驱动。设置 `XC_TEST_VULKAN=1`、`MIHAWK_ROOT` 和 `VK_INCLUDE` 即可。检查程序仅在电脑运行，不连接主机。链接图和静态库抽取记录包含本机路径，留在构建目录。可公开的 `linked-libraries.tsv` 只含最终链接图中的库名、成员名计数以及摘要。静态库中同名成员只计一次，直接输入的对象及早期合并对象不在此表内。署名和对应源码另按 [来源表](SOURCES.md) 核对。
 
 For the optional host Vulkan fallback test, set `XC_TEST_VULKAN=1`, `MIHAWK_ROOT` and `VK_INCLUDE`. The suite runs locally without a console or a game. Keep raw maps private. The sanitized TSV lists archive names, distinct member name counts and hashes from the final link only. Earlier combined inputs and loose objects are covered separately in [SOURCES.md](SOURCES.md).
