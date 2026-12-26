@@ -39,7 +39,7 @@ class Preload {
     bool failed=true;
     static bool closeFile(FILE*& f) {
         if(!f) return false;
-        bool ok=std::fflush(f)==0 && !std::ferror(f);
+        bool ok=std::fflush(f)==0 && !std::ferror(f) && !fsync(fileno(f));
         if(std::fclose(f)) ok=false;
         f=nullptr;
         return ok;
@@ -56,6 +56,8 @@ public:
         closeFile(table);
         closeFile(pack);
         if(!tmp.empty()) {
+            unlink((tmp+"/programs.bin").c_str());
+            unlink((tmp+"/source.bin").c_str());
             unlink((tmp+"/spirv/results.tsv").c_str());
             unlink((tmp+"/spirv.preload.pack").c_str());
             rmdir((tmp+"/spirv").c_str());
@@ -110,13 +112,16 @@ public:
         failed=false;
         return true;
     }
-    bool finish() {
+    bool finish() {return finish([](const std::string&){return true;});}
+    template<class Seal>
+    bool finish(Seal seal) {
         if(failed || entries.size()!=12137) return false;
         failed=true;
         header.count=uint32_t(entries.size());
         if(std::fwrite(entries.data(),sizeof(Entry),entries.size(),pack)!=entries.size() ||
            std::fseek(pack,0,SEEK_SET) || std::fwrite(&header,1,sizeof header,pack)!=sizeof header ||
-           !closeFile(pack) || !closeFile(table) || !vacant() || std::rename(tmp.c_str(),path.c_str())) return false;
+           !closeFile(pack) || !closeFile(table) || !seal(tmp) || !vacant() ||
+           std::rename(tmp.c_str(),path.c_str())) return false;
         tmp.clear();
         return true;
     }
