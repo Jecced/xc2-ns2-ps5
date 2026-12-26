@@ -12,10 +12,12 @@ from check_title import profile
 
 total = 0
 row_count = 0
+site_count = 0
 for name, base in profile(nx / "games/xc2ns2/config.py")[1]:
     image = Image.from_nso((exefs / name).read_bytes(), base)
     frames, cies = eh.all_fdes(image)
     reader = eh.Reader(image)
+    action_base = 0
     for frame in frames:
         start, length = frame.insns
         expected = [name, frame.start, frame.end, frame.lsda, start, start + length]
@@ -33,6 +35,19 @@ for name, base in profile(nx / "games/xc2ns2/config.py")[1]:
             if sys.stdin.readline().split() != list(map(str, expected)):
                 raise ValueError(f"{name} 栈规则不一致，已通过 {row_count} 行")
             row_count += 1
+        if frame.lsda:
+            sites, actions, types, specs = eh.parse_lsda_ex(reader, image, frame)
+            keys = sorted(actions)
+            for site in sites:
+                index = action_base + keys.index(site.action) + 1 if site.action else 0
+                expected = [base+site.start, site.len, base+site.pad if site.pad else 0, index]
+                if index:
+                    filt, nxt = actions[site.action]
+                    expected.extend((filt, nxt, *types[filt-1]))
+                if sys.stdin.readline().split() != list(map(str, expected)):
+                    raise ValueError(f"{name} 调用点不一致，已通过 {site_count} 项")
+                site_count += 1
+            action_base += len(actions)
 if not total or sys.stdin.readline():
     raise ValueError("帧数量不一致")
-print("一致的帧表项", total, "栈规则", row_count)
+print("一致的帧表项", total, "栈规则", row_count, "调用点", site_count)

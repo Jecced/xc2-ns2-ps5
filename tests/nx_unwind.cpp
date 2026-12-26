@@ -3,7 +3,7 @@
 #include "dump.cpp"
 #include "module_bind.hpp"
 #include "nx_unwind.hpp"
-#include "nx_cfi.hpp"
+#include "nx_exception.hpp"
 #include <cassert>
 namespace eh=xc::compiler::unwind;
 static void negative() {
@@ -29,6 +29,16 @@ static void negative() {
     const uint8_t bad[]={11};
     f.limit=1;
     assert(rejects([&]{eh::Cfi{}.append(bad,0,f);}));
+    uint8_t table[]={0,255,255,1,4,0,4,4,0};
+    f.lsda=1;
+    eh::Calls calls;
+    calls.append(table,0x1000,f);
+    assert(calls.sites.size()==1 && calls.sites.front().pad==0x1004);
+    table[8]=1;
+    assert(rejects([&]{eh::Calls{}.append(table,0,f);}));
+    table[8]=0;
+    table[7]=8;
+    assert(rejects([&]{eh::Calls{}.append(table,0,f);}));
 }
 int main(int argc,char** argv) try {
     if(argc!=2) return 2;
@@ -41,13 +51,16 @@ int main(int argc,char** argv) try {
         Nso image(bytes);
         auto records=eh::frames(image);
         size_t lsda=0;
-        eh::Cfi cfi;
+        eh::ExceptionTable table(image,spec.base);
+        auto abi=table.view();
+        const auto& cfi=table.cfi();
+        const auto& calls=table.exceptions();
+        size_t move=0,frame=0;
         for(auto& f:records) {
             std::cout<<spec.name<<" "<<f.start<<" "<<f.end<<" "<<f.lsda<<" "<<f.program<<" "<<f.limit<<"\n";
-            auto first=cfi.rows.size();
-            auto move=cfi.moves.size();
-            cfi.append(image.image,spec.base,f);
-            for(auto i=first;i<cfi.rows.size();i++) {
+            auto& desc=abi.fdes[frame++];
+            assert(desc.start==spec.base+f.start && desc.end==spec.base+f.end);
+            for(auto i=desc.row_first;i<desc.row_first+desc.row_count;i++) {
                 auto& row=cfi.rows[i];
                 std::cout<<row.pc<<" "<<unsigned(row.cfa_reg)<<" "<<row.cfa_off;
                 for(unsigned j=0;j<row.nsaved;j++) {
@@ -58,10 +71,21 @@ int main(int argc,char** argv) try {
                     std::cout<<" "<<unsigned(cfi.moves[move++].to)<<" reg";
                 std::cout<<"\n";
             }
+            for(unsigned k=0;k<desc.site_count;k++) {
+                const auto& site=abi.sites[desc.site_first+k];
+                std::cout<<site.start<<" "<<site.len<<" "<<site.pad<<" "<<site.action;
+                if(site.action) {
+                    auto& action=abi.actions[site.action-1];
+                    auto type=desc.type_first+action.filter-1;
+                    std::cout<<" "<<action.filter<<" "<<action.next<<" "<<abi.types[type]<<" "<<abi.type_syms[type];
+                }
+                std::cout<<"\n";
+            }
             lsda+=f.lsda!=0;
         }
         std::cerr<<spec.name<<" frames="<<records.size()<<" lsda="<<lsda<<" rows="<<cfi.rows.size()
-                 <<" saved="<<cfi.saved.size()<<" moves="<<cfi.moves.size()<<"\n";
+                 <<" saved="<<cfi.saved.size()<<" moves="<<cfi.moves.size()
+                 <<" sites="<<calls.sites.size()<<" actions="<<calls.actions.size()<<"\n";
     }
     return std::cout.flush()?0:4;
 } catch(const std::exception& e) {
