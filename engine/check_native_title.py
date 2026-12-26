@@ -24,7 +24,7 @@ def check(path, bench=False):
         require("sysctl" in imports and "sceRandomGetRandomNumber" not in imports, "主机随机源依赖错误")
         require("destroy_mspace" not in defs | imports, "堆可能提前销毁，不能登记为进程常驻堆")
         required = {"main", "xc2_rt_main", "xc2_rt_build_stamp", "xc2_rt_set_modules",
-                    "__wrap_create_mspace", "create_mspace", "mspace_trim",
+                    "__wrap_create_mspace", "create_mspace", "mspace_trim", "mspace_mallopt",
                     "xc_gamecode_link", "ps5_exec_alloc", "ps5_exec_protect", "ps5_exec_free",
                     "LLVMInitializeX86Target",
                     "shaderc_compile_into_spv", "maxwell_translate", "xc_encoder_ZSTD_compress",

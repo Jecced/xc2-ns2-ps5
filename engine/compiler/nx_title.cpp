@@ -21,7 +21,10 @@
 static constinit xc::compiler::StartupHeaps startup_heaps;
 extern "C" void* __real_create_mspace(size_t,int);
 extern "C" int mspace_trim(void*,size_t);
+extern "C" int mspace_mallopt(int,int);
+using TitleHeap=xc::compiler::HeapTuning<mspace_mallopt>;
 extern "C" void* __wrap_create_mspace(size_t capacity,int locked) {
+    TitleHeap::before_create();
     auto* space=__real_create_mspace(capacity,locked);
     startup_heaps.remember(space,capacity,locked);
     return space;
@@ -48,6 +51,8 @@ struct Title {
         const auto stats=startup_heaps.trim(mspace_trim);
         const auto elapsed=std::chrono::steady_clock::now()-start;
         ps5_heap_stats(&after);
+        NXLOG_I("program","heap policy active=%d grow_mib=%d direct_mib=%d segments=%u after=%u",
+            int(TitleHeap::applied),TitleHeap::growMiB,TitleHeap::directMiB,before.segments,after.segments);
         NXLOG_I("program","heap trim visited=%u released=%u before_mib=%zu after_mib=%zu time_ms=%.2f",
             stats.visited,stats.released,before.mapped_bytes>>20,after.mapped_bytes>>20,
             std::chrono::duration<double,std::milli>(elapsed).count());
