@@ -80,8 +80,8 @@ int main(int argc,char** argv) try {
         if(!stream) return 5;
         std::vector<uint8_t> bytes(std::istreambuf_iterator<char>{stream},{});
         auto r=xc::compiler::native_units(i,bytes,p.collect,&p,read_sites(name));
-        std::fprintf(stderr,"%s candidates=%zu/%zu ops=%zu unsupported=%zu indirect=%zu end=%zu unresolved=%zu stubs=%zu\n",
-                     name,r.candidates,r.functions,r.operations,r.unknown,r.dispatch,r.fallthrough,r.unresolved,r.stubs);
+        std::fprintf(stderr,"%s candidates=%zu/%zu ops=%zu unsupported=%zu indirect=%zu end=%zu unresolved=%zu stubs=%zu guarded=%zu\n",
+                     name,r.candidates,r.functions,r.operations,r.unknown,r.dispatch,r.fallthrough,r.unresolved,r.stubs,r.guarded);
         if(r.functions!=r.candidates+r.unknown+r.dispatch+r.fallthrough+r.unresolved) return 6;
         examined+=r.functions;
         converted+=r.candidates;

@@ -3,6 +3,10 @@
 #include <cassert>
 #include <vector>
 int main() {
+    using xc::compiler::nx::guarded_call;
+    static_assert(guarded_call(0x94000002) && guarded_call(0x97ffffff) && guarded_call(0xd63f0100));
+    static_assert(!guarded_call(0xd63f03e0) && !guarded_call(0xd61f0100) && !guarded_call(0xd65f0fff));
+    static_assert(!guarded_call(0x54000040) && !guarded_call(0x14000002) && !guarded_call(0xd503201f));
     auto tail=[](std::vector<uint32_t> words,unsigned reg,int target=-1){
         return xc::compiler::nx::tail_call(0,words.size()*4,reg,
             [&](uint64_t at){return words.at(at/4);},[&](uint64_t at){return int(at)==target;});

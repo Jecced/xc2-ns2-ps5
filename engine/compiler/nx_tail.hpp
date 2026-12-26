@@ -3,6 +3,11 @@
 #pragma once
 #include <cstdint>
 namespace xc::compiler::nx {
+// 仅允许常规 BL/BLR 以不可返回的调用结束。意外返回仍需由运行时报告越界。
+constexpr bool guarded_call(uint32_t w) {
+    return (w&0xfc000000)==0x94000000 ||
+           ((w&0xfffffc1f)==0xd63f0000 && ((w>>5)&31)!=31);
+}
 template<class Read,class IsTarget>
 bool tail_call(uint64_t start,uint64_t pc,unsigned branch_reg,Read read,IsTarget target) {
     if(branch_reg>=29 || pc<start || (pc-start)%4) return false;

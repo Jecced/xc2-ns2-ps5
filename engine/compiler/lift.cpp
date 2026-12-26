@@ -227,9 +227,11 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
             }
             if(!resolved) {++result.dispatch;continue;}
         }
+        bool guard=false;
         if(!terminates) {
-            if(!rows.count(end)) {++result.fallthrough;continue;}
-            calls.insert(base+end);
+            if(rows.count(end)) calls.insert(base+end);
+            else if(nx::guarded_call(image.u32(end-4))) guard=true;
+            else {++result.fallthrough;continue;}
         }
         for(auto target:calls) if(target<base || !rows.count(target-base)) bad=true;
         if(bad) {++result.unresolved;continue;}
@@ -257,7 +259,10 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
             body+='\n';
             pc+=4;
         }
-        if(!terminates) body+="  f_"+nx::hex_digits(base+end)+"(c); return;\n";
+        if(guard) {
+            body+="  guest_trap(\"fell off the end of a function\", "+nx::literal(base+end)+"); return;\n";
+            ++result.guarded;
+        } else if(!terminates) body+="  f_"+nx::hex_digits(base+end)+"(c); return;\n";
         else body+="  return;\n";
         if(localDispatch) {
             body+="L_dispatch: switch (jt) {\n";
