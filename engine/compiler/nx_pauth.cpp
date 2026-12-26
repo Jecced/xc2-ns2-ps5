@@ -63,10 +63,37 @@ uint64_t verify_code(uint64_t lr,uint64_t sp,const ARMPACKey& key) {
     if(sign_code(original,sp,key)!=lr) std::abort();
     return original;
 }
+
+// 仅供同一来宾线程查询自己生成的代码地址元数据。保留签名时的参数，重新做完整认证，
+// 不保存密钥、不接收外部记录，也不参与实际返回和异常展开的目标选择。
+struct Metadata {
+    struct Record {uint64_t token,modifier;bool keyB;};
+    static constexpr unsigned limit=256;
+    Record records[limit]{};
+    unsigned next=0;
+    uint64_t sign(uint64_t value,uint64_t modifier,bool keyB) {
+        const auto token=sign_code(value,modifier,keyB?keys().b:keys().a);
+        records[next]={token,modifier,keyB};
+        next=(next+1)%limit;
+        return token;
+    }
+    uint64_t read(uint64_t value) const {
+        if(value<=addressMask) return value;
+        for(unsigned n=0;n<limit;n++) {
+            const auto& r=records[(next+limit-1-n)%limit];
+            if(r.token==value) return verify_code(value,r.modifier,r.keyB?keys().b:keys().a);
+        }
+        std::abort();
+    }
+};
+thread_local Metadata metadata;
 }
 
+extern "C" uint64_t xc_metadata_pc(uint64_t value) {
+    return metadata.read(value);
+}
 extern "C" uint64_t xc_pacia(uint64_t value,uint64_t modifier) {
-    return sign_code(value,modifier,keys().a);
+    return metadata.sign(value,modifier,false);
 }
 extern "C" uint64_t xc_autia(uint64_t value,uint64_t modifier) {
     return verify_code(value,modifier,keys().a);
@@ -75,7 +102,7 @@ extern "C" uint64_t xc_pacga(uint64_t value,uint64_t modifier) {
     return pauth_computepac_architected(value,modifier,keys().generic,false)&0xffffffff00000000ULL;
 }
 extern "C" uint64_t xc_pacibsp(uint64_t lr,uint64_t sp) {
-    return sign_code(lr,sp,keys().b);
+    return metadata.sign(lr,sp,true);
 }
 extern "C" uint64_t xc_autibsp(uint64_t lr,uint64_t sp) {
     return verify_code(lr,sp,keys().b);

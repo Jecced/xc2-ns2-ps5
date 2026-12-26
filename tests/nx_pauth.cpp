@@ -14,6 +14,7 @@ extern "C" void xc_retab(uint64_t,uint64_t);
 extern "C" uint64_t xc_pacia(uint64_t,uint64_t);
 extern "C" uint64_t xc_autia(uint64_t,uint64_t);
 extern "C" uint64_t xc_pacga(uint64_t,uint64_t);
+extern "C" uint64_t xc_metadata_pc(uint64_t);
 
 template<class Fn> static void rejects(Fn fn) {
     auto pid=fork();
@@ -41,6 +42,19 @@ int main() {
     rejects([&]{xc_retab(xc_pacibsp(lr+1,sp),sp);});
     rejects([&]{xc_pacibsp(1ULL<<39,sp);});
     const auto signed_a=xc_pacia(lr,sp);
+    assert(xc_autia(signed_a,sp)==lr);
+    assert(xc_metadata_pc(lr)==lr && xc_metadata_pc(0)==0);
+    assert(xc_metadata_pc(signed_a)==lr);
+    assert(xc_metadata_pc(xc_pacibsp(lr+8,sp-32))==lr+8);
+    rejects([&]{xc_metadata_pc(signed_a^(1ULL<<55));});
+    rejects([&]{xc_metadata_pc(1ULL<<60);});
+    rejects([&]{std::thread([]{xc_metadata_pc(1ULL<<60);}).join();});
+    auto old=xc_pacia(lr,sp);
+    if(old==lr) old=xc_pacia(lr+4,sp);
+    assert(old>=(1ULL<<39));
+    rejects([&]{std::thread([&]{xc_metadata_pc(old);}).join();});
+    for(unsigned n=0;n<256;n++) xc_pacibsp(lr+0x100+4*n,sp);
+    rejects([&]{xc_metadata_pc(old);});
     assert(xc_autia(signed_a,sp)==lr);
     rejects([&]{xc_autia(signed_a^(1ULL<<56),sp);});
     rejects([&]{xc_pacia(1ULL<<39,sp);});
