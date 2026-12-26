@@ -30,9 +30,10 @@ struct Counter { void add(int){} } g_buffers_queued;
 alignas(4096) uint8_t bytes[8192];
 const auto base=reinterpret_cast<uint64_t>(bytes);
 bool mapped=true;
+size_t mapped_size=sizeof bytes;
 namespace nxrt::mem {
 bool is_mapped(uint64_t a,uint64_t n) {
-    return mapped && n<=sizeof bytes && a>=base && a-base<=sizeof bytes-n;
+    return mapped && n<=mapped_size && a>=base && a-base<=mapped_size-n;
 }
 }
 bool guest_readable(uint64_t a,uint64_t n) { return nxrt::mem::is_mapped(a,n); }
@@ -47,6 +48,7 @@ HostMark play_host(unsigned rate,unsigned chans,int16_t* data,uint32_t frames) {
 struct Stream {
     Dir dir_=Dir::Out;
     uint32_t rate_=48000,channels_=2;
+    const bool movie_stream_=xc::ps5::movie_audio_active.load();
     uint64_t movie_fixed_=0,movie_unreadable_=0;
     std::deque<Entry> queue_,released_;
     std::mutex mu_;
@@ -76,7 +78,23 @@ int main() {
     assert(!movie_samples(true,44100,2,base,8192,3200,marker).addr);
     assert(!movie_samples(true,48000,1,base,8192,3200,marker).addr);
     assert(!movie_samples(true,48000,6,base,8192,3200,marker).addr);
+    constexpr uint64_t other=0x456789abc0ull;
+    bad(base,8192,3200,marker);
+    bad(base,8192,3200,other);
+    assert(!movie_samples(false,48000,2,base,8192,3200,marker,true).addr);
+    assert(!movie_samples(true,44100,2,base,8192,3200,marker,true).addr);
+    assert(!movie_samples(true,48000,1,base,8192,3200,other,true).addr);
+    assert(!movie_samples(true,48000,2,base,8192,3196,other,true).addr);
+    assert(!movie_samples(true,48000,2,base,8192,3200,4993,true).addr);
+    assert(!movie_samples(true,48000,2,base,8192,3200,8192,true).addr);
+    assert(!movie_samples(true,48000,2,base+8,8192,3200,other,true).addr);
+    assert(!movie_samples(true,48000,2,base,16384,7680,other,true).addr);
+    assert(!movie_samples(true,48000,2,UINT64_MAX-4095,8192,3200,other,true).addr);
+    Stream ordinary;
+    xc::ps5::movie_audio_active=true;
     Stream s;
+    assert(ordinary.append(3,Desc{0,base,8192,3200,marker})==0);
+    assert(!ordinary.queue_.front().samples);
     for (size_t i=0;i<sizeof bytes;++i) bytes[i]=uint8_t(i*7+11);
     auto send=[&](uint64_t size,uint64_t offset,bool valid=true,bool remove=false) {
         assert(s.append(1,Desc{0,base,8192,size,offset})==0);
@@ -85,7 +103,7 @@ int main() {
         if (remove) mapped=false;
         result.clear();
         assert(s.play(e)==1 && result.size()==size);
-        if (valid) assert(!std::memcmp(result.data(),bytes+(offset==marker?0:offset),size));
+        if (valid) assert(!std::memcmp(result.data(),bytes+(offset>8192?0:offset),size));
         else assert(std::all_of(result.begin(),result.end(),[](auto v){return !v;}));
         mapped=true;
     };
@@ -95,11 +113,18 @@ int main() {
     send(3200,16);
     send(3200,4992);
     send(3200,4993,false);
-    send(3200,marker+1,false);
+    send(7680,other);
+    for (unsigned i=0;i<391;++i) send(3200,other);
+    send(3196,other,false);
+    mapped_size=4096;
+    send(3200,other,false);
+    mapped_size=sizeof bytes;
     mapped=false;
     send(3200,marker,false);
     send(3200,marker,false,true);
-    assert(s.movie_fixed_==81 && s.movie_unreadable_==4);
+    xc::ps5::movie_audio_active=false;
+    send(3200,marker,false);
+    assert(s.movie_fixed_==81+392 && s.movie_unreadable_==6);
 }
 '''
 with tempfile.TemporaryDirectory() as name:

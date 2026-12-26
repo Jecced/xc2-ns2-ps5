@@ -179,18 +179,22 @@ def audio(s, once, section):
     s = once(s, 'struct Entry {', '''struct Entry {
     bool movie_offset=false;''')
     s = once(s, '    const uint32_t channels_;', '''    const uint32_t channels_;
+    const bool movie_stream_=xc::ps5::movie_audio_active.load(std::memory_order_acquire);
     uint64_t movie_fixed_=0, movie_unreadable_=0;''')
     s = section(s, '    const bool in_range = d.offset <= d.capacity', '    } else if (d.size) {', '''    const auto src=xc::ps5::movie_samples(dir_==Dir::Out,rate_,channels_,
-        d.buffer,d.capacity,d.size,d.offset);
-    if (src.addr && guest_readable(src.addr,d.size)) {
+        d.buffer,d.capacity,d.size,d.offset,
+        movie_stream_ && xc::ps5::movie_audio_active.load(std::memory_order_acquire));
+    if (src.addr && guest_readable(src.addr,src.corrected?d.capacity:d.size)) {
         e.samples=src.addr;
         e.movie_offset=src.corrected;
 ''')
     s = once(s, '    if (readable) std::memcpy(pcm.data(),', '''    // 仅音频线程累加。shutdown 已 join 才取汇总，避免每个包争用一把锁。
     if (!readable) ++movie_unreadable_;
-    else if (e.movie_offset && !movie_fixed_++)
-        NXLOG_I("audout","movie PCM offset corrected, %llu bytes at buffer start",
-            static_cast<unsigned long long>(n));
+    else if (e.movie_offset) {
+        if (++movie_fixed_==1)
+            NXLOG_I("audout","movie PCM offset corrected, %llu bytes at buffer start",
+                static_cast<unsigned long long>(n));
+    }
     if (readable) std::memcpy(pcm.data(),''')
     return once(s, '''    release_all_locked();
 }
