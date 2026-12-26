@@ -103,6 +103,30 @@ class Report(unittest.TestCase):
         bigger = decode(log + "\n[ 21.0 W test] hitch: frame 12 took 1000 ms")
         self.assertIsNone(bigger["observations"]["pipeline_ms"])
 
+    def test_pipeline_progress(self):
+        extra = [
+            "nvn.prewarm: prewarm so far: 0 recorded, 12 loaded, 12 queued (0 moved ahead), "
+            "4 built ahead (0 failed), 1 taken by draws (0 waited 0.0 ms)",
+            "nvn.prewarm: prewarm so far: 1 recorded, 12 loaded, 12 queued (3 moved ahead), "
+            "11 built ahead (1 failed), 9 taken by draws (0 waited 0.0 ms)",
+            "nvn.gpl: libraries so far: 3 pipelines linked (0.1 ms in all), "
+            "parts built ahead 8 (15 ms on workers), at the draw 2 (0.1 ms), ready 9, 2 link failures",
+            "hitch: frame 3 took 700 ms (pipeline creation 490.2)",
+            "hitch: frame 10 took 900 ms",
+            "hitch: frame 11 took 70 ms (pipeline creation 67.4)",
+        ]
+        cold = decode(boot(True) + "".join(f"\n[ {i+20}.110 I test] {line}" for i, line in enumerate(extra)))
+        info = cold["observations"]
+        self.assertEqual(info["warm"], (12, 12, 11, 1, 9))
+        self.assertEqual(info["parts"], (3, 8, 2))
+        self.assertEqual((info["creation_frame"], info["creation_elapsed"], info["creation_max"]), (3, 700, 490.2))
+        self.assertEqual((info["frame"], info["pipeline_ms"]), (10, None))
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            compare(cold, decode(boot(False)))
+        self.assertEqual(output.getvalue().count("提前构建"), 2)
+        self.assertIn("其中管线创建 490.2 毫秒", output.getvalue())
+
     def test_incomparable(self):
         for a, b in [("2560", "1280"), ("3840", "1920"), ("taau", "fsr"), ("nup-1", "nup-2")]:
             with self.subTest(a=a), self.assertRaises(ValueError):

@@ -25,11 +25,24 @@ def observations(events):
         if space:
             available = int(space[1])
             info["range_min"] = min(available, info.get("range_min", available))
+        # 日志反复输出累计值，只读末次快照。管线部件与完整管线分别计数。
+        warm = re.match(r"nvn\.prewarm: prewarm so far: \d+ recorded, (\d+) loaded, "
+                        r"(\d+) queued .*?(\d+) built ahead \((\d+) failed\), (\d+) taken by draws\b", line)
+        if warm:
+            info["warm"] = tuple(map(int, warm.groups()))
+        parts = re.match(r"nvn\.gpl: libraries so far: (\d+) pipelines linked .*?"
+                         r"parts built ahead (\d+) .*?(\d+) link failures\b", line)
+        if parts:
+            info["parts"] = tuple(map(int, parts.groups()))
         hitch = re.match(r"hitch: frame (\d+) took (\d+(?:\.\d+)?) ms\b", line)
-        if hitch and float(hitch[2]) > info.get("hitch_ms", -1):
+        if hitch:
+            frame, elapsed = int(hitch[1]), float(hitch[2])
             creation = re.search(r"\bpipeline creation (\d+(?:\.\d+)?)\b", line)
-            info.update(frame=int(hitch[1]), hitch_ms=float(hitch[2]),
-                        pipeline_ms=float(creation[1]) if creation else None)
+            ms = float(creation[1]) if creation else None
+            if elapsed > info.get("hitch_ms", -1):
+                info.update(frame=frame, hitch_ms=elapsed, pipeline_ms=ms)
+            if ms is not None and ms > info.get("creation_max", 0):
+                info.update(creation_frame=frame, creation_max=ms, creation_elapsed=elapsed)
     return info
 
 
@@ -113,9 +126,18 @@ def compare(cold, warm):
             print(f"  末次主机堆映射 {mapped} MiB，峰值 {peak} MiB，libc 回退 {fallback} 次")
         if "range_min" in info:
             print(f'  最小可用连续区间读数 {info["range_min"]} MiB，不代表全部剩余内存')
+        if "warm" in info:
+            loaded, queued, built, failed, taken = info["warm"]
+            print(f"  完整管线读取 {loaded}，排队 {queued}，提前构建 {built}，失败 {failed}，绘制取用 {taken}")
+        if "parts" in info:
+            linked, built, failed = info["parts"]
+            print(f"  提前构建 {built} 个管线部件，快速链接 {linked} 条管线，链接失败 {failed}")
         if "hitch_ms" in info:
             extra = "" if info["pipeline_ms"] is None else f'，其中管线创建 {info["pipeline_ms"]:.1f} 毫秒'
             print(f'  已记录最长帧为第 {info["frame"]} 帧，耗时 {info["hitch_ms"]:.1f} 毫秒{extra}')
+            if info.get("creation_frame", info["frame"]) != info["frame"]:
+                print(f'  已记录管线创建最久的是第 {info["creation_frame"]} 帧，'
+                      f'共 {info["creation_elapsed"]:.1f} 毫秒，其中管线创建 {info["creation_max"]:.1f} 毫秒')
 
 
 if __name__ == "__main__":
