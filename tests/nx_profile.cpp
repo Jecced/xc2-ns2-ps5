@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 分片限制每次提交给 Clang 的源码量。多线程时记录主线程等待的总时间。
 #include "clang.hpp"
-#include "nx_jobs.hpp"
+#include "nx_partition.hpp"
 #include <memory>
 #include "lift.hpp"
 #include "module_bind.hpp"
@@ -38,23 +38,22 @@ static xc::compiler::NativeSites read_sites(std::string name) {
 }
 static double seconds(Clock::time_point start) {return std::chrono::duration<double>(Clock::now()-start).count();}
 struct Profile {
-    std::string directory,header,source;
+    std::string directory,header;
     size_t limit=0;
     std::unique_ptr<xc::compiler::NativeJobs> jobs;
+    std::unique_ptr<xc::compiler::NativePartition> parts;
     bool compare=false;
-    void flush() {
-        if(source.empty()) return;
-        jobs->submit(std::move(source));
-        source.clear();
-    }
-    static void collect(void* user,const std::string&,const std::string& code) {
+    static void collect(void* user,const std::string& name,const std::string& code) {
         auto& self=*static_cast<Profile*>(user);
         if(self.compare) {
             if(std::fwrite(code.data(),1,code.size(),stdout)!=code.size()) throw std::runtime_error("compare write");
             return;
         }
-        if(!self.source.empty() && self.source.size()+code.size()>self.limit) self.flush();
-        self.source+=code;
+        uint64_t address=0;
+        if(!name.starts_with("f_")) throw std::runtime_error("invalid entry prefix");
+        auto [end,error]=std::from_chars(name.data()+2,name.data()+name.size(),address,16);
+        if(error!=std::errc{} || end!=name.data()+name.size()) throw std::runtime_error("invalid entry address");
+        self.parts->append(address,code);
     }
 };
 int main(int argc,char** argv) try {
@@ -73,6 +72,19 @@ int main(int argc,char** argv) try {
         p.limit<<=20;
     }
     p.jobs=std::make_unique<xc::compiler::NativeJobs>(p.directory,std::move(p.header),workers);
+    if(!p.compare) {
+        std::vector<uint64_t> prior;
+        if(auto file=std::getenv("XC_PRIOR_ENTRIES")) {
+            std::ifstream input(file);
+            uint64_t address;
+            while(input>>std::hex>>address) {
+                if(!address || (address&3) || prior.size()>=7*65536) return 9;
+                prior.push_back(address);
+            }
+            if(!input.eof() || prior.empty()) return 9;
+        }
+        p.parts=std::make_unique<xc::compiler::NativePartition>(*p.jobs,p.limit,std::move(prior));
+    }
     size_t examined=0,converted=0,operations=0;
     for(unsigned i=0;i<std::size(xc::boot::profiles);i++) {
         const auto name=xc::boot::profiles[i].name;
@@ -87,8 +99,10 @@ int main(int argc,char** argv) try {
         converted+=r.candidates;
         operations+=r.operations;
     }
-    p.flush();
-    p.jobs->finish();
+    if(p.parts) {
+        p.parts->finish();
+        std::fprintf(stderr,"added=%zu\n",p.parts->added);
+    }
     auto elapsed=seconds(start);
     auto& j=*p.jobs;
     std::fprintf(stderr,"functions=%zu/%zu instructions=%zu units=%zu hits=%zu bytes=%zu workers=%u prepare=%.3f blocked=%.3f total=%.3f\n",
