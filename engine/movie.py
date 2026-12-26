@@ -75,8 +75,8 @@ def video(s, once, section):
         d.id,d.playback.frames,(long long)(d.playback.last_source/1000000),(long long)(d.playback.last_out/1000000),
         d.playback.adjusted,d.playback.skipped);
     --xc::ps5::av1_sessions;
-    NXLOG_I("vcodec", "decoder %u AV1 peak_kib=%zu surfaces=%zu busy=%zu remaining_kib=%zu heap_uses=%zu failures=%zu",
-        d.id,pool.peak>>10,pool.highest,pool.active,pool.mapped>>10,pool.fallbacks,pool.misses);
+    NXLOG_I("vcodec", "decoder %u AV1 peak_kib=%zu surfaces=%zu busy=%zu remaining_kib=%zu heap_uses=%zu failures=%zu split=%zu",
+        d.id,pool.peak>>10,pool.highest,pool.active,pool.mapped>>10,pool.fallbacks,pool.misses,pool.split);
 }
 ''')
     s = once(s, '    s.max_frame_delay = 0;', '    d.surfaces.configure(s);')

@@ -77,6 +77,10 @@ Sums run(const char* path,bool custom,bool interrupt=false,int bench=0) {
     std::printf("custom=%d frames=%zu queue=%zu surfaces=%zu peak_kib=%zu held=%zu remaining=%zu\n",
         custom,sums.size(),max_queue,pool.highest,pool.peak>>10,pool.active,pool.mapped);
     assert(!pool.active && !pool.mapped && !pool.misses && (!custom || pool.highest));
+#ifdef XC_MOVIE_SIMULATED
+    sim::clean();
+    if (custom) assert(pool.split && !pool.fallbacks);
+#endif
     return sums;
 }
 int main(int argc,char** argv) {
