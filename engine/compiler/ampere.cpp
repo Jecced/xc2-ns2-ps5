@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ampere.hpp"
+#include "shader_branches.hpp"
 #include <cstring>
 #include "lower_to_maxwell.h"
 
@@ -39,6 +40,7 @@ Lowered translate(std::span<const uint8_t> code,std::span<const uint8_t> control
     out.texture=result.required_texture_buffer;
     out.instructions=std::move(result.instructions);
     out.offsets=std::move(result.source_instruction_offsets);
+    if(!shader_branches(out,code,control)) out.error="unknown indirect shader target";
     return out;
 }
 }

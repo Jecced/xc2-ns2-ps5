@@ -10,7 +10,7 @@ struct Lowered {
     uint32_t texture=~0u;
     uint32_t table_begin=0,table_end=0,shared_bytes=0;
     std::vector<uint64_t> instructions;
-    std::vector<uint32_t> offsets;
+    std::vector<uint32_t> offsets,branches;
     std::string error;
     uint32_t at=0;
 };

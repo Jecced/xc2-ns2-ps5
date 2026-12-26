@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""仅在隔离的编译验证中扩展 Maxwell GLSL 发射器，不改变原仓库。"""
+"""在独立构建目录扩展 Maxwell GLSL 发射器，不改变原仓库。"""
 from pathlib import Path
 import hashlib
 import sys
@@ -132,5 +132,27 @@ replace('    } else {\n'+marker,r'''    } else if (stage == STAGE_GEOMETRY) {
             if(c->out_attr_mask & (1u<<i)) sp(&s,"layout(location=%d) out vec4 v%d;\n",i,i);
     } else {
 '''+marker)
+# 每个转换线程只携带当前程序的 CB1 地址。不能让旧目标进入下个程序。
+marker='static const char *cbuf_ref(Ctx *c, int idx, int64_t off, const char *dyn, char *buf) {'
+replace(marker,r'''
+static _Thread_local struct {
+    uint32_t count,pairs[128];
+} xc_brx;
+void xc_branch_begin(const uint32_t* pairs,unsigned count) {
+    xc_brx.count=count<=64?count:0;
+    if(xc_brx.count) memcpy(xc_brx.pairs,pairs,2*count*sizeof(*pairs));
+}
+'''+marker)
+replace('            memset(label, 1, end);',r'''            for(unsigned k=0;k<xc_brx.count;k++) {
+                size_t dst=xc_brx.pairs[k*2+1]/8;
+                if(dst>=end || !(dst%4)) fail(c,"invalid indirect branch label");
+                else label[dst]=1;
+            }''')
+replace(r'''        sp(&c->body, "    { uint t = %uu + %s + 0x%08xu; if (((t >> 3) & 3u) == 0u) t += 8u; pc = t; continue; }\n", pc + 8, R(a),
+           (uint32_t)sbits(w, 20, 24));''',r'''        if(!xc_brx.count) {fail(c,"missing indirect branch table");return;}
+        sp(&c->body,"    { uint t=%s; pc=0u;\n",R(a));
+        for(unsigned k=0;k<xc_brx.count;k++)
+            sp(&c->body,"      if(t==%uu) pc=%uu;\n",xc_brx.pairs[2*k],xc_brx.pairs[2*k+1]);
+        sp(&c->body,"      continue; }\n");''')
 from xc_layout import apply
 Path(sys.argv[2]).write_text(apply(text),encoding="utf-8",newline="\n")

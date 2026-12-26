@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// 独立编译试验。产物不写入可玩版缓存。
+// 从原包指令和控制段生成宿主 Vulkan 程序。
 #include "spirv.hpp"
 #include "nx_storage_order.hpp"
 #include <shaderc/shaderc.h>
@@ -10,6 +10,7 @@ extern "C" {
 #include "shader.h"
 void xc_storage_begin(unsigned begin,unsigned end,unsigned first,unsigned carry);
 unsigned xc_storage_word(unsigned slot);
+void xc_branch_begin(const uint32_t* pairs,unsigned count);
 }
 namespace xc::compiler {
 VulkanTrial vulkan(const Lowered& ir,std::span<const uint8_t> code) {
@@ -55,6 +56,7 @@ VulkanTrial vulkan(const Lowered& ir,std::span<const uint8_t> code) {
     xc_storage_begin(ir.table_begin,ir.table_end,
         ir.stage==0?first_vertex_storage(code,ir.table_begin,ir.table_end):0,
         ir.stage!=5 && storage_carry(code,ir.table_begin,ir.table_end));
+    xc_branch_begin(ir.branches.data(),unsigned(ir.branches.size()/2));
     std::unique_ptr<ShaderInfo,decltype(&maxwell_free)> info(
         maxwell_translate(raw,blob.size()*8,ir.stage,&key),maxwell_free);
     if(!info || !info->msl || info->error[0]) {
