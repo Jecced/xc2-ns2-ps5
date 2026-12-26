@@ -33,6 +33,12 @@ def apply(path, s, once, section):
             }
             for(const auto& m:module_table()) if(!m.file || !m.nx || !m.abi) return abort_setup(7);
             nxrt::config_set("nvn","shader_cache",(*session->shaderDirectory+"/spirv").c_str());
+            // 管线预热键仅按原指令编号索引，无法区分不同生成器的描述符及程序。
+            // 两份缓存随当前有效着色器目录切换，保留用户显式关闭磁盘缓存的选择。
+            for (const char* key: {"pipeline_keys","pipeline_cache"}) {
+                if (!nxrt::config_get_str("nvn",key,key).empty())
+                    nxrt::config_set("nvn",key,(*session->shaderDirectory+"/"+key+".bin").c_str());
+            }
             programs_file=*session->shaderDirectory+"/programs.bin";
             NXLOG_I("package","native modules=%d shader directory ready",g_module_count);
         }
