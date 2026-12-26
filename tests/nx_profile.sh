@@ -48,7 +48,9 @@ def stats(n):
 a, b = stats(1), stats(2)
 assert a[:3] == b[:3] and a[4] == b[4] and a[3] == 0 and b[3] == a[2] > 0
 PY
-python3 -B "$here/tests/check_nx_objects.py" "$run" --allow-partial
+clang++-18 "${flags[@]}" -fsanitize=undefined -fno-sanitize-recover=all "$here/tests/nx_gaps.cpp" \
+    "$cap/capstone-build/libcapstone.a" -o gaps
+python3 -B "$here/tests/check_nx_objects.py" "$run" --allow-partial --classify ./gaps "$exefs"
 if [[ -n ${XC_REFERENCE_LIFT:-} ]]; then
     expected=$(sed -nE 's#^functions=([0-9]+)/.*#\1#p' 1.log)
     ./profile "$exefs" - - --compare | python3 -B "$here/tests/check_nx_leaves.py" "$XC_REFERENCE_LIFT" "$expected"

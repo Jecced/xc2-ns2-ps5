@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 
-def audit(directory):
+def audit(directory, classifier=None, source=None):
     log = (directory / "1.log").read_text(encoding="utf-8")
     match = re.search(r"functions=(\d+)/(\d+) instructions=\d+ units=(\d+) hits=0 bytes=(\d+)", log)
     if not match:
@@ -42,10 +42,20 @@ def audit(directory):
     if not units or not expected or len(defined) != expected or size != total:
         raise ValueError("目标符号数量或总大小不一致")
     print(f"目标定义 {len(defined)}，未解析来宾入口 {len(used-defined)}，宿主及其他外部引用 {len(host)}")
+    if classifier is not None:
+        symbols = b"".join(kind + b" " + name[2:] + b"\n"
+                           for kind, names in ((b"T", defined), (b"U", used-defined)) for name in names)
+        subprocess.run([classifier, source], input=symbols, check=True)
     return expected != entries or bool(used-defined)
 
 
 if __name__ == "__main__":
-    unresolved = audit(Path(sys.argv[1]))
-    if unresolved and "--allow-partial" not in sys.argv[2:]:
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--allow-partial", action="store_true")
+    parser.add_argument("--classify", nargs=2, metavar=("TOOL", "EXEFS"))
+    args = parser.parse_args()
+    unresolved = audit(args.directory, *(args.classify or []))
+    if unresolved and not args.allow_partial:
         sys.exit(1)
