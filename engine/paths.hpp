@@ -73,6 +73,12 @@ inline std::string find_nup(const std::string& root,bool validate_duplicates) {
     }
     return {};
 }
+// 独立原包版先选定存放原包的卷，避免旧分块包或散文件把存档和配置带到另一块盘。
+template<size_t N>
+inline const char* original_root(const char* const (&roots)[N],const char* fallback) {
+    for(const char* root:roots) if(!find_nup(root,false).empty()) return root;
+    return fallback;
+}
 inline std::string package_path(const std::string& root,bool validate_duplicates=true) {
     if (root.empty()) return {};
     const auto packed=root+"/input.xc2pack";

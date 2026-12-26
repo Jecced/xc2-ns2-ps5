@@ -43,7 +43,7 @@ def check(path, bench=False, build_root=(), developer=False):
         imports = {s.name for s in symbols.iter_symbols() if s["st_shndx"] == "SHN_UNDEF"}
         require("sysctl" in imports and "sceRandomGetRandomNumber" not in imports, "主机随机源依赖错误")
         require("destroy_mspace" not in defs | imports, "堆可能提前销毁，不能登记为进程常驻堆")
-        required = {"main", "xc2_rt_main", "xc2_rt_build_stamp", "xc2_rt_set_modules",
+        required = {"main", "xc2_rt_main", "xc2_rt_build_stamp", "xc2_rt_set_modules", "xc2_native_nup_only",
                     "__wrap_create_mspace", "create_mspace", "mspace_trim", "mspace_mallopt",
                     "xc_gamecode_link", "ps5_exec_alloc", "ps5_exec_protect", "ps5_exec_free",
                     "LLVMInitializeX86Target",
@@ -51,6 +51,8 @@ def check(path, bench=False, build_root=(), developer=False):
                     "xc_voice_edge", "xc_voice_cursor", "xc_native_caption", "xc_stg",
                     "xc_metadata_pc", "xc_pauth_init", "xc_pacibsp", "xc_autibsp", "xc_retab",
                     "_binary_headers_cpp_start", "_binary_headers_cpp_end"}
+        require(any(s.name=="xc2_native_nup_only" and s["st_info"]["bind"]!="STB_WEAK"
+                    for s in symbols.iter_symbols()), "缺少独立原包目录选择器")
         require(not required - defs, f"缺少启动或运行时接口 {sorted(required - defs)}")
         for label in ("compile_archive", "prepare_shaders", "make_shader_info", "xc3n2_ps5_writable_root"):
             require(any(label in name for name in defs), f"未找到 {label}")

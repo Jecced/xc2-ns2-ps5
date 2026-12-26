@@ -17,12 +17,15 @@ extern "C" const char* xc3n2_ps5_writable_root();
 namespace xc::loading {
 inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool optional=true) {
     using namespace std::chrono;
-    const auto cache=std::string(xc3n2_ps5_writable_root())+"/shader_cache";
-    const auto configured=nxrt::config_get_str("nvn","shader_cache","");
-    // 仅管理本应用的可写目录，保留玩家另行指定的着色器路径。
-    bool local=configured.empty() || configured==cache+"/spirv" || configured==cache+"/spirv/";
-    if(configured.empty() && shaders::existing_programs("/app0/shader_cache/programs.bin")) local=false;
-    Setup setup(audio_missing,local?cache:std::string{},nullptr,nullptr,optional);
+    std::string cache;
+    if(!boot::local_session) {
+        // 静态版仍可自备外部着色器。独立版只用本次原包验证过的产物。
+        const auto dir=std::string(xc3n2_ps5_writable_root())+"/shader_cache";
+        const auto configured=nxrt::config_get_str("nvn","shader_cache","");
+        if(configured.empty() ? !shaders::existing_programs("/app0/shader_cache/programs.bin") :
+           (configured==dir+"/spirv" || configured==dir+"/spirv/")) cache=dir;
+    }
+    Setup setup(audio_missing,cache,nullptr,nullptr,optional);
     auto& plan=setup.index;
     NXLOG_I("package","index plan pending=%zu reused=%u bytes=%llu",
             plan.jobs.size(),plan.reused,(unsigned long long)plan.total);

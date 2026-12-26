@@ -256,8 +256,24 @@ std::vector<uint32_t> texture_find_by_content(""")
                  'const std::string romfs = xc::pack::active() ? xc::pack::source() : nxrt::config_get_str("fs", "romfs", "game/romfs");')
     elif name == "xc3n2_stubs_ps5.cpp":
         anchor = "    for (const char *r : kRoots) {"
-        s = '#include "paths.hpp"\n' + s
-        return once(s, anchor, '''    for (const char *r : kRoots) {
+        s = '#include "paths.hpp"\n#include "config_seed.hpp"\n' + s
+        s = once(s, 'static const char *xc3n2_ps5_resolve_writable_root(void) {',
+            '''extern "C" __attribute__((weak,noinline)) bool xc2_native_nup_only() {return false;}
+static const char *xc3n2_ps5_resolve_writable_root(void) {''')
+        s = once(s, '    if (access("/app0/game/program/1/exefs/main", F_OK) == 0 ||',
+            '''    const bool original=xc2_native_nup_only();
+    if (!original && (access("/app0/game/program/1/exefs/main", F_OK) == 0 ||''')
+        s = once(s, 'access("/app0/game/exefs/main", F_OK) == 0) {',
+                    'access("/app0/game/exefs/main", F_OK) == 0)) {')
+        s = section(s, "static void xc3n2_ps5_seed_file_if_missing(", "__attribute__((constructor(101)))", "")
+        s = once(s, 'xc3n2_ps5_seed_file_if_missing("/app0/xc2ns2.ini", ini_path);',
+                 '(void)xc::host::seed_config("/app0/xc2ns2.ini", ini_path);')
+        return once(s, anchor, '''    if (original) {
+        const auto* r=xc::host::original_root(kRoots,"/data/xc2-ns2-ps5");
+        std::snprintf(g_wroot,sizeof g_wroot,"%s",r);
+        return g_wroot;
+    }
+    for (const char *r : kRoots) {
         if (!xc::host::package_path(r,false).empty()) {
             std::snprintf(g_wroot,sizeof g_wroot,"%s",r);
             return g_wroot;

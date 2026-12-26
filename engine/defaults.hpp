@@ -5,7 +5,7 @@
 #include "temporal.hpp"
 #include "target.hpp"
 namespace xc::ps5 {
-inline void apply_defaults() {
+inline void apply_defaults(bool native=false) {
     using namespace nxrt;
     // 保留已有配置、环境变量和显式选择的自动模式。
     auto fallback=[](const char* group,const char* key,const char* value) {
@@ -33,7 +33,27 @@ inline void apply_defaults() {
     fallback("fs","save_backups_recent","5");
     // NVN 在首次送显时缓存设置。非零值允许游戏帧率模块随后动态调整。
     fallback("nvn","present_interval_hz",config_get_int("xc2","fps",60)==60?"60":"30");
-    fallback("xc2","native_res","0");
+    // 独立原包版即使缺安装模板也采用同一套首启参数。已有设置（包括自动分辨率）优先。
+    if (native) {
+        fallback("system","language","auto");
+        fallback("fs","require_nup","true");
+        fallback("am","operation_mode","docked");
+        fallback("am","resolution","1920x1080");
+        fallback("gfx","present_mode","fifo");
+        fallback("xc2","nav_overlay","false");
+        fallback("nvn","present_ahead","1");
+        fallback("nvn","acquire_wait","true");
+        fallback("nvn","snapshot_instances","true");
+        fallback("nvn","gpl","false");
+        fallback("nvn","prewarm_boot","true");
+        fallback("nvn","async_pipeline_threads","1");
+        fallback("nvn","tex_prep_mb","32");
+        fallback("ps5","fps_hud_pos","0");
+        fallback("media","video_decoder","library");
+        fallback("media","movie_timer_poke","1");
+        fallback("media","movie_pts_wallclock","0");
+    }
+    fallback("xc2","native_res",native?"2":"0");
     // 旧版菜单写入的模式 1 会绕过场景合成。仅迁移本端两个旧档位。
     if (config_get_int("xc2","native_res",0)==1) {
         const auto cls=config_get_int("xc2","res_class",0);

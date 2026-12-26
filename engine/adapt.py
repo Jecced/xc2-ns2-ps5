@@ -51,12 +51,12 @@ def adapt(path, s, developer=False):
         std::replace(d.begin(),d.end(),'\\','/');
         return d;
     }""")
-        s = once(s, '        bool named = !want.empty()', """
-        if ((want.empty() || lower(want)=="auto") && !config_has("system","language")) {
-            want="zh-Hans";
-            from="PS5 default";
-        }
-        bool named = !want.empty()""")
+        s = '#include "setup_text.hpp"\n' + s
+        s = once(s, '        if (want.empty() || lower(want) == "auto") want = controls_language(), from = "controls.ini [tweaks] language";',
+                 '''        if (want.empty() || lower(want)=="auto") {
+            want=xc::loading::use_chinese()?"zh-Hans":"en-GB";
+            from="PS5 system";
+        }''')
     elif name == "svc_memory.cpp":
         s = physical.transaction(s, once)
     elif name == "thread.cpp" and path.parent.name=="kernel":

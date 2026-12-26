@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../engine/paths.hpp"
+#include "../engine/config_seed.hpp"
 #include "package_fixture.hpp"
 #include <cassert>
 #include <filesystem>
@@ -72,6 +73,11 @@ int main() {
     assert(xc::host::select_input(root,root).exefs.empty());
     std::ofstream(root/"input.xc2pack")<<std::string(128,'x');
     assert(xc::host::select_input(root,root).romfs==(root/"input.xc2pack").string());
+    const auto legacy=root/"legacy";
+    fs::create_directory(legacy);
+    std::ofstream(legacy/"input.xc2pack")<<std::string(128,'x');
+    const char* const roots[]={legacy.c_str(),root.c_str()};
+    assert(xc::host::original_root(roots,"fallback")==root.string());
     std::ofstream(root/"prefer-nup.flag")<<"1";
     assert(xc::host::select_input(root,root).romfs==(root/"input.nup").string());
     fs::remove(earlier);
@@ -80,5 +86,17 @@ int main() {
     assert(xc::host::select_input(root,root).romfs.empty());
     std::ofstream(p1/"exefs/main").close();
     assert(locate(root).exefs.empty());
+    assert(std::string(xc::host::original_root(roots,"fallback"))=="fallback");
+    auto src=root/"seed",dst=root/"player.ini";
+    std::ofstream(src).close();
+    assert(!xc::host::seed_config(src.c_str(),dst.c_str()) && !fs::exists(dst));
+    std::ofstream(src)<<std::string(65537,'a');
+    assert(!xc::host::seed_config(src.c_str(),dst.c_str()) && !fs::exists(dst));
+    std::ofstream(src)<<"[fs]\nrequire_nup = true\n";
+    fs::create_symlink(src,root/"link");
+    assert(!xc::host::seed_config((root/"link").c_str(),dst.c_str()));
+    assert(xc::host::seed_config(src.c_str(),dst.c_str()) && fs::file_size(dst)==fs::file_size(src));
+    std::ofstream(dst)<<"my settings";
+    assert(!xc::host::seed_config(src.c_str(),dst.c_str()) && fs::file_size(dst)==11);
     fs::remove_all(root);
 }

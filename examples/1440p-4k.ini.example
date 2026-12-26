@@ -1,3 +1,9 @@
+[system]
+language = auto
+
+[fs]
+require_nup = true
+
 [am]
 operation_mode = docked
 resolution = 1920x1080
@@ -13,8 +19,12 @@ native_res = 2
 res_class = 2
 native_w = 2560
 native_h = 1440
+nav_overlay = false
 
 [nvn]
+present_ahead = 1
+acquire_wait = true
+snapshot_instances = true
 gpl = false
 auto_prepare = false
 prewarm_boot = true
@@ -24,14 +34,22 @@ tex_prep_mb = 32
 [ps5]
 pause_on_home = true
 first_use_parts = true
-fps_hud_pos = 1
+fps_hud_pos = 0
 show_frametime = true
-debug_log = true
+debug_log = false
+detailed_log = false
+temporal_mode = 1
+anti_ghost = 2
 vibration = 100
 framegen = 0
 adaptive = true
 low_latency = true
 split_hud = true
+
+[media]
+video_decoder = library
+movie_timer_poke = 1
+movie_pts_wallclock = 0
 
 [threads]
 host_stack_mb = 2

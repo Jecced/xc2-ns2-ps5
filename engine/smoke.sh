@@ -25,7 +25,7 @@ cd "$w/bin"
 "$sdk/bin/prospero-clang++" -std=c++20 -O2 -D__PROSPERO__ -DNOMINMAX -DWIN32_LEAN_AND_MEAN \
     -I"$p" -I"$p/include" -I"$p/win32_compat" -I"$n/include" -I"$w/port/xc2/xc2/src" \
     -I"$w/port/xc2/third_party/fefw-recomp/recomp/include" -include "$p/xc3n2_ps5_compat.h" \
-    -fdeclspec -c smoke-profile.cpp -o smoke-profile.o
+    -I"$root/engine" -fdeclspec -c smoke-profile.cpp -o smoke-profile.o
 "$sdk/bin/prospero-clang++" -std=c++20 -O2 -Wl,--no-dependent-libraries \
     -I"$w/port/ps5base/third_party/imgui" -I"$n/games" -I"$n/include" -I"$n/third_party/dav1d/include" -I"$root/include" \
     -I"$fixture" -I"$w/media/ogg/include" -I"$w/media/vorbis/include" -Iengine \

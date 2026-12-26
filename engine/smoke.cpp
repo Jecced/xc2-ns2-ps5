@@ -5,6 +5,7 @@
 #include "paths.hpp"
 #include "metrics.hpp"
 #include "defaults.hpp"
+#include "setup_text.hpp"
 #include "pipeline.hpp"
 #include <xc/pacing.hpp>
 #include <xc/runtime.hpp>
@@ -146,7 +147,10 @@ int main() {
     modes &= xc::ps5::resolution_index()==0 && nxrt::config_get_int("xc2","native_res")==2;
     // 仅用测试目录中的设置。验证引擎向游戏提供的最终语言，而非只读 ini 字符串。
     nxrt::config_set("play","controls",(dir+"/missing-controls.ini").c_str());
-    bool languages=!std::strcmp(read_profile_language(),"zh-Hans");
+    const auto automatic=xc::loading::use_chinese()?"zh-Hans":"en-GB";
+    bool languages=!std::strcmp(read_profile_language(),automatic);
+    nxrt::config_set("system","language","auto");
+    languages &= !std::strcmp(read_profile_language(),automatic);
     for (auto code : {"zh-Hant","ja","en-GB","es","fr","it","ko","de","zh-Hans"}) {
         nxrt::config_set("system","language",code);
         languages &= !std::strcmp(read_profile_language(),code);

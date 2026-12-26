@@ -129,6 +129,8 @@ struct Title {
 };
 }
 }
+// 早期配置在主函数之前装入，此时 local_session 尚未建立。
+extern "C" bool xc2_native_nup_only() {return true;}
 int xc2_registered_main(int argc,char** argv) try {
     using namespace xc::compiler;
     const auto* stamp=xc2_rt_build_stamp();

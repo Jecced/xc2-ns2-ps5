@@ -26,6 +26,7 @@ out = r"""// SPDX-License-Identifier: GPL-3.0-or-later
 #include <mutex>
 #include <string>
 #include "nxrt/config.h"
+#include "setup_text.hpp"
 #include "nxrt/game.h"
 #include "nxrt/log.h"
 #include "nxrt/render_quality.h"
