@@ -25,6 +25,7 @@ runtime="$build/engine/port/xc2/third_party/fefw-recomp/runtime"
 python3 -B tests/movie_memory_ps5.py "$runtime/third_party/dav1d/include"
 python3 -B tests/movie_output.py "$runtime"
 python3 -B tests/movie_audio.py "$runtime"
+python3 -B tests/movie_lifetime.py "$runtime"
 bash tests/menu.sh "$build/engine"
 cmake_args=(-S "$root" -B "$work" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON)
 if [[ ${XC_TEST_VULKAN:-0} == 1 ]]; then

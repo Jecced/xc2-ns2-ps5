@@ -20,6 +20,7 @@ import physical
 import streaming
 import pacing
 import movie
+import movie_adec
 import home_pause
 import movie_crop
 import vertex_input
@@ -110,6 +111,8 @@ def adapt(path, s, developer=False):
     elif name == "svc_info.cpp":
         s = once(s, 'GetThreadId(handle 0x%x) -> tid %u", h, t->id',
                  'GetThreadId(handle 0x%x) -> tid %llu", h, static_cast<unsigned long long>(t->id)')
+    elif name == "movie_adec.cpp":
+        s = movie_adec.adapt(s, once, section)
     elif name == "audio_out.cpp" and path.parent.name == "services":
         s = movie.audio(s, once, section)
     elif name == "video_codec.cpp":

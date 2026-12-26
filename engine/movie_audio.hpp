@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <cstdint>
+#include <atomic>
 
 namespace xc::ps5 {
+inline std::atomic<bool> movie_audio_active{};
 struct MovieSamples {
     uint64_t addr=0;
     bool corrected=false;
