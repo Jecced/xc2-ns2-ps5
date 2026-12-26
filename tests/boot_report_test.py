@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import contextlib
+import io
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from boot_report import compare, decode
+
+
+def boot(cold):
+    lines = [
+        "runtime: nxrt starting",
+        "package: NUP direct: test no directory fallback",
+        "package: index plan pending=10 reused=0 bytes=42" if cold else
+        "package: index plan pending=0 reused=10 bytes=0",
+        "package: setup begin steps=7 locale=zh" if cold else "package: setup begin steps=2 locale=en",
+        "overlay_ps5: LIVE FRAME #1 (59.9 FPS)",
+        "program: functions=110631 resume=742 image=1 hits=" +
+        ("0/104 direct=0" if cold else "104/104 direct=1") +
+        " repaired=0 read_ms=1 prepare_ms=200 link_ms=100 bind_ms=300",
+        "program: shaders ready=1 " + ("reuse=0 compiled=12137" if cold else "reuse=1 compiled=0") +
+        " time_ms=100",
+        "package: setup finish failures=0 cancelled=0 bytes=0 painted=42 elapsed_ms=4000",
+        "package: native modules=7 shader directory ready",
+        "nvn: shader cache /tmp/shader-nup-1/spirv: 12137 records",
+    ]
+    for i, count in enumerate([110625] + [1]*6):
+        lines.append(f"loader: registered lifted module test{i} (index {i}): {count} of {count} functions,")
+    if cold:
+        lines.append("overlay_ps5: LIVE FRAME #2")
+    lines += ["nvn.replay: first frame with 16+ draws",
+              "nvn.dlss: network 2: first evaluation, taau: colour RGB 2560x1440 region 0,0 -> output RGBA 3840x2160"]
+    return "\n".join(f"[ {i}.100000 I t1 test] {line}" for i, line in enumerate(lines))
+
+
+class Report(unittest.TestCase):
+    def test_compare(self):
+        cold, warm = map(decode, (boot(True), boot(False)))
+        self.assertEqual(cold["cpu"], .601)
+        self.assertEqual(cold["hits"], 0)
+        self.assertEqual(warm["hits"], 104)
+        self.assertEqual((cold["first"], warm["first"]), (19.1, 18.1))
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            compare(cold, warm)
+        self.assertIn("节省 1.000 秒", output.getvalue())
+
+    def test_overlapping(self):
+        lines = boot(True).splitlines()
+        a, b = [line.split("] ", 1) for line in lines[5:7]]
+        lines[5:7] = [a[0] + "] " + b[1], b[0] + "] " + a[1]]
+        self.assertEqual(decode("\n".join(lines)), decode(boot(True)))
+
+    def test_reject_partial(self):
+        log = boot(True)
+        for a, b in [("hits=0", "hits=1"), ("repaired=0", "repaired=1"), ("compiled=12137", "compiled=0"),
+                     ("pending=10", "pending=9"), ("steps=7", "steps=2")]:
+            with self.subTest(a=a), self.assertRaises(ValueError):
+                compare(decode(log.replace(a, b)), decode(boot(False)))
+        with self.assertRaises(ValueError):
+            compare(decode(boot(False)), decode(log))
+
+    def test_invalid_or_incomplete(self):
+        log = boot(True)
+        for a, b in [("NUP direct", "other"), ("index 3", "index 4"), ("110625 of", "110620 of"),
+                     ("failures=0", "failures=1"), ("cancelled=0", "cancelled=1"), ("ready=1", "ready=0"),
+                     ("elapsed_ms=4000", "elapsed_ms=7"), ("19.100000", "1.100000")]:
+            with self.subTest(a=a), self.assertRaises(ValueError):
+                decode(log.replace(a, b))
+        for bad in (log.rsplit("\n", 1)[0], log + "\n" + log, "", log.split("\n", 1)[1]):
+            with self.assertRaises(ValueError):
+                decode(bad)
+
+    def test_incomparable(self):
+        for a, b in [("2560", "1280"), ("3840", "1920"), ("taau", "fsr"), ("nup-1", "nup-2")]:
+            with self.subTest(a=a), self.assertRaises(ValueError):
+                compare(decode(boot(True)), decode(boot(False).replace(a, b)))
+
+
+if __name__ == "__main__":
+    unittest.main()
