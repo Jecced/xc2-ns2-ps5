@@ -51,6 +51,17 @@ struct Monitor {
         last_turn=ns;
     }
     FrameTimes times;
+    // 仅在有人读取时排序，详细帧率显示跟随每秒的 FPS 窗口更新。
+    // 日志线程使用自己的快照，不跨线程修改同一份采样。
+    mutable Summary summary{};
+    mutable bool summarized=false;
+    const Summary& timing() const {
+        if (!summarized) {
+            summary=times.summarize();
+            summarized=true;
+        }
+        return summary;
+    }
     using Phases=std::array<double,10>;
     Phases previous{},ms{};
     bool primed{};
@@ -69,7 +80,7 @@ struct Monitor {
     bool paused{},logging{};
     const char* reason="关闭";
     uint64_t gpu_stamp{};
-    void clear_history() { last=0; times={}; gpu_stamp=0; fg_ms=0; last_turn=0; pending_holds=0; last_split=false; interval={}; }
+    void clear_history() { last=0; times={}; summarized=false; gpu_stamp=0; fg_ms=0; last_turn=0; pending_holds=0; last_split=false; interval={}; }
     void gpu_sample(uint64_t now,bool valid,uint64_t elapsed) {
         if (valid) { fg_ms=elapsed/1e6; gpu_stamp=now; }
         else if (!gpu_stamp || now<gpu_stamp || now-gpu_stamp>=500000000) { fg_ms=0; gpu_stamp=0; }
@@ -93,19 +104,21 @@ struct Monitor {
         if (accepted && !repeated) {
             if (last && ns>last) {
                 times.push(ns-last);
-                if (inserted) {
+                if (logging && inserted) {
                     interval.split_us+=(ns-last)/1000;
                     ++interval.split;
                     if (last_split) ++interval.consecutive;
-                } else {
+                } else if (logging) {
                     interval.plain_us+=(ns-last)/1000;
                     ++interval.plain;
                 }
             }
             last=ns;
         }
-        last_split=accepted && !repeated && inserted;
+        last_split=logging && accepted && !repeated && inserted;
         if (ns<span || ns-span<1000000000ull) return false;
+        summarized=false;
+        if (!logging) primed=false;
         const double factor=1e9/double(ns-span);
         real=bases*factor;
         gen=extras*factor;
@@ -124,7 +137,7 @@ struct Monitor {
     }
     bool report(const char* path,int method,const char* cache,long limit=512*1024,uint64_t dims=render_extent.load()) const {
         if (!logging || !path || limit<256) return false;
-        auto summary=times.summarize();
+        const auto& summary=timing();
         // 仅写每秒汇总。每份最多约 512 KiB，保留前一份。
         FILE* file=std::fopen(path,"ab");
         if (!file) return false;

@@ -63,9 +63,14 @@ int main() {
     assert(!gate.release);
     gate.begin();
     assert(!gate.paced && !gate.release);
+#ifdef XC_DEVTOOLS
     gate.sample(tick60);
     gate.sample(tick60);
     assert(gate.steps==1 && gate.seconds==tick60);
+    gate.begin();
+    gate.sample(tick60);
+    assert(gate.steps==2);
+#endif
     gate.finish(true,1200);
     assert(!gate.release);
     assert(!gate.fill_gap(true,false));

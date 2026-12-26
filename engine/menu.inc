@@ -34,7 +34,7 @@ bool initial_warm{};
 bool detailed_log{},initial_detail{};
 bool show_port_credit=true;
 bool lead_one{},initial_lead{};
-double last_real{},last_gen{},last_out{};
+double last_real{},last_gen{},last_out{},last_p99_ms{};
 bool save_navigation(bool enabled) {
     if (!config_write("xc2","nav_overlay",enabled?"true":"false")) {
         status_msg=tr("配置写入失败","Could not save settings");
@@ -62,6 +62,7 @@ void draw_ps5_menu(const FrameInfo& f) {
     bool focus=!menu_session;
     if (focus) {
         page=0;
+        last_p99_ms=fg::monitor.timing().p99_us/1000.;
         last_real=fg::monitor.real; last_gen=fg::monitor.gen; last_out=fg::monitor.out;
         menu_session=true;
     } else if (!ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup) && !ImGui::IsAnyItemActive()) {
@@ -379,7 +380,7 @@ void draw_ps5_menu(const FrameInfo& f) {
         }
         if (page==4) {
             group_title(tr("启动与日志","Startup and logs"));
-            ImGui::Text(tr("P99 帧时间 %.1f ms    内存映射 %u MiB    分配失败 %u 次","P99 %.1f ms    Mapped %u MiB    Allocation failures %u"),fg::monitor.times.summarize().p99_us/1000.,
+            ImGui::Text(tr("P99 帧时间 %.1f ms    内存映射 %u MiB    分配失败 %u 次","P99 %.1f ms    Mapped %u MiB    Allocation failures %u"),last_p99_ms,
                 fg::vamm_mib.load(),fg::dmem_failures.load());
             if (focus) ImGui::SetKeyboardFocusHere();
             bool warm=boot_warm;

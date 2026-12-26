@@ -22,19 +22,26 @@ inline bool pace_scene(bool field,bool event,bool paused,bool unpaced,bool legac
 }
 // 仅在本次边界确实经过外层限帧后交接。其他线程和跳过边界继续原等待。
 struct Boundary {
-    bool paced=false, release=false, sampled=false, continuous=false;
-    bool fifo=false;
-    unsigned frames=0, handed=0, polls=0, steps=0, synced=0;
-    double seconds=0;
-    uint64_t start=0;
-    void begin() { paced=release=sampled=continuous=fifo=false; }
+    bool paced=false, release=false, continuous=false, fifo=false;
+    void begin() {
+        paced=release=continuous=fifo=false;
+#ifdef XC_DEVTOOLS
+        sampled=false;
+#endif
+    }
     bool fill_gap(bool main,bool driver) const {
         return continuous && main && !driver && !paced;
     }
     void finish(bool enabled,int margin) { release=enabled && paced && margin>0; }
+#ifdef XC_DEVTOOLS
+    bool sampled=false;
+    unsigned frames=0, handed=0, polls=0, steps=0, synced=0;
+    double seconds=0;
+    uint64_t start=0;
     void sample(float step) {
         if (!sampled) { sampled=true; seconds+=step; ++steps; }
     }
+#endif
 };
 inline thread_local Boundary boundary;
 inline int margin_us(int64_t requested, double outer_hz, bool playing) {

@@ -10,7 +10,18 @@ int main() {
     Monitor repeated;
     for (unsigned i=0;i<=120;++i)
         repeated.sample(i*1000000000ull/60+1,true,false,i%2,false);
-    auto timing=repeated.times.summarize();
+    assert(!repeated.summarized && repeated.pairs.plain==0 && repeated.pairs.split==0);
+    auto timing=repeated.timing();
+    assert(repeated.summarized && repeated.timing().p99_us==timing.p99_us);
+    // 异步日志使用拷贝；显示窗口内连续绘制不能每帧重新排序。
+    Monitor hud=repeated;
+    assert(!hud.sample(2025000001ull,true,false,false,false));
+    assert(hud.timing().samples==timing.samples);
+    assert(hud.sample(3000000001ull,true,false,false,false));
+    assert(!hud.summarized && hud.timing().samples>timing.samples);
+    hud.clear_history();
+    assert(!hud.summarized && !hud.timing().samples);
+
     assert(timing.samples==60 && timing.p99_us==33333 && repeated.real==30 && repeated.rep==30);
     repeated.gpu_sample(1,true,2000000);
     assert(repeated.fg_ms==2);
@@ -27,6 +38,7 @@ int main() {
     assert(repeated.real==60 && repeated.rep==0 && repeated.times.summarize().p99_us==16666);
     assert(!repeated.primed);
     Monitor m;
+    m.logging=true;
     Camera cam;
     float vp[16]{};
     vp[11]=1;
@@ -56,11 +68,19 @@ int main() {
     m.phases({100,12});
     m.phases({190,57});
     assert(m.ms[0]==2 && m.ms[1]==1);
-    auto t=m.times.summarize();
+    auto t=m.timing();
+    auto off=m;
+    off.logging=false;
+    assert(off.sample(2000000001ull,true,true,false,false));
+    assert(!off.primed && !off.last_split && !off.pairs.split && !off.pairs.plain);
+    off.logging=true;
+    off.phases({280,102});
+    assert(off.ms[0]==0 && off.ms[1]==0);
     assert(t.p95_us==40000 && t.low_fps==25 && t.over_budget==45);
     auto root=fs::temp_directory_path()/("xc-monitor-"+std::to_string(getpid()));
     assert(fs::create_directory(root));
     auto file=root/"perf.log";
+    m.logging=false;
     assert(!m.report(file.c_str(),1,"hit") && !fs::exists(file));
     m.logging=true;
     note_render(2560,1440);

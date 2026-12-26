@@ -30,9 +30,10 @@ const char* status="关闭";
 std::atomic<const char*> cache_status{"校验通过"};
 std::atomic<uint64_t> render_extent{(uint64_t(2560)<<32)|1440};
 struct { bool logging{}; double real=54,gen=6,out=60; struct Times {
-    double p99_us{};
-    Times summarize() { return {}; }
-} times; } monitor;
+    double p99_us=18500;
+} times;
+const Times& timing() const { return times; }
+} monitor;
 struct { void close() { std::abort(); } } reporter;
 }
 namespace nxrt {
@@ -212,7 +213,10 @@ int main(int argc,char** argv) {
     writable=true;tap(press);
     assert(!xc::ps5::nav_banner && ini.at("ps5.nav_banner")=="false");
     auto prev=ImGuiKey_GamepadL1,next=ImGuiKey_GamepadR1;
+    assert(s.last_p99_ms==18.5);
+    xc::ps5::monitor.times.p99_us=200000; // 暂停绘制不得覆盖进设置前的统计值。
     tap(next);assert(s.page==1);
+    assert(s.last_p99_ms==18.5);
     focus(s.tr("提前提交一帧（实验）","Submit one frame ahead (experimental)"));tap(press);
     assert(s.lead_one && ini.at("nvn.present_ahead")=="1" && ini.at("nvn.acquire_wait")=="true" &&
            ini.at("nvn.snapshot_instances")=="true");

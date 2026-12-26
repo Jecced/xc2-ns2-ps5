@@ -76,6 +76,12 @@ void arm_all(uint64_t main_base) {
         s = section(s, "// [nvn] shot_frames =", "// The console's display paces", "")
         s = section(s, "    if (!again) {\n        const int64_t n = static_cast<int64_t>(counters().presents.load());",
                     "    gfx::FrameInfo fi;", "")
+    elif name == "xc2_frame_rate.cpp":
+        # 在限帧等待中可能每帧查询数千次。正式版只处理同步交接，步长统计留在开发版。
+        s = section(s, "    if (is_limiter) ++gate.polls;", "    c->v[0].f[0] = xc::ps5::render_period", "")
+        s = section(s, "            if (!gate.start) gate.start=now;", "            auto* outer=", "")
+        s = once(s, "        gate.synced+=synced;\n", "")
+        s = once(s, "        ++gate.frames;\n        gate.handed+=gate.release;\n", "")
     elif name == "api_dlss_replay.cpp":
         s = once(s, '    static const bool probe = config_get_bool("ps5", "temporal_probe", false);\n'
                     '    if (probe) xc::ps5::probe_temporal();', "")

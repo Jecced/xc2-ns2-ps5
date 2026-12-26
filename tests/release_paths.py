@@ -24,6 +24,8 @@ def check(work, dev):
         (base/"xc3n2_platform_ps5.cpp", ["scePadReadState", "apply_motors"], ["cmd_input.txt", "exit.flag"]),
         (base/"xc3n2_stubs_ps5.cpp", ["home.stalled", "flight.report()"], ["exit.flag"]),
         (base/"xc3n2_overlay_ps5.cpp", ["s.handle_shortcuts"], ["/snap.flag"]),
+        (title/"fps/xc2_frame_rate.cpp", ["gate.begin()", "gate.finish(synced,us)", "fresh_present(now,"],
+         ["gate.sample(step)", "++gate.polls", "xc2.clock", "gate.synced+=synced"]),
         (title/"input/xc2_live_input.cpp", ["menu_pad.poll", "routed.navigation", "poll_leader_chord"],
          ["start_scripted_presses(", "XC2_PAD_SWAP", "XC2_PAD_ALL", "route_record(out)"]),
         (title/"xc2_boot.cpp", ["xc2::fps::arm_frame_boundary", "xc2::diag::arm_all"],
