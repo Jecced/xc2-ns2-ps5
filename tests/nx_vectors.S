@@ -94,3 +94,19 @@ sli v10.4s, v1.4s, #8
 sri v10.4s, v1.4s, #8
 bic v11.4s, #255, lsl #8
 orr v12.2s, #1
+fmaxp v0.2s, v1.2s, v2.2s
+fcvtl v3.2d, v1.2s
+fcvtl2 v4.2d, v1.4s
+clz v5.8h, v6.8h
+addp v7.4s, v8.4s, v8.4s
+addp d9, v10.2d
+saddlp v11.2d, v8.4s
+uminv s12, v8.4s
+shll2 v13.4s, v6.8h, #16
+uaddlv s14, v6.8h
+rev16 v15.8b, v6.8b
+uadalp v16.4s, v6.8h
+cmle v17.4s, v8.4s, #0
+fcvtas v18.4s, v1.4s
+uqxtn v19.4h, v8.4s
+saddw2 v20.2d, v10.2d, v8.4s

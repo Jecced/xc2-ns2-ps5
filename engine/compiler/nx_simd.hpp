@@ -11,6 +11,8 @@ inline string vector_op(uint32_t w) {
     const unsigned rd=w&31,rn=(w>>5)&31,rm=(w>>16)&31,sz=(w>>22)&1,size=(w>>22)&3;
     const bool q=w&(1u<<30),u=w&(1u<<29),scalar=w&(1u<<28),a=w&(1u<<23);
     if(scalar && !q) return {};
+    if((w&0xfffffc00)==0x5ef1b800)
+        return "{ V128 r = nx::vzero(); r.u64[0] = "+vec(rn)+".u64[0] + "+vec(rn)+".u64[1]; "+vec(rd)+" = r; }";
     const unsigned shiftOp=(w>>11)&31;
     if((w&(1u<<24)) || (shiftOp>=9 && shiftOp<=11) || shiftOp==18) {
         auto shift=vector_shift(w);

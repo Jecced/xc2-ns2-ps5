@@ -10,7 +10,7 @@ inline string vector_math(uint32_t w) {
     auto loop=[](unsigned n){return "; for (int k = 0; k < "+to_string(n)+"; k++) r.";};
     auto finish="; "+dst+" = r; }";
     const auto narrow=w&0xbf3ffc00;
-    const bool sat=narrow==0x0e214800 || narrow==0x2e212800;
+    const bool sat=narrow==0x0e214800 || narrow==0x2e212800 || narrow==0x2e214800;
     const unsigned imm=(w>>16)&127;
     const bool shift=(w&0xbf80f400)==0x0f008400;
     if((sat && size<3) || (shift && imm>=8 && imm<64)) {
@@ -20,6 +20,10 @@ inline string vector_math(uint32_t w) {
         auto type=(sign?"int":"uint")+n+"_t";
         auto begin="{ V128 S = "+src+"; V128 r = "+(q?dst:"nx::vzero()")+loop(count)+
                    (sign?"s":"u")+n+"["+to_string(q?count:0)+" + k] = "+type+"(";
+        if(narrow==0x2e214800) {
+            auto a="uint64_t(S.u"+wide+"[k])",max=type+"(~0ull)";
+            return begin+a+" > "+max+" ? "+max+" : "+a+")"+finish;
+        }
         if(sat) return begin+"nx::sat<"+type+">(int64_t(S.s"+wide+"[k])))"+finish;
         auto src64="uint64_t(S.u"+wide+"[k])",amount=to_string(bits*2-imm);
         auto expr=src64+" >> "+amount;
@@ -43,21 +47,50 @@ inline string vector_math(uint32_t w) {
                "u"+n+"[k] = std::fabs(S.f"+n+"[k]) >= std::fabs(T.f"+n+"[k]) ? uint"+n+"_t(~0ull) : 0"+finish;
     }
     const auto key=w&0xbf20fc00;
-    if(narrow==0x2e200800 && size<=1) {
-        auto n=to_string(8u<<size),group=to_string(4>>size);
+    if((narrow==0x2e200800 && size<=1) || (narrow==0x0e201800 && !size)) {
+        auto n=to_string(8u<<size),group=to_string(u?4>>size:2);
         return "{ V128 S = "+src+"; V128 r = nx::vzero()"+loop((q?16:8)>>size)+"u"+n+
                "[k] = S.u"+n+"[(k / "+group+") * "+group+" + ("+group+" - 1 - k % "+group+")]"+finish;
     }
-    if(narrow==0x0e20a800 && (size<3 || q)) {
+    if((narrow==0x0e20a800 || narrow==0x2e209800 || narrow==0x2e208800) && (size<3 || q)) {
         auto n=to_string(8u<<size);
+        const char* relation=!u?"<":narrow==0x2e209800?"<=":">=";
         return "{ V128 S = "+src+"; V128 T = "+src+"; V128 r = nx::vzero()"+loop((q?16:8)>>size)+
-               "u"+n+"[k] = (S.s"+n+"[k] < 0) ? uint"+n+"_t(~0ull) : 0"+finish;
+               "u"+n+"[k] = (S.s"+n+"[k] "+relation+" 0) ? uint"+n+"_t(~0ull) : 0"+finish;
     }
     if(narrow==0x2e30a800 && (size<2 || (q && size==2))) {
         auto n=to_string(8u<<size),a=src+".u"+n+"[k]";
         return "{ uint"+n+"_t s_ = 0; for (int k = 0; k < "+to_string((q?16:8)>>size)+
                "; k++) s_ = "+a+" > s_ ? "+a+" : s_; V128 r = nx::vzero(); r.u"+n+"[0] = s_"+finish;
     }
+    if((narrow==0x2e31a800 || narrow==0x0e30a800) && (size<2 || (q && size==2))) {
+        auto n=to_string(8u<<size),member=(u?"u":"s")+n,a=src+"."+member;
+        return "{ "+(u?string("uint"):string("int"))+n+"_t s_ = "+a+"[0]; for (int k = 1; k < "+
+               to_string((q?16:8)>>size)+"; k++) s_ = "+a+"[k] "+(u?"<":">")+" s_ ? "+a+
+               "[k] : s_; V128 r = nx::vzero(); r."+member+"[0] = s_"+finish;
+    }
+    if(narrow==0x2e204800 && size<3) {
+        auto n=to_string(8u<<size),type="uint"+n+"_t";
+        return "{ V128 S = "+src+"; V128 r = nx::vzero()"+loop((q?16:8)>>size)+"u"+n+"[k] = "+
+               type+"(std::countl_zero("+type+"(S.u"+n+"[k])))"+finish;
+    }
+    if(narrow==0x2e303800 && (size<2 || (q && size==2))) {
+        auto n=to_string(8u<<size),wide=to_string(16u<<size);
+        return "{ uint64_t s_ = 0; for (int k = 0; k < "+to_string((q?16:8)>>size)+
+               "; k++) s_ += "+src+".u"+n+"[k]; V128 r = nx::vzero(); r.u"+wide+"[0] = uint"+wide+"_t(s_)"+finish;
+    }
+    if(narrow==0x0e217800 && size<2) {
+        auto i=q?"k + "+to_string(4>>size):"k";
+        return "{ V128 S = "+src+"; V128 r = nx::vzero()"+loop(4>>size)+
+               (size?"f64[k] = double(S.f32[":"f32[k] = nx::f16_to_f32(S.u16[")+i+"])"+finish;
+    }
+    if(narrow==0x0e21c800 && (!size || (size==1 && q))) {
+        auto n=to_string(32u<<size);
+        return "{ V128 S = "+src+"; V128 r = nx::vzero()"+loop((q?4:2)>>size)+"s"+n+
+               "[k] = nx::fcvt_sat<int"+n+"_t>(nx::round_away(S.f"+n+"[k]))"+finish;
+    }
+    if((w&0xbffffc00)==0x2ef8f800)
+        return "{ V128 S = "+src+"; V128 r = nx::vzero()"+loop(q?8:4)+"u16[k] = uint16_t(S.u16[k] ^ 0x8000u)"+finish;
     auto binary=[&](unsigned lanes) {
         return "{ V128 S0 = "+src+"; V128 S1 = "+vec(rm)+"; V128 O = "+dst+"; V128 r = nx::vzero()"+loop(lanes);
     };
@@ -71,6 +104,46 @@ inline string vector_math(uint32_t w) {
         return binary(8>>size)+"u"+wide+"[k] = uint"+wide+"_t("+expr+")"+finish;
     }
     auto op=key&0xdfffffff;
+    if(narrow==0x2e213800 && size<3) {
+        auto n=to_string(8u<<size),wide=to_string(16u<<size),i=q?"k + "+to_string(8>>size):"k";
+        return "{ V128 S0 = "+src+"; V128 O = "+dst+"; V128 r = nx::vzero()"+loop(8>>size)+
+               "u"+wide+"[k] = uint"+wide+"_t(uint64_t(S0.u"+n+"["+i+"]) << "+n+")"+finish;
+    }
+    if((narrow==0x0e202800 || narrow==0x0e206800 || narrow==0x2e206800) && size<3) {
+        auto n=to_string(8u<<size),wide=to_string(16u<<size);
+        auto lane=(u?"u":"s")+wide+"[k]",type=(u?"uint":"int")+wide+"_t";
+        auto a=string("S.")+(u?"u":"s")+n+"[2 * k]",b=string("S.")+(u?"u":"s")+n+"[2 * k + 1]";
+        bool add=narrow!=0x0e202800;
+        auto expr=add?"uint64_t(r."+lane+") + uint64_t("+a+") + uint64_t("+b+")":"int64_t("+a+") + "+b;
+        return "{ V128 S = "+src+"; V128 r = "+(add?dst:"nx::vzero()")+loop((q?8:4)>>size)+lane+
+               " = "+type+"("+expr+")"+finish;
+    }
+    if((key==0x0e202000 || key==0x0e201000) && size<3) {
+        auto n=to_string(8u<<size),wide=to_string(16u<<size),i=q?"k + "+to_string(8>>size):"k";
+        const bool add=key==0x0e201000;
+        auto a=add?"S0.s"+wide+"[k]":"S0.s"+n+"["+i+"]";
+        return binary(8>>size)+"s"+wide+"[k] = int"+wide+"_t(int64_t("+a+") "+
+               (add?"+":"-")+" int64_t(S1.s"+n+"["+i+"]))"+finish;
+    }
+    if(key==0x2e200400 && size<3) {
+        auto n=to_string(8u<<size);
+        return binary((q?16:8)>>size)+"u"+n+"[k] = uint"+n+"_t((uint64_t(S0.u"+n+
+               "[k]) + uint64_t(S1.u"+n+"[k])) >> 1)"+finish;
+    }
+    if((key==0x0e20bc00 && (size<3 || q)) || (key==0x2e20a400 && size<3) ||
+       (key==0x2e20f400 && (!size || (size==1 && q)))) {
+        bool fp=key==0x2e20f400;
+        unsigned es=fp?size+2:size;
+        auto count=to_string((q?8:4)>>es),lane=(fp?"f":"u")+to_string(8u<<es);
+        auto expr=[&](string name) {
+            auto a=name+"."+lane+"[2 * k]",b=name+"."+lane+"[2 * k + 1]";
+            if(fp) return "nx::fmax_("+a+", "+b+")";
+            return u?a+" > "+b+" ? "+a+" : "+b:a+" + "+b;
+        };
+        return "{ V128 A_ = "+src+", B_ = "+vec(rm)+"; V128 r = nx::vzero(); for (int k = 0; k < "+
+               count+"; k++) { r."+lane+"[k] = "+expr("A_")+"; r."+lane+"[k + "+count+"] = "+
+               expr("B_")+"; } "+dst+" = r; }";
+    }
     if((size<3 && (op==0x0e206400 || op==0x0e206c00 || key==0x2e207400)) ||
        ((size<3 || q) && op==0x0e204400)) {
         auto n=to_string(8u<<size),lane=(u?"u":"s")+n+"[k]",type=(u?"uint":"int")+n+"_t";
