@@ -6,7 +6,9 @@ ui="$work/port/ps5base/third_party/imgui"
 cd "$(dirname "$0")/.."
 bin=$(mktemp -d "$work/menu-test-XXXXXXXX")
 trap 'rm -f -- "$bin/menu"; rmdir -- "$bin"' EXIT
-c++ -std=c++20 -I"$ui" tests/menu.cpp "$ui"/{imgui,imgui_widgets,imgui_draw,imgui_tables}.cpp -o "$bin/menu"
+flags=()
+if [[ "$(cat "$work/port/.xc-mode")" == 1 ]]; then flags+=(-DXC_DEVTOOLS=1); fi
+c++ -std=c++20 "${flags[@]}" -I"$ui" tests/menu.cpp "$ui"/{imgui,imgui_widgets,imgui_draw,imgui_tables}.cpp -o "$bin/menu"
 "$bin/menu" engine/menu.ttf zh
 "$bin/menu" engine/menu.ttf en
 python3 tests/prompts.py "$work"

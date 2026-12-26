@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""对照两个独立的引擎目录，防止正式版误带自动控制或丢掉正常提交和输入。"""
+from pathlib import Path
+import sys
+
+
+def check(work, dev):
+    port = Path(work) / "port"
+    assert (port / ".xc-mode").read_text(encoding="utf-8").strip() == str(int(dev))
+    base = port / "ps5base/ps5"
+    title = port / "xc2/xc2/src"
+    rt = port / "xc2/third_party/fefw-recomp/runtime/src"
+    for path, required, special in [
+        (base/"xc3n2_platform_ps5.cpp", ["scePadReadState", "apply_motors"], ["cmd_input.txt", "exit.flag"]),
+        (base/"xc3n2_stubs_ps5.cpp", ["home.stalled", "flight.report()"], ["exit.flag"]),
+        (base/"xc3n2_overlay_ps5.cpp", ["s.handle_shortcuts"], ["/snap.flag"]),
+        (title/"input/xc2_live_input.cpp", ["menu_pad.poll", "routed.navigation", "poll_leader_chord"],
+         ["start_scripted_presses(", "XC2_PAD_SWAP", "XC2_PAD_ALL", "route_record(out)"]),
+        (title/"xc2_boot.cpp", ["xc2::fps::arm_frame_boundary", "xc2::diag::arm_all"],
+         ['getenv("XC2_PRESS")', 'getenv("XC2_ROUTE")']),
+        (title/"diag/xc2_probes.cpp", ["lock_render_size()", "0x844120"], ["XC2_MODEL_PROBE", "XC2_SETTINGS_SCAN"]),
+        (rt/"gfx/vk_renderer.cpp", ["output_lock.lock()", "output_lock.unlock()", "fg.end();"],
+         ["s.trace.mark(", "PaceTrace trace;"]),
+        (rt/"gfx/nvn/nvn_gpu.cpp", ["xc::ps5::publish_completed"], ["RenderSlotScope"]),
+        (rt/"gfx/nvn/api_device.cpp", ["wait_serial(slot_serial"], ["trace_slot"]),
+        (rt/"services/fs_romfs.cpp", ["xc::pack::read("], ["bench_enabled"]),
+    ]:
+        s = path.read_text(encoding="utf-8")
+        for key in required:
+            assert key in s, (path, key)
+        for key in special:
+            assert (key in s) == dev, (path, key, dev)
+
+
+if __name__ == "__main__":
+    check(sys.argv[1], False)
+    check(sys.argv[2], True)
+    print("正式版与开发版输入、渲染、读取和监测路径隔离通过")

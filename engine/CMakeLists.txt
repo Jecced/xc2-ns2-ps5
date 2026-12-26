@@ -49,6 +49,12 @@ add_library(xc_engine STATIC compat.cpp home_art.cpp shader_sources.cpp pack.cpp
   "${T}/tiling/src/tegra_tiling.cpp" "${T}/volk/volk.c" ${zstd}
   "${T}/imgui/imgui.cpp" "${T}/imgui/imgui_draw.cpp" "${T}/imgui/imgui_widgets.cpp"
   "${T}/imgui/imgui_tables.cpp" "${T}/imgui/backends/imgui_impl_vulkan.cpp")
+file(STRINGS "${XC_ENGINE_SOURCE}/.xc-mode" xc_mode LIMIT_COUNT 1)
+if(xc_mode STREQUAL "1")
+  target_compile_definitions(xc_engine PRIVATE XC_DEVTOOLS=1)
+elseif(NOT xc_mode STREQUAL "0")
+  message(FATAL_ERROR "请重新运行 engine/adapt.py 生成正式或开发版源码")
+endif()
 target_include_directories(xc_engine PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
   "${T}/vulkan-headers/include" "${T}/volk" "${P}" "${P}/include" "${P}/win32_compat"
   "${E}/include" "${E}/src" "${E}/src/gfx" "${E}/src/gfx/play"

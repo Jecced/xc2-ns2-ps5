@@ -303,6 +303,7 @@ int main(int argc,char** argv) {
     tap(ImGuiKey_GamepadFaceRight);assert(s.visible);
     tap(next);assert(s.page==0);
     writable=true;
+#ifdef XC_DEVTOOLS
     const auto original=ini;
     for (int i=1;i<=2120;++i) {
         xc::ps5::probe_temporal();
@@ -310,6 +311,7 @@ int main(int argc,char** argv) {
         assert(xc::ps5::temporal_mode==expected && xc::ps5::anti_ghost==2);
     }
     assert(ini==original);
+#endif
     s.status_msg.clear();
     xc::ps5::method=2;
     xc::ps5::running_method=2;

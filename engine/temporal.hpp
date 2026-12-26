@@ -38,6 +38,7 @@ inline void select_temporal(int mode,int level) {
     anti_ghost=level>=0 && level<=3?level:2;
     temporal_dirty=true;
 }
+#ifdef XC_DEVTOOLS
 // 仅显式启用诊断时由渲染线程调用，不写回配置。用与菜单相同的切换入口。
 inline void probe_temporal() {
     static unsigned count=0;
@@ -49,4 +50,5 @@ inline void probe_temporal() {
         case 900: case 2100: select_temporal(initial,anti_ghost); break;
     }
 }
+#endif
 }

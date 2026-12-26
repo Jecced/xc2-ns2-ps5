@@ -121,6 +121,8 @@ XC_BENCH_DIR=pre-100-123456 XC_BENCH_KEYS='A@17 A@19 A@21 RSR@48+15' \
   bash engine/link_title.sh "$work" "$private/train" "$private/train-title"
 ```
 
+自动操作、文件触发的输入、退出和截图、逐帧采样、脚本回放、超分及补帧切换测试仅用于开发。需要这些能力时，用单独的工作目录执行 `XC_DEVTOOLS=1 bash engine/build.sh "$refs" "$dev_work"`。默认构建不含这些控制入口。发布时使用全新的正式构建目录，不要混用开发目录。
+
 先备份程序、配置和存档。将示例目录名换成新的隔离目录，复制存档到它的 `bench-save` 子目录。测试 INI 只保留一行 `save_dir = /data/xc2-ns2-ps5/pre-100-123456/bench-save`，另在 `[ps5]` 写入 `bench_enabled = 1`。按键时间以秒为单位，需要按存档和实际加载速度确认是否进入场景。训练程序启动约 75 秒后在该隔离目录写入 `field.profraw`。只取完整文件，训练帧率不参与比较。
 
 ```bash

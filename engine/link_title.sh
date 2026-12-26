@@ -103,6 +103,9 @@ printf '{ local: __wrap_lstat; __wrap_pathconf; __wrap_fopen; };\n' > xc2.map
 stubs=("$toolchain/stubs/libSceAgc.so" "$toolchain/stubs/libSceAgcDriver.so")
 extra=()
 checks=()
+devtools=$(cat "$engine/port/.xc-mode")
+[[ "$devtools" == 0 || "$devtools" == 1 ]] || exit 2
+if (( standalone && devtools )); then checks+=(--developer); fi
 mode=baseline
 if (( !probe && !standalone )) && [[ -f $private/optimization.txt ]]; then
     read -r mode digest < "$private/optimization.txt"
@@ -118,6 +121,7 @@ if [[ $mode == thin ]]; then
     extra+=(--lto-O2 "--thinlto-jobs=$jobs" "--thinlto-cache-dir=$private/thin-cache")
 fi
 if [[ $mode == generate || -n ${XC_BENCH_DIR:-} ]]; then
+    [[ "$devtools" == 1 ]] || { echo "自动按键与训练仅限 XC_DEVTOOLS=1 构建的开发引擎" >&2; exit 2; }
     [[ ${XC_BENCH_DIR:-} =~ ^pre-[0-9]+-[0-9]+$ && ${XC_BENCH_KEYS:-} =~ ^[A-Z0-9@+.,\ ]+$ ]] || {
         echo '训练或对照测试需要指定隔离目录名和按键序列' >&2
         exit 2

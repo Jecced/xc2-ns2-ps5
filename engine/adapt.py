@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """由只读的固定版本生成独立 PS5 源码树。只改动明确匹配的文本。"""
 import argparse
+import devtools
+import os
 from pathlib import Path
 import shutil
 import json
@@ -35,7 +37,7 @@ def section(text, start, end, new):
     return once(text, text[i:j], new)
 
 
-def adapt(path, s):
+def adapt(path, s, developer=False):
     name = path.name
     if name == "runtime.cpp" and path.parent.name=="core":
         s = '#include "defaults.hpp"\n' + ps5_device.defaults(s,once)
@@ -77,7 +79,7 @@ def adapt(path, s):
         s = once(s,"if (wt.spin && timeout_ns != 0)", "if (spin && timeout_ns != 0)")
         s = once(s,"int64_t end = t0 + wt.spin;", "int64_t end = t0 + spin;")
     elif name in ("nvn_gpu.cpp", "api_device.cpp"):
-        s = pacing.sync(name, s, once)
+        s = pacing.sync(name, s, once, developer)
     elif name in ("nvn_texprep.h", "nvn_texprep.cpp", "nvn_replay.cpp"):
         s = streaming.adapt(name, s, once)
     elif name == "nvn_gpu_texture.cpp":
@@ -114,7 +116,7 @@ def adapt(path, s):
         s = once(s, anchor, anchor + '\n        xc::ps5::fast_link = gp.graphicsPipelineLibraryFastLinking == VK_TRUE;')
     elif name == "vk_renderer.cpp":
         s = guard.guard(render.renderer(s, once), once)
-        s = pacing.renderer(s, once)
+        s = pacing.renderer(s, once, developer)
     elif name == "pbr_lighting.cpp":
         # 读取 sem_id 会用到第 45 个浮点，原缓冲区实际分配了 256 字节。
         s = once(s, "float out[32] = {};", "float out[64] = {};")
@@ -585,10 +587,13 @@ int xc3n2_vamm_contains(uint64_t addr) {""")
     if name=="api_device.cpp" and path.parent.name=="nvn":
         s = '#include "detail_log.hpp"\n' + once(s,'NXLOG_I("nvn.gprof",','XC_DETAIL_I("nvn.gprof",')
     s = movie_crop.apply(path, s, once)
-    return s
+    return s if developer else devtools.release(path,s,once,section)
 
 
 def prepare(source, output):
+    mode = os.environ.get('XC_DEVTOOLS','0')
+    if mode not in ('0','1'):
+        raise ValueError('XC_DEVTOOLS 只接受 0 或 1')
     pins = {k: v[1] for k, v in SOURCES.items()}
     manifest = source / "sources.json"
     if json.loads(manifest.read_text(encoding="utf-8")) != pins:
@@ -603,10 +608,11 @@ def prepare(source, output):
         if p.is_relative_to(source / "ps5base/third_party"): continue
         if p.name != "tex_patch.h" and not any(k in p.parts for k in ("src", "ps5", "dav1d")): continue
         original = p.read_text(encoding="utf-8", errors="surrogateescape")
-        updated = adapt(p, original)
+        updated = adapt(p, original, mode=='1')
         dst = output / p.relative_to(source)
         if dst.read_text(encoding="utf-8", errors="surrogateescape") != updated:
             dst.write_text(updated, encoding="utf-8", newline="\n")
+    (output/'.xc-mode').write_text(mode+'\n', encoding='utf-8', newline='\n')
 
 
 if __name__ == "__main__":

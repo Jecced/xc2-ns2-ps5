@@ -110,6 +110,7 @@ public:
         monitor.width=r.extent.width;
         monitor.height=r.extent.height;
         if (r.headless || r.dev->device_lost() || xc::pack::preparing.load()) return;
+#ifdef XC_DEVTOOLS
         // 仅隔离测试使用。沿用菜单切换路径，保持正式配置不变。
         static const bool test_switch=nxrt::config_get_bool("ps5","bench_enabled",false) &&
             nxrt::config_get_bool("ps5","bench_switch_fg",false);
@@ -121,6 +122,7 @@ public:
                 if (calls==3300) method=initial;
             }
         }
+#endif
         static bool checked_models=false;
         if (!checked_models && monitor.logging) {
             checked_models=true;

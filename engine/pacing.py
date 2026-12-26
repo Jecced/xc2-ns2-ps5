@@ -2,9 +2,10 @@
 """保持原有 GPU 资源生命周期。按提交携带采样，不跨帧猜测等待归属。"""
 
 
-def sync(name, s, once):
+def sync(name, s, once, developer=False):
     s = '#include "gpu_wait.hpp"\n' + s
     if name == "api_device.cpp":
+        if not developer: return s
         wait = "    if (slot_serial && wait_on) be::gpu::wait_serial(slot_serial, UINT64_MAX);"
         return once(s, wait, """    static const bool trace_slot=nxrt::config_get_bool("ps5","bench_enabled",false)
         && nxrt::config_get_bool("ps5","pace_trace",false);
@@ -20,6 +21,7 @@ def sync(name, s, once):
     s = once(s, """    if (timeout_ns == 0) return false;
     want_flush(serial);""", """    if (timeout_ns == 0) return false;
     if (g->completed.load() >= serial) return true;""")
+    if not developer: return s
     s = once(s, '    NXFT("present.call");', """    NXFT("present.call");
     const auto measured_slot=xc::ps5::consume_slot(window,index);""")
     s = once(s, "            present_on_render_thread(window, index);", """            xc::ps5::RenderSlotScope scope(measured_slot);
@@ -36,7 +38,7 @@ def sync(name, s, once):
             auto release = on_exit""")
 
 
-def renderer(s, once):
+def renderer(s, once, developer=False):
     s = once(s, '#include "present.hpp"', '#include "present.hpp"\n#include "pace_trace.hpp"')
     s = once(s, "    xc::ps5::Present fg;", """    xc::ps5::Present fg;
     xc::ps5::PaceTrace trace;""")
@@ -71,7 +73,11 @@ def renderer(s, once):
                 pr = vkQueuePresentKHR(s.dev->queue(), &pi);
                 output_lock.unlock();
                 s.trace.mark(8);""")
-    return once(s, "    if (!s.headless) fg.end();", """    if (!s.headless) {
+    s = once(s, "    if (!s.headless) fg.end();", """    if (!s.headless) {
         s.trace.end(s.frame_number,s.cur_slot,s.cur_image,fg.base && !xc::ps5::repeat);
         fg.end();
     }""")
+    if developer: return s
+    # 两个版本共享单次加锁的提交逻辑。正式版连计时调用和存储都不生成。
+    return ''.join(line for line in s.splitlines(keepends=True)
+                   if not line.lstrip().startswith(('s.trace.', 'xc::ps5::PaceTrace trace;', '#include "pace_trace.hpp"')))
