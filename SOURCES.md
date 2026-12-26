@@ -25,6 +25,11 @@
 - 时域重建使用 `SW_SOURCE` 指向的本地 Savage Wind 提交 `4a603a27c3273d9bceb1935ea3252429c230509d`，取其 Vulkan 适配层、`tools/ffx_shaders.py` 和 `third_party/FidelityFX` 内 AMD FSR 3.1.4。构建依赖 glslangValidator 和 spirv-val，重新编译线性色彩、反向深度变体。外部源码不修改。链接输出附 AMD 的 MIT 声明 FidelityFX-LICENSE.txt，打包时一同保留。
 - 不包含任天堂游戏、商标素材、游戏着色器、私有 SDK 或用户文件。公开前须复核提交者信息、依赖声明、源文件及构建产物清单。
 
+## 独立版主机堆（2026-12-26 核对）
+
+- 本次 SDK 平台库 `libps5platform.a` 的 SHA256 为 `a9da87dec0fde1ebc1f55d969c4fd3f36ed6befa7ee8dc3f8646b05e3a09dfca`。本地 PS5_PayloadSDK 源码对照提交 `fdb2763789a50a4fcc9a98dcae13f5e336c6a1ee`，`platform/include/ps5platform/heap.h` 与构建所用头文件逐字节一致。常驻堆和默认阈值分别见 `platform/src/heap.c` 与 `platform/src/dlmalloc/mspace.c`。
+- 该目录的 `SOURCE` 标明使用 [Doug Lea 的 dlmalloc 2.8.6](https://gee.cs.oswego.edu/pub/misc/malloc.c)。本次核验 `malloc.c` 的 SHA256 为 `be7be56b40b4b31417e74e77687f9b96127ea6cae534cf236aee40a4c739508d`。更换 SDK 时需要重新核对分配器参数、堆生命周期和线程安全。
+
 ## 首启依赖（第 178～182 批）
 
 - [XC2 增强版的提取器](https://github.com/weile10000/xc2-ns2-recomp/blob/1e1c3e2264b5ec66dbea72978fe20acb41ade0e0/tools/shader/cache/extract_embedded.py)提供归档、NDSR 与主程序的候选识别和配对规则。C++ 实现复用运行时的着色器标识与 LZ4 解码、同一份 miniz 和现有 Tegra 排列转换、BC7 编码器。
