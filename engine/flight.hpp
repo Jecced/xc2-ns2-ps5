@@ -20,6 +20,19 @@ struct Flight {
             now_ns>=last_ns && now_ns-last_ns<=30000000000ull &&
             std::string_view(stage.load())=="submitted" && !timeouts.load() && !error.load();
     }
+    // 仅在成功提交加载页后，第一帧开始时刷新一次监控时钟。
+    // 先发布心跳再撤销加载标记，避免监控线程在两次写入之间读取旧心跳。
+    template<class Heartbeat>
+    void begin(uint64_t next,Heartbeat beat) {
+        const auto mark=last_setup_frame.load();
+        if(mark!=UINT64_MAX) {
+            if(mark==frame.load() && next==mark+1 &&
+               std::string_view(stage.load())=="submitted" && !timeouts.load() && !error.load())
+                beat();
+            last_setup_frame=UINT64_MAX;
+        }
+        frame=next;
+    }
     std::string report() const {
         char line[256];
         std::snprintf(line,sizeof line,"last_frame=%llu stage=%s timeouts=%llu result=%d\n",

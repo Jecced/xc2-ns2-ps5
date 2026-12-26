@@ -48,6 +48,32 @@ int main() {
     ++gpu.frame;
     gpu.stage="submitted";
     assert(!gpu.waiting_for_game(100,6000000101ull));
+    unsigned beats=0;
+    auto beat=[&]{
+        assert(gpu.waiting_for_game(100,6000000101ull));
+        ++beats;
+    };
+    // 常规帧、错误、超时、未成功送显和跳过帧号均不能刷新计时。
+    gpu.begin(73,beat);
+    for(unsigned i=0;i<4;++i) {
+        gpu.last_setup_frame=gpu.frame.load();
+        gpu.stage=i==2?"record":"submitted";
+        gpu.error=i==0?-4:0;
+        gpu.timeouts=i==1;
+        gpu.begin(gpu.frame.load()+(i==3?2:1),beat);
+        assert(gpu.last_setup_frame==UINT64_MAX && !beats);
+    }
+    gpu.last_setup_frame=gpu.frame.load();
+    const auto first=gpu.frame.load()+1;
+    gpu.begin(first,beat);
+    assert(beats==1 && gpu.frame==first && gpu.last_setup_frame==UINT64_MAX);
+    gpu.stage="record";
+    assert(!gpu.waiting_for_game(100,6000000101ull));
+    assert(!clock.stalled(6000000101ull,12000000101ull));
+    assert(clock.stalled(6000000101ull,12000000102ull));
+    gpu.begin(first,beat);
+    gpu.begin(first+1,beat);
+    assert(beats==1);
     media.join();
     assert(clock.tick(read)==123 && out);
     for (unsigned i=0;i<1000;++i) {

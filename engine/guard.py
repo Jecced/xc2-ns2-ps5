@@ -2,13 +2,13 @@
 
 
 def guard(s, once):
-    s = '#include "flight.hpp"\n' + s
+    s = '#include "flight.hpp"\nextern "C" void xc3n2_ps5_frame_heartbeat(void);\n' + s
     s = once(s, '    struct Slot {','    struct Slot {\n        Buffer pending_capture{};')
     s = once(s, '        for (auto& s : slots) {','''        for (auto& s : slots) {
             if (s.pending_capture) dev->destroy_buffer(s.pending_capture);''')
     s = once(s, '    Impl::Slot& slot = s.slots[s.cur_slot];\n    for (;;) {','''    Impl::Slot& slot = s.slots[s.cur_slot];
     auto& flight=xc::ps5::flight;
-    flight.frame=s.frame_number;
+    flight.begin(s.frame_number,xc3n2_ps5_frame_heartbeat);
     flight.stage="slot_fence";
     for (;;) {''')
     s = once(s,'        if (fr == VK_TIMEOUT) continue;', '''        if (fr == VK_TIMEOUT) {
