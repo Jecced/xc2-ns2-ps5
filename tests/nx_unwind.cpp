@@ -3,7 +3,7 @@
 #include "dump.cpp"
 #include "module_bind.hpp"
 #include "nx_unwind.hpp"
-#include "nx_exception.hpp"
+#include "nx_landing.hpp"
 #include <cassert>
 namespace eh=xc::compiler::unwind;
 static void negative() {
@@ -55,6 +55,7 @@ int main(int argc,char** argv) try {
         auto abi=table.view();
         const auto& cfi=table.cfi();
         const auto& calls=table.exceptions();
+        eh::LandingPlan landing(image,spec.base,eh::native_slots(image,spec.base),abi);
         size_t move=0,frame=0;
         for(auto& f:records) {
             std::cout<<spec.name<<" "<<f.start<<" "<<f.end<<" "<<f.lsda<<" "<<f.program<<" "<<f.limit<<"\n";
@@ -83,7 +84,10 @@ int main(int argc,char** argv) try {
             }
             lsda+=f.lsda!=0;
         }
+        for(auto [pad,entry]:landing.owner) std::cout<<"pad "<<pad<<" "<<entry<<"\n";
+        for(auto entry:landing.catchers) std::cout<<"catch "<<entry<<"\n";
         std::cerr<<spec.name<<" frames="<<records.size()<<" lsda="<<lsda<<" rows="<<cfi.rows.size()
+                 <<" pads="<<landing.owner.size()<<" catchers="<<landing.catchers.size()
                  <<" saved="<<cfi.saved.size()<<" moves="<<cfi.moves.size()
                  <<" sites="<<calls.sites.size()<<" actions="<<calls.actions.size()<<"\n";
     }
