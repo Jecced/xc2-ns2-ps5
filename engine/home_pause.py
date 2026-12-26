@@ -6,7 +6,9 @@ def apply(path, s, once):
     header = '#include "home_pause.hpp"\n'
     if name == "xc3n2_stubs_ps5.cpp":
         return header + once(s, 'if (now_ns > last_ns && (now_ns - last_ns) > 6000000000ULL) {',
-            'if (xc::ps5::home.stalled(last_ns,now_ns) && last_ns==g_ps5_last_frame_ns.load()) {')
+            '''if (xc::ps5::home.stalled(last_ns,now_ns) &&
+                !xc::ps5::flight.waiting_for_game(last_ns,now_ns) &&
+                last_ns==g_ps5_last_frame_ns.load()) {''')
     if name == "gauge.cpp" and path.parent.name == "diag":
         # 卡顿统计只使用前台时间。真实系统时钟与退出监控继续工作。
         s = header + once(s, '''    LARGE_INTEGER v;

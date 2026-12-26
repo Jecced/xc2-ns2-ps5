@@ -2,6 +2,7 @@
 #pragma once
 #include "index_art.hpp"
 #include "initial_setup.hpp"
+#include "flight.hpp"
 #include "nxrt/diag.h"
 #include "nxrt/config.h"
 extern "C" const char* xc3n2_ps5_writable_root();
@@ -110,7 +111,10 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
     const bool cancelled=plan.stop.load()!=0;
     plan.stop=1;
     worker.join();
-    if(!cancelled && !setup.blocked()) publish();
+    if(!cancelled && !setup.blocked()) {
+        if(frames) ps5::flight.last_setup_frame=ps5::flight.frame.load();
+        publish();
+    }
     if(setup.stats.records) NXLOG_I("package","shader sources records=%u distinct=%u embedded=%u",
         setup.stats.records,setup.stats.distinct,setup.stats.embedded);
     NXLOG_I("package","setup finish failures=%u cancelled=%d bytes=%llu presented=%u painted=%u elapsed_ms=%lld",

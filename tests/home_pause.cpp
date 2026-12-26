@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../engine/home_pause.hpp"
+#include "../engine/flight.hpp"
 #include <cassert>
 using namespace xc::ps5;
 int main() {
@@ -27,6 +28,26 @@ int main() {
     assert(!clock.stalled(11814000100ull,11814000101ull));
     assert(!clock.stalled(100,6000000100ull));
     assert(clock.stalled(100,6000000101ull));
+    Flight gpu;
+    gpu.stage="submitted";
+    gpu.frame=71;
+    assert(!gpu.waiting_for_game(100,6000000101ull));
+    gpu.last_setup_frame=gpu.frame.load();
+    assert(gpu.waiting_for_game(100,6000000101ull));
+    assert(gpu.waiting_for_game(100,30000000100ull));
+    assert(!gpu.waiting_for_game(100,30000000101ull));
+    assert(!gpu.waiting_for_game(100,99));
+    gpu.error=-4;
+    assert(!gpu.waiting_for_game(100,6000000101ull));
+    gpu.error=0;
+    ++gpu.timeouts;
+    assert(!gpu.waiting_for_game(100,6000000101ull));
+    gpu.timeouts=0;
+    gpu.stage="slot_fence";
+    assert(!gpu.waiting_for_game(100,6000000101ull));
+    ++gpu.frame;
+    gpu.stage="submitted";
+    assert(!gpu.waiting_for_game(100,6000000101ull));
     media.join();
     assert(clock.tick(read)==123 && out);
     for (unsigned i=0;i<1000;++i) {
