@@ -17,7 +17,7 @@ public:
     using Hash=std::array<uint8_t,32>;
 private:
     struct Manifest {
-        uint64_t version=0x32564b5055435358ULL; // 第 2 版按原始跳转表重定位间接分支。
+        uint64_t version=0x33564b5055435358ULL; // 第 3 版保留 LOP3 的条件输出，不复用旧版错误的材质分类。
         Id archive{};
         Hash programs{},resources{},pack{};
         bool operator==(const Manifest&) const=default;

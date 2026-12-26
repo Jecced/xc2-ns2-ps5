@@ -72,6 +72,20 @@ for name in ("source.bin", "programs.bin", "spirv/results.tsv", "spirv.preload.p
         finally:
             write(old)
 print("四项损坏检查通过")
+# 旧版目录可能每个文件都完整，但材质深度的计算结果已经过期。
+with (root / "source.bin").open("r+b") as f:
+    version = f.read(8)
+    if version != b"XSCUPKV3":
+        raise ValueError("着色器版本断言需随生成器更新")
+    try:
+        f.seek(0)
+        f.write(b"XSCUPKV2")
+        f.flush()
+        subprocess.run(["./test", archive, root.parent, "reject"], check=True)
+    finally:
+        f.seek(0)
+        f.write(version)
+print("通过旧版本拒绝检查")
 PY
 ./test "$input" "$run/cache" warm
 if [[ ${XC_SHADER_RECOVERY:-0} == 1 ]]; then

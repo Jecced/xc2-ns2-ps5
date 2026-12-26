@@ -71,6 +71,24 @@ replace(marker,r'''
         if(pd!=PT) {c->pred_used[pd]=1; sp(&c->body,"    p%d=%s(bit);\n",pd,vote[mode]);}
         sp(&c->body,"    }\n");
 '''+marker)
+# Ampere 的 LOP3、PLOP3 都会降为寄存器形式的 LOP3。RZ 只丢弃整数结果，
+# 不能丢弃条件结果。若输入和输出重叠，两种输出必须使用同一次求值。
+replace('''        sprintf(t, "(%s)", e);
+        set_reg(c, d, t);''',r'''        sprintf(t, "(%s)", e);
+        int pd = (w >> 56) == 0x5b ? (int)bits(w, 48, 3) : PT;
+        if (pd == PT) {
+            set_reg(c, d, t);
+        } else {
+            // 固定的降级器只会为有条件输出的指令发射非零判断。
+            if (bits(w, 36, 2) != 3) { fail(c, "unsupported LOP3 predicate"); return; }
+            c->pred_used[pd] = 1;
+            sp(&c->body, "    { uint logic_result = %s;\n", t);
+            if (d != RZ) {
+                c->reg_used[d] = 1;
+                sp(&c->body, "      r%d = logic_result;\n", d);
+            }
+            sp(&c->body, "      p%d = (logic_result != 0u); }\n", pd);
+        }''')
 # 仅在矩阵程序中引入助手。按 32 路分组，复现原有的两次半精度舍入。
 replace('    bool glsl; ', '    bool xc_matrix;\n    bool glsl; ')
 replace('case 0x00: set_reg(c, d, "0u"); break;',
