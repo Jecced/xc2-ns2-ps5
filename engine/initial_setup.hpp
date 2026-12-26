@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "package.hpp"
+#include "native_session.hpp"
 #include "home_art.hpp"
 #include "shader_sources.hpp"
 #include <sys/stat.h>
@@ -51,8 +52,16 @@ struct Setup {
     unsigned count{};
     std::atomic<unsigned> current{},progress[limit]{},failures{};
     std::atomic<bool> finished{};
+    boot::NativeSession* session=boot::local_session;
+    static constexpr unsigned required=(1u<<unsigned(Step::program))|(1u<<unsigned(Step::graphics));
+    bool blocked() const {return (failures.load()&required)!=0;}
     explicit Setup(bool audio_missing,const std::string& cache={},shaders::Sink sink=nullptr,
-                   void* context=nullptr) : shader_dir(cache),shader_sink(sink),shader_context(context) {
+                   void* context=nullptr,bool optional=true) : shader_dir(cache),shader_sink(sink),shader_context(context) {
+        if(session) {
+            steps[count++]=Step::program;
+            steps[count++]=Step::graphics;
+        }
+        if(!optional) return;
         if (!index.jobs.empty()) steps[count++]=Step::index;
         if (pack::needs_startup()) steps[count++]=Step::startup;
         if (audio_missing) steps[count++]=Step::audio;
@@ -60,11 +69,19 @@ struct Setup {
         if (!prompt::load(button_path(),pack::catalog().archive_id,sig)) steps[count++]=Step::buttons;
         art_dir=pack::cache_base()+".home";
         if (!art::ready(art_dir,pack::catalog().archive_id)) steps[count++]=Step::art;
-        if (!cache.empty() && (sink || !shaders::existing_programs(cache+"/programs.bin")))
+        if (!session && !cache.empty() && (sink || !shaders::existing_programs(cache+"/programs.bin")))
             steps[count++]=Step::shaders;
     }
     bool run_one(unsigned i) {
         switch (steps[i]) {
+        case Step::program:
+        case Step::graphics: {
+            if(!session || !session->valid()) return false;
+            auto fn=steps[i]==Step::program ? session->cpu : session->shaders;
+            if(!fn(session->owner,progress[i],index.stop) || index.stop) return false;
+            progress[i]=100;
+            return steps[i]!=Step::graphics || !session->shaderDirectory->empty();
+        }
         case Step::index: index.run(); return index.ok;
         case Step::startup: return pack::prepare_startup(progress[i],index.stop);
         case Step::audio: return pack::prepare_audio(progress[i],index.stop);
@@ -87,7 +104,10 @@ struct Setup {
             current=i;
             bool ok=false;
             try { ok=run_one(i); } catch (...) {}
-            if (!ok) failures.fetch_or(1u<<unsigned(steps[i]));
+            if (!ok) {
+                failures.fetch_or(1u<<unsigned(steps[i]));
+                if(blocked()) break;
+            }
         }
         finished=true;
     }

@@ -7,7 +7,7 @@ extern "C" int32_t sceSystemServiceParamGetInt(int32_t,int32_t*);
 #endif
 
 namespace xc::loading {
-enum class Step : unsigned { index, startup, audio, buttons, art, shaders, count };
+enum class Step : unsigned { index, startup, audio, buttons, art, shaders, program, graphics, count };
 constexpr bool chinese_system(int result,int language) {
     return result==0 && (language==10 || language==11);
 }
@@ -22,6 +22,8 @@ inline bool use_chinese() {
 }
 inline const char* stage_title(Step step,bool zh) {
     switch(step) {
+        case Step::program: return zh?"正在准备游戏程序":"Preparing game code";
+        case Step::graphics: return zh?"正在准备着色器":"Preparing shaders";
         case Step::index: return zh?"正在建立资源索引":"Indexing game files";
         case Step::startup: return zh?"正在准备启动缓存":"Preparing startup data";
         case Step::audio: return zh?"正在准备音频缓存":"Preparing audio";

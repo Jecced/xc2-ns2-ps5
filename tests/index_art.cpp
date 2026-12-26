@@ -15,7 +15,7 @@ int main(int argc,char** argv) {
     io.BackendFlags|=ImGuiBackendFlags_RendererHasTextures;
     auto* font=io.Fonts->AddFontFromFileTTF(argv[1],18.f);
     assert(font);
-    for (char32_t c:U"生成图标和背景整理着色器组合异度之刃正在建立资源索引主世界追加内容角色语音环境音效背景音乐已就绪未完成，下次启动继续加载游戏0123456789%./GB准备启动缓存频识别按键图标本步还需约秒骤处理地部分重试用时")
+    for (char32_t c:U"生成图标和背景整理着色器组合异度之刃正在建立资源索引主世界追加内容角色语音环境音效背景音乐已就绪未完成，下次启动继续加载游戏0123456789%./GB准备启动缓存频识别按键图标本步还需约秒骤处理地部分重试用时无法启动游戏请检查游戏版本、可用空间和启动日志程序")
         if (c && !font->IsGlyphInFont(c)) {
             std::fprintf(stderr,"missing glyph U+%04X\n",unsigned(c));
             return 1;
@@ -27,8 +27,9 @@ int main(int argc,char** argv) {
         {"环境音效",2,3,1,1,90,false,true}
     };
     for (int h:{720,1080,1440,2160}) for (auto v:states) for (bool zh:{false,true})
-    for (Step step:{Step::index,Step::startup,Step::audio,Step::buttons,Step::art,Step::shaders}) {
+    for (Step step:{Step::index,Step::startup,Step::audio,Step::buttons,Step::art,Step::shaders,Step::program,Step::graphics}) {
         v.zh=zh; v.step=step; v.stage_seconds=v.seconds;
+        v.blocked=v.failed && (step==Step::program || step==Step::graphics);
         v.item=1; v.items=3;
         io.DisplaySize={float(h*16/9),float(h)};
         ImGui::NewFrame();

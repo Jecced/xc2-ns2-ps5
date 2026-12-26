@@ -221,9 +221,13 @@ bool scan(Node& dir, std::string& msg) {
         s = section(s, "    // Pacing. The game steps its logic", "    // F11 (see LiveInput)", "")
         entry = "int xc2_rt_main(int argc, char **argv) {"
         s = once(s, entry, entry + """
-    if (!g_modules || g_module_count != 7) return 2;
-    for (const auto& m : module_table())
-        if (!m.file || !m.nx || !m.abi) return 2;""")
+    if(auto* session=xc::boot::local_session) {
+        if(!session->valid() || g_modules || g_module_count) return 2;
+    } else {
+        if (!g_modules || g_module_count != 7) return 2;
+        for (const auto& m : module_table())
+            if (!m.file || !m.nx || !m.abi) return 2;
+    }""")
         s = s.replace("::GetSystemMetrics(SM_CXSCREEN)", "2560").replace("::GetSystemMetrics(SM_CYSCREEN)", "1440")
         s = section(s, "        // Paint the window background", "    } else {\n        const int hw", "")
     elif name == "xc2_party_switch.cpp":

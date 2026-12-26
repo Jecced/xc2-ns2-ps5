@@ -5,10 +5,35 @@ def apply(path, s, once, section):
     name = path.name
     if name == "xc2_boot.cpp":
         s = '#include "module_bind.hpp"\n#include "index_screen.hpp"\n' + s
+        # 安装 NVN 时就会首次打开着色器目录。动态版先绘制准备页，返回后再安装后端。
+        anchor = '        if (!nxrt::nvn::install_backend(bd))'
+        s = once(s, anchor, '''
+        if (auto* session=xc::boot::local_session) {
+            if(headless || !xc::pack::active() || !xc::pack::nup_name(exefs)) return 4;
+            nxrt::play::StartOptions early;
+            early.device=gfx_device.get();
+            early.renderer=gfx_renderer.get();
+            early.window=early.overlay=true;
+            early.external_frame_boundary=nxrt::config_get_bool("xc2","frame_boundary",true);
+            if(!nxrt::play::start(early)) return 5;
+            if(!xc::loading::prepare(*gfx_renderer,xc_audio_missing,nxrt::config_get_bool("fs","full_index",true)) ||
+                    !g_modules || g_module_count!=7 || session->shaderDirectory->empty()) {
+                nxrt::play::stop();
+                return 6;
+            }
+            for(const auto& m:module_table()) if(!m.file || !m.nx || !m.abi) return 7;
+            nxrt::config_set("nvn","shader_cache",(*session->shaderDirectory+"/spirv").c_str());
+            programs_file=*session->shaderDirectory+"/programs.bin";
+            NXLOG_I("package","native modules=%d shader directory ready",g_module_count);
+        }
+''' + anchor)
         anchor = '        nxrt::play::start(po);'
-        s = once(s, anchor, anchor + '''
-        if (!headless && xc::pack::nup_name(exefs) && nxrt::config_get_bool("fs","full_index",true))
-            xc::loading::prepare(*gfx_renderer,xc_audio_missing);''')
+        s = once(s, anchor, '''
+        if (!xc::boot::local_session) {
+            nxrt::play::start(po);
+            if (!headless && xc::pack::nup_name(exefs) && nxrt::config_get_bool("fs","full_index",true))
+                xc::loading::prepare(*gfx_renderer,xc_audio_missing);
+        }''')
         anchor = '                xc2::prompts::tick();'
         s = once(s, anchor, anchor + '''
                 static unsigned boot_ticks=0;

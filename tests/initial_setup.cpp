@@ -14,6 +14,32 @@ int main(int argc,char** argv) {
     auto start=std::chrono::steady_clock::now();
     const bool audio=pack::load_audio_pages();
     auto mode=pack::start_cache();
+    {
+        unsigned calls=0;
+        std::string dir;
+        auto success=[](void* data,std::atomic<unsigned>& progress,const std::atomic<unsigned>& stop) {
+            assert(!stop && !progress);
+            ++*static_cast<unsigned*>(data);
+            return true;
+        };
+        auto fail=[](void*,std::atomic<unsigned>&,const std::atomic<unsigned>&) {return false;};
+        boot::NativeSession session{&calls,fail,success,&dir,
+            [](void*,unsigned,const void*,uint32_t,uint64_t,const uint64_t*,uint64_t*){return true;}};
+        boot::local_session=&session;
+        loading::Setup failed(false,{},nullptr,nullptr,false);
+        failed.run();
+        assert(failed.blocked() && failed.finished && !calls && !failed.current);
+        session.cpu=success;
+        loading::Setup no_shaders(false,{},nullptr,nullptr,false);
+        no_shaders.run();
+        assert(no_shaders.blocked() && no_shaders.finished && calls==2 && no_shaders.current==1);
+        dir="test";
+        loading::Setup ok(false,{},nullptr,nullptr,false);
+        ok.run();
+        assert(!ok.blocked() && ok.finished && calls==4 && ok.count==2 &&
+               ok.progress[0]==100 && ok.progress[1]==100);
+        boot::local_session=nullptr;
+    }
     loading::Setup setup(!audio);
     std::printf("mode=%s audio=%d reused=%u steps=%u\n",mode,int(audio),setup.index.reused,setup.count);
     std::fflush(stdout);
