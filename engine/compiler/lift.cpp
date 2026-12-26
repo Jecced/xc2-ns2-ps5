@@ -175,7 +175,7 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
         statements.clear();
         labels.clear();
         calls.clear();
-        bool bad=false,dispatch=false,terminates=false;
+        bool bad=false,dispatch=false,terminates=false,extraAuth=false;
         // 先检查结尾，常见的未实现结尾不应为整段分配字符串。
         nx::Flow tail{base+start,base+end};
         auto last=nx::decode(image.u32(end-4),base+end-4,tail);
@@ -192,6 +192,7 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
             }
             if(flow.jumps) labels.insert(flow.label);
             if(flow.calls) calls.insert(flow.call);
+            extraAuth|=flow.extraAuth;
             dispatch|=flow.dispatch;
             terminates=flow.terminates;
         }
@@ -262,6 +263,7 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
         for(auto target:calls) if(target<base || !rows.count(target-base)) bad=true;
         if(bad) {++result.unresolved;continue;}
         body.clear();
+        if(extraAuth) body+=nx::authDeclarations;
         if(index==0) captionCount+=attach_captions(sites,start,statements,body);
         for(auto target:calls) body+="extern \"C\" void f_"+nx::hex_digits(target)+"(Ctx*);\n";
         U pc=base+start;

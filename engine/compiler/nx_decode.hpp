@@ -16,7 +16,14 @@ inline string decode(uint32_t w,uint64_t pc,Flow& flow) {
         return memory(w,pc);
     case 5: case 8: case 9: return integer(w,pc);
     case 10: case 11: return flow.instruction(w,pc);
-    case 13: return data_register(w);
+    case 13:
+        if((w&0xffe0fc00u)==0x9ac03000u) {
+            flow.extraAuth=true;
+            return put(w&31,"xc_pacga("+reg(w>>5&31)+", "+reg(w>>16&31,true,true)+")");
+        }
+        if((w&0xffffe800u)==0xdac10000u)
+            return flow.authenticate(w&31,w>>5&31,w&0x1000,w&0x400);
+        return data_register(w);
     case 7: case 15: {
         auto text=scalar_fp(w);
         if(text.empty()) return vector_op(w);

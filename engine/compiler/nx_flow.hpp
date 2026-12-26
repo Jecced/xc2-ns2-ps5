@@ -9,6 +9,11 @@ extern "C" uint64_t xc_autibsp(uint64_t,uint64_t);
 extern "C" void xc_retab(uint64_t,uint64_t);
 extern "C" bool xc_local_event(bool);
 )";
+inline constexpr char authDeclarations[]=R"(
+extern "C" uint64_t xc_pacia(uint64_t,uint64_t);
+extern "C" uint64_t xc_autia(uint64_t,uint64_t);
+extern "C" uint64_t xc_pacga(uint64_t,uint64_t);
+)";
 inline string hex_digits(uint64_t a) {
     char buf[16];
     auto end=std::to_chars(buf,buf+sizeof buf,a,16).ptr;
@@ -18,6 +23,12 @@ struct Flow {
     uint64_t start,end;
     uint64_t label=0,call=0;
     bool jumps=false,calls=false,dispatch=false,terminates=false;
+    bool extraAuth=false;
+    string authenticate(unsigned rd,unsigned modifier,bool verify,bool keyB) {
+        extraAuth=!keyB;
+        const char* helper=verify?(keyB?"xc_autibsp":"xc_autia"):(keyB?"xc_pacibsp":"xc_pacia");
+        return put(rd,string(helper)+"("+reg(rd)+", "+reg(modifier,true,true)+")");
+    }
     string jump(uint64_t target,bool link) {
         terminates=!link;
         if(!link && target>=start && target<end) {
@@ -50,6 +61,8 @@ struct Flow {
             return "if ((("+reg(rt)+" >> "+to_string(((w>>26)&32)|((w>>19)&31))+") & 1)"+test+branch(14);
         if(w==0xd503237f) return "c->x[30] = xc_pacibsp(c->x[30], c->x[31]);";
         if(w==0xd50323ff) return "c->x[30] = xc_autibsp(c->x[30], c->x[31]);";
+        if(w==0xd503233f || w==0xd50323bf) return authenticate(30,31,w==0xd50323bf,false);
+        if(w==0xd503219f || w==0xd50321df) return authenticate(17,16,true,w==0xd50321df);
         if(w==0xd65f0fff) {
             terminates=true;
             return "return xc_retab(c->x[30], c->x[31]);";

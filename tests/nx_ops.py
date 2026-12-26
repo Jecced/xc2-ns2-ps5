@@ -14,7 +14,7 @@ from nxrecomp.lift import Lifter, Unimpl
 from nxrecomp.image import Image
 from check_title import profile
 from module_input import module_input
-from nx_reference import extended
+from nx_reference import expected_extension
 
 groups = {"reserved": {0, 1, 2, 3}, "memory": {4, 6, 12, 14}, "register": {13}, "float": {7, 15},
           "branch": {10, 11}, "integer": {5, 8, 9}}
@@ -53,7 +53,7 @@ def compare(image):
                     continue
                 try:
                     oracle.targets.clear()
-                    expected = extended[word] if word in extended else oracle.lift(word, pc)
+                    expected = expected_extension(word) or oracle.lift(word, pc)
                 except Unimpl:
                     expected = None
                 counts["same" if actual == expected else "different"] += 1

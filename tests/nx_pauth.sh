@@ -19,17 +19,18 @@ sdk=${PS5_PAYLOAD_SDK:?}
 llvm-nm-18 --undefined-only "$out/pauth.o" | grep -w sceRandomGetRandomNumber
 llvm-nm-18 -D "$sdk/target/lib/libSceRandom.so" | grep -w sceRandomGetRandomNumber
 clang++-18 "${flags[@]}" -I"$here/engine/compiler" "$here/tests/nx_ops.cpp" -o "$out/ops"
-printf '.text\npacibsp\nautibsp\nretab\n' | llvm-mc-18 -triple=aarch64 -mattr=+pauth -filetype=obj > "$out/arm.o"
+printf '.text\npacibsp\nautibsp\nretab\npacia x0,x1\npacib x2,x3\nautia x4,x5\nautib x6,x7\npacga x8,x9,x10\npacga x11,x12,sp\nautiasp\nautia1716\nautib1716\npaciasp\n' |
+    llvm-mc-18 -triple=aarch64 -mattr=+pauth -filetype=obj > "$out/arm.o"
 "$sdk/bin/llvm-objcopy" -O binary --only-section=.text "$out/arm.o" "$out/arm.bin"
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$here/tests" python3 - "$out" <<'PY'
-from nx_reference import auth
+from nx_reference import expected_extension
 from pathlib import Path
 import struct
 import subprocess
 import sys
 root = Path(sys.argv[1])
-words = struct.unpack("<III", (root/"arm.bin").read_bytes())
+words = struct.unpack("<13I", (root/"arm.bin").read_bytes())
 raw = "".join(f"1000 {word:x}\n" for word in words)
 text = subprocess.check_output([root/"ops"], input=raw, text=True).splitlines()
-assert text == [auth[word] for word in words]
+assert all(text) and text == [expected_extension(word) for word in words]
 PY

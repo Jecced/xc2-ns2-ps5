@@ -52,6 +52,9 @@ def audit(directory, classifier=None, source=None, link=None, prior=None, increm
     if link:
         work, runtime = link
         required = {b"xc_pacibsp", b"xc_autibsp", b"xc_retab"}
+        other = {b"xc_pacia", b"xc_autia", b"xc_pacga"}
+        if host & other or expected == entries:
+            required.update(other)
         if not required <= host:
             raise ValueError("未找到完整的返回认证调用")
         joined = work / "joined.o"

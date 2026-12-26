@@ -18,6 +18,41 @@ events = {
     0xd50b752a: "__builtin_ia32_clflush((const void*)c->x[10]);",
 }
 extended = auth | events
+extended.update({
+    0xd503233f: "c->x[30] = (uint64_t)(xc_pacia(c->x[30], c->x[31]));",
+    0xd50323bf: "c->x[30] = (uint64_t)(xc_autia(c->x[30], c->x[31]));",
+    0xd503219f: "c->x[17] = (uint64_t)(xc_autia(c->x[17], c->x[16]));",
+    0xd50321df: "c->x[17] = (uint64_t)(xc_autibsp(c->x[17], c->x[16]));",
+})
+
+
+def expected_extension(word):
+    if word in extended:
+        return extended[word]
+    if word >> 16 != 0xdac1 and word >> 21 != 0x4d6:
+        return None
+    import capstone
+    cs = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_ARM)
+    cs.detail = True
+    helpers = dict(pacia="xc_pacia", pacib="xc_pacibsp", autia="xc_autia", autib="xc_autibsp", pacga="xc_pacga")
+    for inst in cs.disasm(word.to_bytes(4, "little"), 0):
+        if inst.mnemonic not in helpers:
+            break
+        names = [inst.reg_name(op.reg) for op in inst.operands]
+        def operand(name):
+            if name == "xzr":
+                return "0ULL"
+            n = {"sp": "31", "lr": "30", "fp": "29"}.get(name, name[1:])
+            return f"c->x[{int(n)}]"
+        dest, *args = map(operand, names)
+        if len(args) == 1:
+            args.insert(0, dest)
+        call = helpers[inst.mnemonic] + "(" + ", ".join(args) + ")"
+        result = f"(void)({call});" if dest == "0ULL" else f"{dest} = (uint64_t)({call});"
+        extended[word] = result
+        return result
+    extended[word] = None
+    return None
 
 
 def build():
@@ -33,9 +68,7 @@ def build():
     original = program.Lifter.lift
 
     def checked(self, word, pc):
-        if word in extended:
-            return extended[word]
-        return original(self, word, pc)
+        return expected_extension(word) or original(self, word, pc)
 
     program.Lifter.lift = checked
     program.TAILS += ("return xc_retab(",)
