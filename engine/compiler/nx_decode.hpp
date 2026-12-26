@@ -11,6 +11,11 @@ inline string decode(uint32_t w,uint64_t pc,Flow& flow) {
     if((w>>16)==0) return "guest_trap(\"undefined instruction\", "+literal(pc)+");";
     switch((w>>25)&15) {
     case 4: case 6: case 12: case 14:
+        // 仅支持 STG Xt,[Xt]，基址与标签来源相同，无偏移、无写回。
+        if((w&0xfffffc00u)==0xd9200800u && (w&31)==((w>>5)&31)) {
+            flow.storeTag=true;
+            return "xc_stg("+reg(w&31,true,true)+");";
+        }
         if((w&0xbe000000)==0x0c000000) return vector_io(w);
         if((w&0x3f000000)==0x08000000 || (w&0x3f200c00)==0x38200000) return atomic_memory(w);
         return memory(w,pc);

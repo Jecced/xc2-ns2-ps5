@@ -23,7 +23,7 @@ struct Flow {
     uint64_t start,end;
     uint64_t label=0,call=0;
     bool jumps=false,calls=false,dispatch=false,terminates=false;
-    bool extraAuth=false;
+    bool extraAuth=false,storeTag=false;
     string authenticate(unsigned rd,unsigned modifier,bool verify,bool keyB) {
         extraAuth=!keyB;
         const char* helper=verify?(keyB?"xc_autibsp":"xc_autia"):(keyB?"xc_pacibsp":"xc_pacia");

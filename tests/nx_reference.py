@@ -29,6 +29,8 @@ extended.update({
 def expected_extension(word):
     if word in extended:
         return extended[word]
+    if word & 0xfffffc00 == 0xd9200800 and (word & 31) == ((word >> 5) & 31):
+        return f"xc_stg(c->x[{word & 31}]);"
     if word >> 16 != 0xdac1 and word >> 21 != 0x4d6:
         return None
     import capstone
