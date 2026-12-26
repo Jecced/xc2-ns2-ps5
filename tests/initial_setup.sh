@@ -39,6 +39,20 @@ mv -- "$f" "$renamed"
 mv -- "$renamed" "$f"
 "$out/check" "$f" 0 1
 cmp "$f.home/pic0.dds" "$f.home/pic1.dds"
+# 模拟旧版封面。即使检查值和尺寸仍正确，也应只更新图片，下一次直接命中。
+python3 -B - "$f.home/art-v1.bin" <<'PY'
+from pathlib import Path
+import struct
+import sys
+marker = Path(sys.argv[1])
+record = marker.read_bytes()
+assert len(record) == 80 and struct.unpack_from("<I", record, 64)[0] == 3
+marker.write_bytes(record[:64] + struct.pack("<I", 2) + record[68:])
+PY
+"$out/check" "$f" 1 1
+"$out/check" "$f" 0 1
+cmp "$f.home/pic0.dds" "$sys/pic0.dds"
+cmp "$f.home/icon0.png" "$sys/icon0.png"
 printf 'bad' > "$f.home/pic0.dds"
 "$out/check" "$f" 1 1
 cmp "$f.home/pic0.dds" "$f.home/pic1.dds"

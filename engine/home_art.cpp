@@ -35,7 +35,7 @@ namespace xc::art {
 namespace {
 using Bytes=std::vector<uint8_t>;
 using Image=std::vector<uint32_t>;
-constexpr uint32_t schema=2;
+constexpr uint32_t schema=3;
 struct Texture {
     uint64_t pos;
     const char* name;
@@ -101,7 +101,7 @@ bool read_art(const Texture& tex,Image& image) {
     return true;
 }
 
-// 双线性缩放在预乘透明度后进行，避免标题笔画出现黑边。颜色通道顺序为 RGBA。
+// 在预乘透明度后进行双线性缩放，颜色通道顺序为 RGBA。
 Image resize(const Image& src,int w,int h,int dx,int dy) {
     Image out(dx*dy);
     for(int y=0;y<dy;y++) {
@@ -154,10 +154,11 @@ void blend(uint32_t& dst,uint32_t src,unsigned alpha) {
 }
 
 void add_logo(Image& bg,const Image& logo) {
-    // 以 4K 封面为基准，左 49%、上 4.8%、宽 46%。投影只处理标题附近的矩形。
-    constexpr int x0=1882,y0=104,lw=1766,lh=790,pad=78,sw=lw+pad*2,sh=lh+pad*2;
+    // PS5 桌面的游戏栏占用上方四分之一。标题保持纹理原尺寸，和读条共用一张封面。
+    constexpr int x0=2004,y0=540,lw=title.w,lh=title.h,pad=78,sw=lw+pad*2,sh=lh+pad*2;
+    static_assert(x0>=1920 && x0+lw<=3648 && y0>=540 && y0+lh+pad+15<=1440);
     static_assert(x0>=pad && y0>=pad && x0+lw+pad<=3840 && y0+lh+pad+15<=2160);
-    Image label=resize(logo,title.w,title.h,lw,lh);
+    const Image& label=logo;
     Bytes shadow(sw*sh),tmp(sw*sh);
     for(int y=0;y<lh;++y) for(int x=0;x<lw;++x)
         shadow[(y+pad)*sw+x+pad]=label[y*lw+x]>>24;
