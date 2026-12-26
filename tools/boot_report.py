@@ -6,6 +6,33 @@ import re
 from pathlib import Path
 
 
+def observations(events):
+    """附带当前日志覆盖范围内的现象，缺失采样时不补零。"""
+    info = dict(end=max(t for t, _ in events), gpu_alerts=0, freezes=0)
+    for _, line in events:
+        if line.startswith("ps5_gpu: GPU HANG CHECKPOINT REPORT"):
+            info["gpu_alerts"] += 1
+        if line.startswith("watchdog: FREEZE"):
+            info["freezes"] += 1
+        trim = re.match(r"program: heap trim visited=(\d+) released=(\d+) before_mib=(\d+) "
+                        r"after_mib=(\d+) time_ms=(\d+(?:\.\d+)?)\b", line)
+        if trim:
+            info["trim"] = (*map(int, trim.groups()[:4]), float(trim[5]))
+        heap = re.match(r"nvn\.pool: host heap mapped_mib=(\d+) peak_mib=(\d+) .*libc_fallbacks=(\d+)\b", line)
+        if heap:
+            info["heap"] = tuple(map(int, heap.groups()))
+        space = re.match(r"nvn\.pool: RADV .*available_range_mib=(\d+)\b", line)
+        if space:
+            available = int(space[1])
+            info["range_min"] = min(available, info.get("range_min", available))
+        hitch = re.match(r"hitch: frame (\d+) took (\d+(?:\.\d+)?) ms\b", line)
+        if hitch and float(hitch[2]) > info.get("hitch_ms", -1):
+            creation = re.search(r"\bpipeline creation (\d+(?:\.\d+)?)\b", line)
+            info.update(frame=int(hitch[1]), hitch_ms=float(hitch[2]),
+                        pipeline_ms=float(creation[1]) if creation else None)
+    return info
+
+
 def decode(text):
     """以引擎日志的秒数为准。多次启动、内容截断或不完整登记不能当作成功。"""
     events = [(float(m[1]), m[2]) for line in text.splitlines()
@@ -56,7 +83,7 @@ def decode(text):
             tag = "完整复用"
     return dict(tag=tag, inputs=(folder[1], *image.groups()), hits=hits, compiled=compiled,
                 cpu=(read+prepare+link+bind)/1000, shaders=shader_ms/1000, setup=int(setup[1])/1000,
-                draws=draws, first=first)
+                draws=draws, first=first, observations=observations(events))
 
 
 def compare(cold, warm):
@@ -72,6 +99,23 @@ def compare(cold, warm):
                       ("draws", "游戏绘制"), ("first", "首次合成")):
         print(f'{name}  {cold[key]:9.3f}  {warm[key]:9.3f}')
     print(f'首次合成节省 {cold["first"]-warm["first"]:.3f} 秒')
+
+    print("以下统计各自日志中的告警与采样，覆盖时长可能不同。GPU 告警须结合错误码与后续帧判断。")
+    for session in (cold, warm):
+        info = session["observations"]
+        print(f'{session["tag"]}，日志截至 {info["end"]:.2f} 秒，'
+              f'GPU 告警 {info["gpu_alerts"]} 次，卡死告警 {info["freezes"]} 次')
+        if "trim" in info:
+            visited, released, before, after, ms = info["trim"]
+            print(f"  编译后收缩 {released}/{visited} 个堆，映射 {before} → {after} MiB，耗时 {ms:.2f} 毫秒")
+        if "heap" in info:
+            mapped, peak, fallback = info["heap"]
+            print(f"  末次主机堆映射 {mapped} MiB，峰值 {peak} MiB，libc 回退 {fallback} 次")
+        if "range_min" in info:
+            print(f'  最小可用连续区间读数 {info["range_min"]} MiB，不代表全部剩余内存')
+        if "hitch_ms" in info:
+            extra = "" if info["pipeline_ms"] is None else f'，其中管线创建 {info["pipeline_ms"]:.1f} 毫秒'
+            print(f'  已记录最长帧为第 {info["frame"]} 帧，耗时 {info["hitch_ms"]:.1f} 毫秒{extra}')
 
 
 if __name__ == "__main__":

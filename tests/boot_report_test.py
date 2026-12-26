@@ -73,6 +73,36 @@ class Report(unittest.TestCase):
             with self.assertRaises(ValueError):
                 decode(bad)
 
+    def test_optional_observations(self):
+        log = boot(True)
+        self.assertNotIn("heap", decode(log)["observations"])
+        extra = [
+            "program: heap trim visited=8 released=3 before_mib=1700 after_mib=1100 time_ms=4.15",
+            "nvn.pool: host heap mapped_mib=1300 peak_mib=2000 segments=70 arenas=8 libc_fallbacks=1",
+            "nvn.pool: RADV driver_kib=100 available_range_mib=85",
+            "nvn.pool: RADV driver_kib=90 available_range_mib=170",
+            "ps5_gpu: GPU HANG CHECKPOINT REPORT: last_frame=3 stage=record timeouts=0 result=0",
+            "watchdog: FREEZE",
+            "hitch: frame 3 took 91.2 ms (pipeline creation 22.3)",
+            "hitch: frame 5 took 90.1 ms (pipeline creation 49.2)",
+        ]
+        cold = decode(log + "".join(f"\n[ {i+20}.110 I test] {line}" for i, line in enumerate(extra)))
+        info = cold["observations"]
+        self.assertEqual(info["end"], 27.11)
+        self.assertEqual((info["gpu_alerts"], info["freezes"]), (1, 1))
+        self.assertEqual(info["heap"], (1300, 2000, 1))
+        self.assertEqual(info["range_min"], 85)
+        self.assertEqual(info["trim"], (8, 3, 1700, 1100, 4.15))
+        self.assertEqual((info["frame"], info["hitch_ms"], info["pipeline_ms"]), (3, 91.2, 22.3))
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            compare(cold, decode(boot(False)))
+        self.assertIn("收缩 3/8", output.getvalue())
+        self.assertIn("22.3 毫秒", output.getvalue())
+        self.assertEqual(output.getvalue().count("主机堆映射"), 1)
+        bigger = decode(log + "\n[ 21.0 W test] hitch: frame 12 took 1000 ms")
+        self.assertIsNone(bigger["observations"]["pipeline_ms"])
+
     def test_incomparable(self):
         for a, b in [("2560", "1280"), ("3840", "1920"), ("taau", "fsr"), ("nup-1", "nup-2")]:
             with self.subTest(a=a), self.assertRaises(ValueError):
