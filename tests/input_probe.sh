@@ -14,6 +14,10 @@ fi
 lib="$work/port/ps5base/third_party/zstd/lib"
 rt="$work/port/xc2/third_party/fefw-recomp/runtime"
 src="$work/port/xc2/xc2/src"
+if grep -q '^#define MINIZ_NO_DEFLATE_APIS' "$src/xc2_nav_mesh.cpp"; then
+    echo '该引擎目录未应用 package_port.py 的 PNG 支持，需使用已准备的移植目录' >&2
+    exit 2
+fi
 (cd "$out"; cc -O3 -DZSTD_DISABLE_ASM -c "$lib"/{common,decompress}/*.c; ar rcs zstd.a ./*.o)
 flags=(-std=c++20 -O3 -ffunction-sections -Wl,--gc-sections -DZSTD_DISABLE_ASM -pthread -Iengine -I"$src" -I"$rt/include" -I"$rt/../recomp/include" -I"$lib")
 bc="$work/bin/engine/bc7enc_rdo-b9438627eef73a1157e84201b6fa6eb2ffd6d9f0"
@@ -29,7 +33,10 @@ if [[ -n ${XC_COMPILER_DIR:-} ]]; then
         flags+=(-DXC_SHADER_TRIAL -I"$sw/build/ps5/llvm/llvm-project-18.1.8.src/llvm/include"
                -I"$host/include" -I"$c/adapted" -I"$c/ampere" -I"$c/reference/runtime/nvn/maxwell"
                -I"$sw/.deps/ps5/shaderc/include")
-        extra+=(engine/compiler/ampere.cpp engine/compiler/spirv.cpp "$c/maxwell.o" -l:libshaderc.so.1)
+        m="$c/reference/runtime/nvn/maxwell"
+        python3 -B engine/compiler/adapt_maxwell.py "$m/translate.c" "$out/translate.c"
+        cc -std=gnu11 -O2 -I"$m" -c "$out/translate.c" -o "$out/maxwell.o"
+        extra+=(engine/compiler/ampere.cpp engine/compiler/spirv.cpp "$out/maxwell.o" -l:libshaderc.so.1)
         c++ "${flags[@]}" tests/cache_integrity.cpp -Wl,--start-group "$host"/lib/libLLVM*.a \
             -Wl,--end-group "${system[@]}" -o "$out/check-integrity"
         "$out/check-integrity" "$out"

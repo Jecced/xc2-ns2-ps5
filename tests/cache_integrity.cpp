@@ -5,7 +5,9 @@
 namespace xc::compiler {
 Lowered translate(std::span<const uint8_t>,std::span<const uint8_t> ctrl) {
     Lowered ir;
-    if(ctrl[0]) ir.error="unsupported native opcode";
+    if(ctrl[0]==1) ir.error="unsupported native opcode";
+    if(ctrl[0]==2) ir.error="unexpected input";
+    if(ctrl[0]==3) throw std::runtime_error("worker error");
     return ir;
 }
 VulkanTrial vulkan(const Lowered&,std::span<const uint8_t>) {
@@ -17,12 +19,28 @@ int main(int argc,char** argv) {
     assert(argc==2);
     std::array<uint8_t,64> id{};
     std::array<uint8_t,216> ctrl{};
+    for(unsigned reason=1;reason<=3;reason++) {
+        ShaderTrial broken(argv[1],id);
+        assert(broken.begin());
+        ctrl[0]=reason;
+        ctrl[86]=2; // 不允许排除几何着色器
+        assert(ShaderTrial::consume(1,ctrl.data(),1,ctrl.data(),&broken));
+        assert(!broken.finish() && !broken.ready());
+        assert(!ShaderTrial::consume(2,ctrl.data(),1,ctrl.data(),&broken));
+    }
+    {
+        ShaderTrial broken(argv[1],id);
+        assert(broken.begin());
+        assert(!ShaderTrial::consume(1,nullptr,0,ctrl.data(),&broken));
+        assert(!broken.finish());
+    }
     ShaderTrial pack(argv[1],id);
     assert(!pack.ready() && pack.begin());
     assert(!pack.finish());
     for(unsigned i=0;i<12159;i++) {
         ctrl[0]=i>=12137;
-        assert(ShaderTrial::consume(i,nullptr,0,ctrl.data(),&pack));
+        ctrl[86]=i<12140?0:i<12144?1:5;
+        assert(ShaderTrial::consume(i,ctrl.data(),1,ctrl.data(),&pack));
     }
     assert(pack.finish());
     id[1]=1;

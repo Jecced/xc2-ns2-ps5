@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 独立验证制品，不能被运行时的着色器加载器识别。编译后逐个写入，不保留全部程序。
 #pragma once
-#include "compiler/spirv.hpp"
+#include "compiler/shader_jobs.hpp"
+#include <memory>
 #ifdef XC_PACK_TARGET
 #include "compiler/bindings.hpp"
 #endif
@@ -29,6 +30,9 @@ class ShaderTrial {
     FILE* file=nullptr;
     llvm::SHA256 sha;
     Header header;
+    std::unique_ptr<ShaderJobs> jobs;
+    std::array<unsigned,6> excluded{};
+    bool failed=false;
 #ifdef XC_PACK_TARGET
     Preload preload;
 #endif
@@ -87,6 +91,8 @@ public:
         return ok;
     }
     bool begin() {
+        if(file || jobs || failed) return false;
+        jobs=std::make_unique<ShaderJobs>(3);
 #ifdef XC_PACK_TARGET
         if(!preload.begin(path+".cache")) return false;
 #endif
@@ -99,29 +105,53 @@ public:
         return std::fwrite(&header,1,sizeof header,file)==sizeof header;
     }
     static bool consume(uint64_t id,const uint8_t* src,size_t size,const uint8_t* ctrl,void* context) {
+        if(!context) return false;
         auto& self=*static_cast<ShaderTrial*>(context);
-        std::span<const uint8_t> code(src,size);
-        auto ir=translate(code,{ctrl,216});
-        if(!ir.error.empty()) {
-            if(ir.error!="unsupported native opcode" && ir.error!="native program uses lowering scratch registers")
-                return false;
-            return ++self.rejected<=22;
+        if(self.failed || !self.file || !self.jobs) return false;
+        try {
+            if(src && ctrl && size && size<=1048576 && (!self.jobs->full() || self.write_next())) {
+                ShaderJob job{};
+                job.id=id;
+                std::copy_n(ctrl,job.control.size(),job.control.begin());
+                job.data.assign(src,src+size);
+                self.jobs->submit(std::move(job));
+                return true;
+            }
+        } catch(const std::exception&) {}
+        self.failed=true;
+        return false;
+    }
+private:
+    bool write_next() {
+        auto [id,ctrl,code,stage,vk]=jobs->take();
+        if(!vk.error.empty()) {
+            if(vk.error!="lowering: unsupported native opcode" &&
+               vk.error!="lowering: native program uses lowering scratch registers") return false;
+            const unsigned type=ctrl[86]|(unsigned(ctrl[87])<<8);
+            constexpr unsigned limit[]={3,4,0,0,0,15};
+            if(type>=excluded.size() || ++excluded[type]>limit[type]) return false;
+            return ++rejected<=22;
         }
-        auto vk=vulkan(ir,code);
-        if(vk.words.empty() || vk.words.size()>(4u<<20)) return false;
-        Record r{id,uint32_t(vk.words.size()),ir.stage};
-        if(!self.put(r,vk.words.data())) return false;
+        if(vk.words.empty() || vk.words.size()>(4u<<20) || compiled>=12137) return false;
+        Record r{id,uint32_t(vk.words.size()),stage};
+        if(!put(r,vk.words.data())) return false;
 #ifdef XC_PACK_TARGET
         nxrt::nvn::be::ShaderInfo info;
         std::string resources;
-        if(!bind_program(src,size,ctrl,vk,info,resources) ||
-           !self.preload.add(id,info.spirv,resources)) return false;
+        if(!bind_program(code.data(),code.size(),ctrl.data(),vk,info,resources) ||
+           !preload.add(id,info.spirv,resources)) return false;
 #endif
-        if(++self.compiled%1000==0) std::fprintf(stderr,"shader-trial compiled=%u\n",self.compiled);
+        if(++compiled%1000==0) std::fprintf(stderr,"shader-trial compiled=%u\n",compiled);
         return true;
     }
+public:
     bool finish() {
+        if(failed || !jobs) return false;
+        try {
+            while(!jobs->empty()) if(!write_next()) {failed=true;return false;}
+        } catch(const std::exception&) {failed=true;return false;}
         if(!file || compiled!=12137 || rejected!=22) return false;
+        jobs.reset();
         header.sha=sha.final();
         if(std::fseek(file,0,SEEK_SET) || std::fwrite(&header,1,sizeof header,file)!=sizeof header ||
            std::fflush(file) || fsync(fileno(file))) return false;

@@ -98,9 +98,9 @@ int main(int argc,char** argv) {
     setup.run();
     pack::finish_cache();
 #ifdef XC_SHADER_TRIAL
+    if(!reuse && (setup.failures || !shadersTrial.finish())) return 10;
     std::fprintf(stderr,"shader-trial compiled=%u excluded=%u reused=%d\n",
                  shadersTrial.compiled,shadersTrial.rejected,reuse);
-    if(!reuse && (setup.failures || !shadersTrial.finish())) return 10;
 #endif
     std::fprintf(stderr,"input-check failures=%u records=%u sources=%u embedded=%u\n",
                  setup.failures.load(),setup.stats.records,setup.stats.distinct,setup.stats.embedded);

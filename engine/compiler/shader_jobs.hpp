@@ -63,7 +63,11 @@ public:
         Task task([job=std::move(job)]() mutable {
             auto ir=translate(job.data,job.control);
             job.stage=ir.stage;
-            job.result=vulkan(ir,job.data);
+            if(ir.error.empty()) job.result=vulkan(ir,job.data);
+            else {
+                job.result={};
+                job.result.error="lowering: "+ir.error;
+            }
             return std::move(job);
         });
         results.push_back(task.get_future());
