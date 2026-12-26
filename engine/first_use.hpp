@@ -15,23 +15,11 @@ constexpr bool same_program(const uint64_t (&record)[3],const uint64_t (&program
     return program[0] && program[1] && record[0]==program[0] &&
            record[1]==program[1] && record[2]==program[2];
 }
-// 仅独立版当次成功新建着色器目录时没有任何管线键。复用目录和个人版沿用小预算。
-inline std::atomic<bool> new_shader_bundle{};
-struct PartBudget {
-    std::size_t parts,jobs,reserved;
-    int workers;
-};
-constexpr PartBudget part_budget(bool fresh) {
-    return fresh ? PartBudget{1024,128,128,2} : PartBudget{384,64,64,1};
-}
-inline PartBudget active_parts() {
-    return part_budget(new_shader_bundle.load(std::memory_order_acquire));
-}
-// 超限回到整管线。为实际绘制的输入输出状态预留位置，预测任务不得占满。
-constexpr bool schedule_parts(std::size_t parts,std::size_t queued,std::size_t rasters,PartBudget b) {
-    if(rasters>3 || b.parts<b.reserved || parts>b.parts-b.reserved || queued>b.jobs) return false;
-    const auto left=b.parts-b.reserved-parts;
-    return queued<=left && 1+rasters<=left-queued && 1+rasters<=b.jobs-queued;
+// 超限直接回到整管线。为绘制时才确定的输入输出状态预留 64 个位置。
+constexpr std::size_t part_limit=384;
+constexpr bool schedule_parts(std::size_t parts,std::size_t queued,std::size_t rasters) {
+    return rasters<=3 && queued<=64 && queued+1+rasters<=64 &&
+           parts<=part_limit-64 && parts+queued+1+rasters<=part_limit-64;
 }
 inline constexpr std::size_t key_batch=128;
 }
