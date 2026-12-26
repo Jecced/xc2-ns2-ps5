@@ -23,7 +23,7 @@ LINK_NOTICES = ("BC7ENC-LICENSE.txt", "FidelityFX-LICENSE.txt")
 PRIVATE = re.compile(r"(?:^|/)(?:save(?:s|-.*)?|logs|local|secrets?|keys?|private|game|romfs|exefs|"
                      r"nup-runtime-v[^/]*|native-run-[^/]*|shader[-_]cache|radv-shader-cache|"
                      r"shader-nup-[^/]*|sce_sys|spirv|\.env[^/]*)(?:/|$)|"
-                     r"\.(?:nup|nxobj|nsp|nso|sav|profraw|profdata|trial|cache|bin|log|spv|elf)(?:\.|$)", re.I)
+                     r"\.(?:nup|nxobj|nsp|nso|sav|profraw|profdata|trial|cache|bin|log|spv|elf|dll|prx|fgw|nca|xci|xc2pack|key|pem|pfx)(?:\.|$)", re.I)
 
 
 def require(ok, message):
