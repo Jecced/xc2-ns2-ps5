@@ -56,8 +56,10 @@ with tempfile.TemporaryDirectory() as work:
     sample = root / "synthetic"
     sample.write_bytes(b"PS5 Port Attribution: Official Repo: GPL-3.0-or-later .nup PS5 Port  |")
     beta.program_check(sample)
-    sample.write_bytes(sample.read_bytes() + b"/mnt/" + b"a/staging")
-    reject(lambda: beta.program_check(sample))
+    base = sample.read_bytes()
+    for unexpected in (b"/mnt/" + b"a/staging", b"##xc3n2_ps5_boot_toast"):
+        sample.write_bytes(base + unexpected)
+        reject(lambda: beta.program_check(sample))
     file_map = {n.relative_to(home).as_posix(): n for n in (param, png, pending)}
     assert set(file_map) == set(beta.EXTRA[1:])
     a, b = root / "a.zip", root / "b.zip"

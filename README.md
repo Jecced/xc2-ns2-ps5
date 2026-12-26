@@ -49,7 +49,7 @@
 
 ## 项目与许可
 
-基于 [XC2 增强版](https://github.com/weile10000/xc2-ns2-recomp)、[Cloudiny 的 PS5 平台移植](https://github.com/Cloudiny/xc3n2-ps5-recomp) 和 [Savage Wind](https://github.com/bizkut/SavageWindRecomp) 等开源项目。任务导航来自 XC2 增强版。保留上游要求的短暂启动提示、菜单署名和日志声明。
+基于 [XC2 增强版](https://github.com/weile10000/xc2-ns2-recomp)、[Cloudiny 的 PS5 平台移植](https://github.com/Cloudiny/xc3n2-ps5-recomp) 和 [Savage Wind](https://github.com/bizkut/SavageWindRecomp) 等开源项目。任务导航来自 XC2 增强版。进入游戏时不再弹出移植署名。设置页和启动日志保留作者信息，授权说明见[来源清单](SOURCES.md)。
 
 本项目按 [GPL-3.0-or-later](LICENSE) 提供，第三方组件各自的声明见 [NOTICE](NOTICE)、[来源清单](SOURCES.md) 和 [许可合集](licenses/ThirdParty.txt)。独立社区项目，与任天堂、MONOLITHSOFT 和索尼无隶属关系。仅使用有权使用的游戏副本。不提供游戏、原版美术、商业 DLL、预生成的游戏代码或着色器包。
 

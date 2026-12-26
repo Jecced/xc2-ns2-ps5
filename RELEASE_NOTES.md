@@ -11,7 +11,7 @@
 - 「系统」页可一次恢复默认设置。确认后关闭帧生成和内置金手指，保留存档与所有缓存。游戏默认 ○ 确认，设置面板固定 × 确认。
 - 支持手柄振动、按键布局、游戏辅助和视频演出字幕。需要外部文件的帧生成功能默认关闭。商业 DLL、帧生成缓存与模型均不包含在内。
 - 修复了着色器转换时丢失条件判断的问题。它会使船体、甲板和人物变成黑色剪影。早期测试版升级时会自动重新编译着色器，无需删除玩家数据。
-- 初次启动显示云海，读取自备原包的图标，合成带英文标志的 4K 背景。后续加载页复用同一背景。标题避开桌面游戏栏，读条结束时画面平滑淡到黑色。若桌面仍是 X2 占位图，退出后可重新登记原安装目录。更新保留已有桌面图片。
+- 初次启动显示云海，读取自备原包的图标，合成带英文标志的 4K 背景。后续加载页复用同一背景。标题避开桌面游戏栏，读条结束时画面平滑淡到黑色，进入游戏时不再出现署名浮字。若桌面仍是 X2 占位图，退出后可重新登记原安装目录。更新保留已有桌面图片。
 
 **测试范围**　PS5 系统软件 11.60。首次准备比复用耗时长。复杂场景、切换画质或首次编译管线时可能掉帧。未覆盖全部剧情、硬件版本及长时间游玩。更新前务必保存，备份配置和存档。更新包按文件合并，保留安装目录其他文件。
 
@@ -24,7 +24,7 @@ This is a source beta. Supply your own complete Xenoblade Chronicles 2 Switch 2 
 - System → Restore defaults asks for confirmation, then turns off frame generation and built-in cheats while preserving saves and caches. Confirm with ○ in gameplay by default and × in settings.
 - Includes vibration, layout options, gameplay assists and cutscene subtitles. Frame generation starts off. No proprietary DLL, frame generation cache or model is bundled.
 - Fixed a missing shader predicate that could turn the ship, deck and characters into black silhouettes. The runtime rebuilds outdated shaders from earlier test builds automatically.
-- First launch shows a cloudscape, reads your NUP icon and creates a 4K background with the English logo. Later loading screens reuse this background. The logo sits below the system game row. The loading screen fades to black before the game starts. If the X2 placeholder persists, exit and register the same folder again. Updates preserve existing home artwork.
+- First launch shows a cloudscape, reads your NUP icon and creates a 4K background with the English logo. Later loading screens reuse this background. The logo sits below the system game row. The loading screen fades to black and the game opens without a credit popup. If the X2 placeholder persists, exit and register the same folder again. Updates preserve existing home artwork.
 
 **Scope**　Tested on PS5 system software 11.60. First launch takes substantially longer than a warm start. Demanding scenes, graphics changes and first-use pipeline compilation can cause hitches. Full story coverage, long sessions and other hardware revisions remain unverified. Back up saves and settings before merging an update. Preserve other files in the application folder.
 
@@ -32,4 +32,4 @@ This is a source beta. Supply your own complete Xenoblade Chronicles 2 Switch 2 
 
 [本项目对应源码](https://github.com/Jecced/xc2-ns2-ps5/tree/v0.1.0-beta.1) · [开源依赖和构建步骤 / External sources and build steps](https://github.com/Jecced/xc2-ns2-ps5/blob/v0.1.0-beta.1/BUILDING.md) · [上游清单 / Provenance](https://github.com/Jecced/xc2-ns2-ps5/blob/v0.1.0-beta.1/SOURCES.md) · [GPL](https://github.com/Jecced/xc2-ns2-ps5/blob/v0.1.0-beta.1/LICENSE) · [NOTICE](https://github.com/Jecced/xc2-ns2-ps5/blob/v0.1.0-beta.1/NOTICE)
 
-The source archive contains this project's tracked files. External toolchains and upstream Git sources are required for a build. PS5 platform credits are retained for [Cloudiny](https://github.com/Cloudiny). The project does not distribute game data, saves, precompiled game modules or extracted artwork.
+The source archive contains this project's tracked files. External toolchains and upstream Git sources are required for a build. The settings and startup log credit [Cloudiny](https://github.com/Cloudiny) for the PS5 port. The project does not distribute game data, saves, precompiled game modules or extracted artwork.

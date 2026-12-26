@@ -57,7 +57,7 @@ def program_check(path):
             "正式程序缺少界面、日志署名或原包入口标识")
     lower = contents.lower()
     forbidden = (b"/h" + b"ome/", b"/u" + b"sers/", b"\\us" + b"ers\\", b"xc2-private-",
-                 b"show_boot_credit", b"cmd_input.txt", b"bench_switch_fg", b"lossless.dll")
+                 b"show_boot_credit", b"##xc3n2_ps5_boot_toast", b"cmd_input.txt", b"bench_switch_fg", b"lossless.dll")
     require(not any(term in lower for term in forbidden) and
             not any(b"/mnt/" + bytes([letter]) + b"/" in lower for letter in range(97, 123)),
             "程序包含开发参数、个人路径或非发布组件")

@@ -49,7 +49,7 @@ Wait for the pause indicator when opening settings. The guidance shortcuts leave
 
 ## Acknowledgments
 
-Based on [XC2 enhanced edition](https://github.com/weile10000/xc2-ns2-recomp), [Cloudiny's PS5 port](https://github.com/Cloudiny/xc3n2-ps5-recomp), [Savage Wind](https://github.com/bizkut/SavageWindRecomp) and other open-source projects. Quest guidance comes from the XC2 project. Startup, menu and log credits are retained.
+Based on [XC2 enhanced edition](https://github.com/weile10000/xc2-ns2-recomp), [Cloudiny's PS5 port](https://github.com/Cloudiny/xc3n2-ps5-recomp), [Savage Wind](https://github.com/bizkut/SavageWindRecomp) and other open-source projects. Quest guidance comes from the XC2 project. The game opens without a port credit popup. Credits remain in Settings and the startup log. See [source details](SOURCES.md) for the attribution arrangement.
 
 The project is licensed under [GPL-3.0-or-later](LICENSE). See [NOTICE](NOTICE), [source details](SOURCES.md) and [third-party licenses](licenses/ThirdParty.txt). This independent project is unaffiliated with Nintendo, MONOLITHSOFT or Sony. Use only a copy you are authorized to use. No game, original artwork, commercial DLL, precompiled game modules or game shader packs are distributed.
 

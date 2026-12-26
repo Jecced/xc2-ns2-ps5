@@ -1,29 +1,21 @@
 """复用 XC2 上游的 HUD 绘制与纹理上传，保留 PS5 平台的手柄菜单。"""
 
 
-def overlay(ps5, nx, once):
+def overlay(ps5, nx, once, section):
     ps5 = '#include "package.hpp"\n#include "home_art.hpp"\n' + ps5
-    # 启动署名从第一帧游戏输出开始计时，完整保留上游的显示、淡出和原文。
-    ps5 = once(ps5, '    if (!s.toast_done) {',
-               '    if (!s.toast_done && !xc::pack::preparing.load()) {')
+    # 只移除启动浮字。保留设置页使用的 legal_notice 和两处启动日志。
+    ps5 = once(ps5, "/* Rolling FPS stats & Golden Rules 4.5s boot toast */", "/* Rolling FPS stats */")
+    ps5 = section(ps5, "    bool toast_started =", "    PortLegalToastState legal_notice", "")
+    ps5 = section(ps5, "    void draw_boot_toast(", "    void update_scale(", "")
+    ps5 = section(ps5, "    float toast_alpha =", "    const bool show_menu =", "")
+    ps5 = once(ps5, "    const bool show_toast = (toast_alpha > 0.005f);\n", "")
+    ps5 = once(ps5, " && !show_toast && !show_kbd", " && !show_kbd")
+    ps5 = once(ps5, "    if (show_toast) s.draw_boot_toast(f, toast_alpha);\n", "")
     ps5 = once(ps5, '    const bool show_hud = (s.hud_pos > 0);',
                '    const bool show_hud = (s.hud_pos > 0) && !xc::pack::preparing.load();')
     ps5 = once(ps5, '    att.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;',
                '    att.loadOp = xc::pack::preparing.load() ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;')
     ps5 = '#include "extras/nav_ribbon.h"\n#include "scene.hpp"\n' + ps5
-    # 启动署名沿用原文字与时长，作为底部居中的一行文字，不创建右下角浮窗。
-    start = ps5.index("        const float pad = 24.0f * ui_scale;", ps5.index("    void draw_boot_toast("))
-    end = ps5.index("    void update_scale(", start)
-    ps5 = once(ps5, ps5[start:end], """        const auto text=legal_notice.toast_text;
-        const auto size=ImGui::CalcTextSize(text);
-        const float x=std::max(0.f,(float(f.extent.width)-size.x)*.5f);
-        const float y=std::max(0.f,float(f.extent.height)-size.y-24.f*ui_scale);
-        auto* draw=ImGui::GetForegroundDrawList();
-        draw->AddText({x+ui_scale,y+ui_scale},ImGui::GetColorU32(ImVec4(0.f,0.f,0.f,alpha)),text);
-        draw->AddText({x,y},ImGui::GetColorU32(ImVec4(.93f,.87f,.70f,alpha)),text);
-    }
-
-""")
 
     def part(a, b):
         i = nx.index(a)
@@ -54,10 +46,7 @@ def overlay(ps5, nx, once):
                "    if (!dd || (!dd->TotalVtxCount && !s.ribbon_sink.active)) return;")
     ps5 = once(ps5, "    ImGui_ImplVulkan_RenderDrawData(dd, f.cmd);",
                render + "    if (dd->TotalVtxCount) ImGui_ImplVulkan_RenderDrawData(dd, f.cmd);")
-    # 加载画面和署名共用前景绘制列表，最后提交署名，避免被全屏进度页遮住。
-    toast = "    if (show_toast) s.draw_boot_toast(f, toast_alpha);\n"
-    ps5 = once(ps5, toast, "")
-    ps5 = once(ps5, "    ImGui::Render();", draw + toast + "    ImGui::Render();")
+    ps5 = once(ps5, "    ImGui::Render();", draw + "    ImGui::Render();")
     ps5 = ps5 + "\nnamespace nxrt::gfx {\n" + part("void Overlay::set_hud_callback(", "void Overlay::set_picker(") + """
 // 桌面资源选择器和 PBR 编辑器依赖鼠标，不在手柄菜单中注册。
 void Overlay::set_picker(PickerCallbacks) {}

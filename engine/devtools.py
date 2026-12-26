@@ -12,7 +12,7 @@ def release(path, s, once, section):
         # GPU 心跳在同一个线程，不能把监测器一起删掉。
         s = section(s, "        char exit_path[256];", "    }\n    return nullptr;", "")
     elif name == "xc3n2_overlay_ps5.cpp":
-        s = section(s, "    if (s.ctx.renderer && (now - s.last_snap_poll)", "    float toast_alpha", "")
+        s = section(s, "    if (s.ctx.renderer && (now - s.last_snap_poll)", "    s.handle_shortcuts(keyboard_open()", "")
     elif name == "xc2_live_input.cpp":
         s = section(s, "void route_record(", "class LiveInput final", "")
         s = section(s, "        route_record(out);", "\n    }", "")

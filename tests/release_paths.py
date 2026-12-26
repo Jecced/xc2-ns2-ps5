@@ -11,13 +11,15 @@ def check(work, dev):
     base = port / "ps5base/ps5"
     title = port / "xc2/xc2/src"
     rt = port / "xc2/third_party/fefw-recomp/runtime/src"
-    # 两类构建都保留启动、设置和日志署名，前景的全屏加载页不能遮挡启动文字。
+    # 开发和正式构建都从源头去掉了启动浮字，没有计时器、单独提交或配置残留。
     overlay = (base/"xc3n2_overlay_ps5.cpp").read_text(encoding="utf-8")
-    assert overlay.index("cb(canvas);") < overlay.index("if (show_toast) s.draw_boot_toast(") < overlay.index("ImGui::Render();")
-    assert "auto* draw=ImGui::GetForegroundDrawList();" in overlay
-    assert "show_boot_credit" not in overlay and "show_port_credit" not in overlay
-    assert overlay.index("!s.toast_done && !xc::pack::preparing.load()") < overlay.index("s.toast_t0 = now;")
-    assert "elapsed < 3.5" in overlay and "elapsed < 4.5" in overlay
+    for marker in ("draw_boot_toast", "toast_started", "toast_done", "toast_t0", "toast_alpha",
+                   "show_toast", "legal_notice.toast_text", "show_boot_credit", "show_port_credit"):
+        assert marker not in overlay, (dev, marker)
+    assert "if (!show_menu && !show_hud && !show_kbd && !s.has_hud_cb.load()) return;" in overlay
+    assert "s.handle_shortcuts(keyboard_open() || xc::pack::preparing.load());" in overlay
+    assert "port_legal_notice_init_state(&legal_notice," in overlay
+    assert overlay.index("cb(canvas);") < overlay.index("ImGui::Render();")
     release = overlay[overlay.index("loading_texture.exchange(0)"):overlay.index("void Overlay::set_picker(")]
     assert release.index("it->ds)!=id") < release.index("wait_idle()") < release.index("RemoveTexture(")
     assert release.index("RemoveTexture(") < release.index("destroy_image(") < release.index("textures.erase(")

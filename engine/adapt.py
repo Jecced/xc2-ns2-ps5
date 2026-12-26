@@ -447,7 +447,7 @@ bool scan(Node& dir, std::string& msg) {
         s = s.replace('"port.ini"', '"xc2ns2.ini"').replace('"port"', '"xc2ns2"')
     elif name == "xc3n2_overlay_ps5.cpp":
         nx = path.parents[2] / "xc2/third_party/fefw-recomp/runtime/src/gfx/overlay.cpp"
-        s = overlay(s, nx.read_text(encoding="utf-8"), once)
+        s = overlay(s, nx.read_text(encoding="utf-8"), once, section)
         s = render.menu(s, once, section)
     elif name == "windows.h" and path.parent.name == "win32_compat":
         # 让查询与实际保留的虚拟窗口覆盖相同的 128 GiB。

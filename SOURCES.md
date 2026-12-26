@@ -39,7 +39,11 @@
 
 ## 公开候选分发清单
 
-本项目将平台代码的构建、配置、输入、界面、图形、缓存和游戏启动流程改为适配 XC2，保留 Cloudiny 的 [NOTICE](NOTICE)、启动提示、菜单署名与启动日志。下游发布不应删除或遮挡这些内容。上游构建器未随包提供。游戏模块与预加载着色器只在玩家设备上生成，不在程序包或源码归档中分发。
+本项目调整了构建、配置、输入、界面、图形、缓存和启动流程以适配 XC2。上游构建器未随包提供。游戏模块与预加载着色器只在玩家设备上生成。
+
+Cloudiny 的原始 [NOTICE](NOTICE) 随项目保留。项目维护者确认已获上游许可，本项目可移除启动时的署名浮字。设置页和启动日志继续显示作者信息。本文未向其他项目授予同样的例外。
+
+The maintainer reports that Cloudiny has permitted this project to omit the startup credit popup. The original [NOTICE](NOTICE), settings credit and startup log attribution remain in place. This statement does not grant an exception to other projects.
 
 [第三方许可合集](licenses/ThirdParty.txt) 保留上游条款和署名。所附上游清单可能同时列出其桌面版可选组件，不表示本端包含相应文件。程序集另附项目 GPL、Savage Wind、字体、BC7ENC、FidelityFX 和 Zstandard 许可文本。
 
