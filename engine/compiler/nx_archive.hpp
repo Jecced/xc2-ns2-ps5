@@ -32,21 +32,24 @@ inline void archive_function(void* state,const std::string& name,const std::stri
     static_cast<NativePartition*>(state)->append(address,source);
 }
 
-inline ArchiveStats compile_archive(const std::string& directory,const std::string& header,unsigned workers) {
+inline ArchiveStats compile_archive(const std::string& directory,const std::string& header,unsigned workers,
+        NativeProducts* output=nullptr,const std::array<std::vector<uint8_t>,std::size(boot::profiles)>* inputs=nullptr) {
     if(!pack::active() || header.empty() || directory.empty()) throw std::invalid_argument("missing compiler input");
-    NativeJobs jobs(directory,header,workers);
+    NativeJobs jobs(directory,header,workers,output);
     const auto path=directory+"/cpu-layout-v1.cache";
     const auto& id=pack::catalog().archive_id;
     ShardLayout layout;
-    const bool reuse=LayoutCache::load(path,id,layout);
+    // 正式版固定分片边界，不允许外部布局清单影响整套校验。
+    const bool reuse=!output && LayoutCache::load(path,id,layout);
     NativePartition parts(jobs,4u<<20,reuse?&layout:nullptr);
     ArchiveStats stats;
     std::array<std::string,std::size(boot::profiles)> tables;
     for(unsigned i=0;i<tables.size();++i) {
         std::vector<uint8_t> module;
-        if(!pack::module(boot::profiles[i].name,module)) throw std::runtime_error("missing archive module");
+        if(output) output->check();
+        if(!inputs && !pack::module(boot::profiles[i].name,module)) throw std::runtime_error("missing archive module");
         auto& m=stats.modules[i];
-        m=native_units(i,module,archive_function,&parts,embedded_sites(i),&tables[i]);
+        m=native_units(i,inputs?(*inputs)[i]:module,archive_function,&parts,embedded_sites(i),&tables[i]);
         stats.entries+=m.functions;
         stats.converted+=m.candidates;
         stats.operations+=m.operations;
@@ -60,13 +63,18 @@ inline ArchiveStats compile_archive(const std::string& directory,const std::stri
         std::vector<char> object;
         bool hit=false;
         std::string error;
-        if(tables[i].empty() || !cached_cpp20(directory+"/"+boot::profiles[i].name+".trial",
-             header+"\n"+tables[i],object,error,hit)) throw std::runtime_error("registry compilation: "+error.substr(0,320));
+        if(output) output->check();
+        auto file=directory+"/"+boot::profiles[i].name+(output?".nxobj":".trial");
+        if(tables[i].empty() || !(output && output->fresh ?
+             fresh_cpp20(file,header+"\n"+tables[i],object,error) :
+             cached_cpp20(file,header+"\n"+tables[i],object,error,hit)))
+            throw std::runtime_error("registry compilation: "+error.substr(0,320));
         stats.tableBytes+=object.size();
         stats.reusedTables+=hit;
+        if(output) output->append(std::move(object));
         ++stats.tables;
     }
-    if(!reuse) {
+    if(!reuse && !output) {
         layout.ends=std::move(parts.ends);
         for(const auto& m:stats.modules)
             layout.missing.insert(layout.missing.end(),m.missing.begin(),m.missing.end());

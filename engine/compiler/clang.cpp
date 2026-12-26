@@ -99,7 +99,7 @@ bool load(const std::string& path,const Hash& key,std::vector<char>& out) {
         out[16]==1 && !out[17] && out[18]==62 && !out[19] && header.content==digest(out);
 }
 }
-static bool cached_unit(const std::string& path,const std::string& code,std::vector<char>& out,std::string& why,bool& hit,bool cpp) {
+static bool cached_unit(const std::string& path,const std::string& code,std::vector<char>& out,std::string& why,bool& hit,bool cpp,bool fresh=false) {
     hit=false;
     why.clear();
     out.clear();
@@ -108,7 +108,7 @@ static bool cached_unit(const std::string& path,const std::string& code,std::vec
                                   "xc2-trial-x64-ps5-v1-" LLVM_VERSION_STRING));
     h.update(llvm::StringRef(code));
     const auto key=h.final();
-    if(load(path,key,out)) {hit=true; return true;}
+    if(!fresh && load(path,key,out)) {hit=true; return true;}
     if(!compile_unit(code,out,why,cpp)) return false;
     const Header head{key,digest(out)};
     std::string tmp=path+".part.XXXXXX";
@@ -129,5 +129,9 @@ bool cached(const std::string& path,const std::string& code,std::vector<char>& o
 }
 bool cached_cpp20(const std::string& path,const std::string& code,std::vector<char>& out,std::string& why,bool& hit) {
     return cached_unit(path,code,out,why,hit,true);
+}
+bool fresh_cpp20(const std::string& path,const std::string& code,std::vector<char>& out,std::string& why) {
+    bool hit=false;
+    return cached_unit(path,code,out,why,hit,true,true);
 }
 }

@@ -58,6 +58,30 @@ int main() {
     assert(LayoutCache::save(file,id,{{4},{}}) && LayoutCache::load(file,id,loaded) && loaded.missing.empty());
     assert(!unlink(file.c_str()));
     for(int i=0;i<3;i++) assert(!unlink((std::string(tmp)+"/part-"+std::to_string(i)+".trial").c_str()));
+    std::atomic<unsigned> progress{},stop{};
+    std::array<uint8_t,32> expected{};
+    for(unsigned pass=0;pass<4;++pass) {
+        NativeProducts products(progress,stop,3,pass==3);
+        NativeJobs jobs(tmp,header,pass==0?1:3,&products);
+        jobs.submit("int alpha(){return 1;}");
+        jobs.submit("int beta(){return 2;}");
+        jobs.submit("int gamma(){return 3;}");
+        jobs.finish();
+        assert(jobs.hits==(pass==1 || pass==2?3u:0u));
+        assert(products.bytes==jobs.bytes && products.objects.size()==3 && progress==94);
+        if(!pass) expected=products.digest();
+        assert(products.digest()==expected);
+        std::swap(products.objects[0],products.objects[1]);
+        assert(products.digest()!=expected);
+        products.objects.pop_back();
+        try { products.digest(); assert(false); } catch(const std::runtime_error&) {}
+    }
+    stop=1;
+    NativeProducts cancelled(progress,stop,1);
+    NativeJobs jobs(tmp,header,1,&cancelled);
+    try { jobs.submit("int unused;"); assert(false); } catch(const std::runtime_error&) {}
+    assert(!jobs.units);
+    for(int i=0;i<3;i++) assert(!unlink((std::string(tmp)+"/part-"+std::to_string(i)+".nxobj").c_str()));
     assert(!rmdir(tmp));
     std::puts("partition persistence and partial rebuild passed");
 }
