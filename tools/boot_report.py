@@ -10,6 +10,11 @@ def observations(events):
     """附带当前日志覆盖范围内的现象，缺失采样时不补零。"""
     info = dict(end=max(t for t, _ in events), gpu_alerts=0, freezes=0)
     for _, line in events:
+        cover = re.match(r"package: loader cover bytes=(\d+) uploaded=([01]) plan_us=(\d+) upload_us=(\d+)\b", line)
+        if cover:
+            info["cover"] = tuple(map(int, cover.groups()))
+        if line.endswith(": released loading cover") and "cover" in info:
+            info["cover_released"] = True
         if line.startswith("ps5_gpu: GPU HANG CHECKPOINT REPORT"):
             info["gpu_alerts"] += 1
         if line.startswith("watchdog: FREEZE"):
@@ -118,6 +123,12 @@ def compare(cold, warm):
         info = session["observations"]
         print(f'{session["tag"]}，日志截至 {info["end"]:.2f} 秒，'
               f'GPU 告警 {info["gpu_alerts"]} 次，卡死告警 {info["freezes"]} 次')
+        if "cover" in info:
+            size, uploaded, plan, upload = info["cover"]
+            state = ("封面" if uploaded else "云海（封面上传失败）" if size else "云海")
+            if uploaded:
+                state += "，已回收" if info.get("cover_released") else "，未见回收记录"
+            print(f"  加载页使用{state}。启动计划含缓存校验 {plan/1000:.3f} 毫秒，上传阶段 {upload/1000:.3f} 毫秒")
         if "trim" in info:
             visited, released, before, after, ms = info["trim"]
             print(f"  编译后收缩 {released}/{visited} 个堆，映射 {before} → {after} MiB，耗时 {ms:.2f} 毫秒")

@@ -127,6 +127,21 @@ class Report(unittest.TestCase):
         self.assertEqual(output.getvalue().count("提前构建"), 2)
         self.assertIn("其中管线创建 490.2 毫秒", output.getvalue())
 
+    def test_cover(self):
+        cold = decode(boot(True))
+        self.assertNotIn("cover", cold["observations"])
+        line = "\n[ 32.1 I test] package: loader cover bytes=8294548 uploaded=1 plan_us=35491 upload_us=6252"
+        released = "\n[ 33.2 I test] overlay_ps5: released loading cover"
+        for log, expected in ((line, "未见回收记录"), (line + released, "已回收"),
+                              (line.replace("uploaded=1", "uploaded=0"), "封面上传失败"),
+                              (line.replace("uploaded=1", "uploaded=0").replace("8294548", "0"), "使用云海。")):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                compare(cold, decode(boot(False) + log))
+            self.assertIn(expected, out.getvalue())
+            self.assertIn("35.491 毫秒", out.getvalue())
+            self.assertIn("6.252 毫秒", out.getvalue())
+
     def test_incomparable(self):
         for a, b in [("2560", "1280"), ("3840", "1920"), ("taau", "fsr"), ("nup-1", "nup-2")]:
             with self.subTest(a=a), self.assertRaises(ValueError):

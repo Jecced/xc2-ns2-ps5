@@ -21,6 +21,7 @@ for name in ("README.md", "README.en.md", "BUILDING.md", "SOURCES.md", "RELEASE.
     if not name.startswith("README"):
         continue
     assert ("恢复默认值" if name == "README.md" else "Restore defaults") in text
+    assert ("加载页直接复用这张封面" if name == "README.md" else "use the cached cover") in text
     for term in (package.TITLE, package.VERSION, "0.65", "network.fgw", "lsfg_spirv.cache", "11.60", "3.0.1",
                  "install.zip", "update.zip", "source.zip", "SHA256SUMS", "NUP", "2560×1440", "3840×2160",
                  "L1", "R1", "sce_module/libc.prx", "sce_sys/param.json", "/data/xc2-ns2-ps5/save/"):
