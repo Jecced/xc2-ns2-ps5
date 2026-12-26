@@ -47,6 +47,7 @@ program = r"""
 #include <cmath>
 #include <vector>
 #define NXLOG_I(...) ((void)0)
+#define XC_DETAIL_I(...) ((void)0)
 struct Ctx { uint64_t x[32]{}; };
 int mode=2, windows=0, probes=0, markers=0, toasts=0;
 bool feature_on=false, keyboard=false;
@@ -61,7 +62,8 @@ bool ui_window_alive(Ctx*,uint64_t,unsigned kind) {
     return windows & (kind==0x5f?1:2);
 }
 struct Vec3 { float x,y,z; };
-namespace xc::ps5 { bool landmark_hint=false,nav_banner=false; }
+bool g_trace=false;
+namespace xc::ps5 { bool landmark_hint=false,nav_banner=false; bool detailed_log() { return g_trace; } }
 struct LandmarkInfo { Vec3 pos; };
 int scans=0,names=0,hints=0;
 void collect_landmarks(uint64_t,std::vector<LandmarkInfo>& out) {
@@ -188,7 +190,8 @@ int main() {
     xc::ps5::nav_banner=false;
     g_debug=true;
     top(false,true,14000);
-    assert(banners==3 && lookups==2);
+    assert(banners==3 && lookups==EXPECTED_LOOKUPS);
+    g_trace=true;
     g_debug=false;
     xc::ps5::nav_banner=true;
     vp[12]=game_vp[12]=0;
@@ -213,6 +216,8 @@ int main() {
     assert(probes==3);
 }
 """
+developer=(Path(sys.argv[1]) / "port/.xc-mode").read_text(encoding="utf-8").strip()=="1"
+program=program.replace("EXPECTED_LOOKUPS", "2" if developer else "1")
 with TemporaryDirectory() as d:
     subprocess.run(["c++", "-std=c++20", "-x", "c++", "-", "-o", "check"], cwd=d,
                    input=program, text=True, encoding="utf-8", check=True)

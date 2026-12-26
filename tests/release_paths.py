@@ -24,7 +24,11 @@ def check(work, dev):
          ["s.trace.mark(", "PaceTrace trace;"]),
         (rt/"gfx/nvn/nvn_gpu.cpp", ["xc::ps5::publish_completed"], ["RenderSlotScope"]),
         (rt/"gfx/nvn/api_device.cpp", ["wait_serial(slot_serial"], ["trace_slot"]),
-        (rt/"services/fs_romfs.cpp", ["xc::pack::read("], ["bench_enabled"]),
+        (rt/"services/fs_romfs.cpp", ["xc::pack::read(", "if (ms>=100)"], ["bench_enabled", "EventRead"]),
+        (title/"env/xc2_world_env_debug.cpp", ["world_env_debug_set_snapshot", "g_env_dbg_orig_applet_update(c)"],
+         ["world_env_debug_pop_cmd", "world time/weather debug hook armed"]),
+        (title/"xc2_nav_overlay.cpp", ["draw_beacon(", "draw_edge_arrow(", "show_banner"],
+         ["nav_debug", "NAV map=%u"]),
     ]:
         s = path.read_text(encoding="utf-8")
         for key in required:

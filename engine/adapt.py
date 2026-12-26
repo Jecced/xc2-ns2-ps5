@@ -269,15 +269,16 @@ bool scan(Node& dir, std::string& msg) {
         s = once(s, "    p.max_weight = f.max_weight", """    p.flags |= uint32_t(xc::ps5::anti_ghost.load()) << 8;
     p.max_weight = f.max_weight""")
     elif name == "fsr1_spatial.cpp":
-        s = '#include "temporal.hpp"\n' + s
+        s = '#include "detail_log.hpp"\n#include "temporal.hpp"\n' + s
         s = once(s, "    return rcas_img_.img.view;", """
     xc::ps5::spatial_last_ms = xc::ps5::clock_ms();
-    if (frames_ == 1 || frames_ % 600 == 0)
+    if (frames_ == 1 || (frames_ % 600 == 0 && ::xc::ps5::detailed_log()))
         NXLOG_I("xc2.spatial", "FSR1 dispatch input=%ux%u out=%ux%u", in_view.width, in_view.height, out.width, out.height);
     return rcas_img_.img.view;""")
     elif name == "output_pass.cpp":
+        s = '#include "detail_log.hpp"\n' + s
         s = once(s, "    if ((p.fsr1 || p.nis) && origin_ok", """
-    if (p.fsr1) {
+    if (p.fsr1 && ::xc::ps5::detailed_log()) {
         static unsigned reports = 0;
         if ((reports++ % 600) == 0)
             NXLOG_I("xc2.spatial", "FSR1 requested src=%ux%u dst=%ux%u origin=%d",

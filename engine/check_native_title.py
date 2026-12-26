@@ -11,7 +11,8 @@ from elftools.elf.elffile import ELFFile
 # 不能仅凭链接入口判断是否含运行时测试路径。这里检查最终 ELF 的已分配只读段。
 DEV_MARKERS = (b"cmd_input.txt", b"/snap.flag", b"/exit.flag", b"XC2_PRESS", b"XC2_ROUTE",
                b"XC2_PAD_ALL", b"XC2_PAD_SWAP", b"XC2_TRACE_LAUNCHER", b"XC2_SETTINGS_SCAN",
-               b"bench_switch_fg", b"pace_trace", b"bench_enabled", b"temporal_probe")
+               b"bench_switch_fg", b"pace_trace", b"bench_enabled", b"temporal_probe",
+               b"text range read event=bf01220100", b"NAV map=%u", b"world time/weather debug hook armed")
 
 
 def check(path, bench=False, build_root=(), developer=False):

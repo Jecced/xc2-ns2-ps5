@@ -2,7 +2,7 @@
 
 
 def apply(s, once, section):
-    s = '#include "imgui.h"\n#include "scene.hpp"\n' + s
+    s = '#include "detail_log.hpp"\n#include "imgui.h"\n#include "scene.hpp"\n' + s
     s = section(s, "void toggle() {", "void cycle_color() {", "")
     s = once(s, ", toggle=F3, color=Shift+F3", "")
     s = once(s, "const char* nav_key_hint = S.key_hint;", 'const char* nav_key_hint = "";')
@@ -64,15 +64,16 @@ bool enabled() {""")
     const bool menu_open = xc2::party::main_menu_open();""")
     s = once(s, "        was_hidden = menu_open;", """        was_hidden = menu_open;
         last_draw_kind = -1;""")
+    s = once(s, 'NXLOG_I(kTag, "menu visibility:', 'XC_DETAIL_I(kTag, "menu visibility:')
     # 同一帧记录主目标增加的顶点，避免将寻路成功或菜单标志误当成已经绘制。
-    s = once(s, "            if (pr.on_screen) {\n                draw_beacon(c, pr.sx,", """            auto* list = static_cast<ImDrawList*>(c.draw_list);
+    s = once(s, "            if (pr.on_screen) {\n                draw_beacon(c, pr.sx,", """            auto* list = is_primary && ::xc::ps5::detailed_log() ? static_cast<ImDrawList*>(c.draw_list) : nullptr;
             const int before = list ? list->VtxBuffer.Size : 0;
             if (pr.on_screen) {
                 draw_beacon(c, pr.sx,""")
     anchor = "                draw_edge_arrow(c, pr.sx, pr.sy, scale, col, m.dist, m.dy, lm_hint);\n            }"
     s = once(s, anchor, anchor + """
-            if (is_primary) {
-                const int added = list ? list->VtxBuffer.Size - before : 0;
+            if (list) {
+                const int added = list->VtxBuffer.Size - before;
                 const int kind = !added ? 0 : !pr.on_screen ? 1 : fallback ? 2 : 3;
                 if (last_draw_map != map_id || last_draw_kind < 0 ||
                     (kind != last_draw_kind && cur_ms >= next_trace_ms)) {

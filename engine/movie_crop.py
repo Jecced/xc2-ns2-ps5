@@ -27,10 +27,10 @@ def apply(path, s, once):
         const int mode=movie+2*fixed;
         if (previous!=mode) {
             previous=mode;
-            NXLOG_I("xc2.crop","movie=%d fixed=%d window=%ux%u before=%dx%d source=%dx%d",
+            XC_DETAIL_I("xc2.crop","movie=%d fixed=%d window=%ux%u before=%dx%d source=%dx%d",
                     int(movie),int(fixed),e.width,e.height,before_w,before_h,crop[2],crop[3]);
         }
 """ + key)
     else:
         return s
-    return '#include "movie_crop.hpp"\n' + s
+    return '#include "detail_log.hpp"\n#include "movie_crop.hpp"\n' + s

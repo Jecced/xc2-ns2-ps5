@@ -50,7 +50,25 @@ void arm_all(uint64_t main_base) {
 }
 }
 """
+    elif name == "xc2_world_env_debug.cpp":
+        # 渲染器读取时间和天气快照，正式版没有改写世界时间、天气的调试命令。
+        s = section(s, "        static char last_status", "        if (have_cmd || (tick_cnt++", "")
+        s = once(s, "if (have_cmd || (tick_cnt++", "if ((tick_cnt++")
+        s = once(s, '            std::snprintf(snap.last_status, sizeof(snap.last_status), "%s", last_status);\n', "")
+        s = once(s, "world time/weather debug hook armed", "world time/weather snapshot enabled")
+    elif name == "xc2_nav_overlay.cpp":
+        s = section(s, "    // 6. Optional debug telemetry strip", "\n}\n\nnxrt::gfx::PickerCallbacks", "")
+        s = once(s, '    const bool dbg = nxrt::config_get_bool("xc2", "nav_debug", false);', "")
+        s = once(s, "    g_debug.store(dbg, std::memory_order_relaxed);", "")
+        s = once(s, "std::atomic<bool> g_debug{false};", "")
+        s = once(s, "(show_banner || g_debug.load(std::memory_order_relaxed))", "show_banner")
+        s = section(s, '    NXLOG_I(kTag, "3D nav overlay ready', "\n}",
+                    '    NXLOG_I(kTag, "3D nav overlay ready (mode=%d, color=%s)", g_mode.load(), col_name);')
     elif name == "fs_romfs.cpp":
+        # 不对用户正常读包逐次检查首段演示的特定事件、语言表和音轨。
+        s = once(s, '#include "event_text.hpp"\n', "")
+        s = section(s, "            if (ok) {\n                using xc::ps5::EventRead;",
+                    '            static const bool trace=nxrt::config_get_bool("ps5","bench_enabled"', "")
         s = section(s, '            static const bool trace=nxrt::config_get_bool("ps5","bench_enabled"',
                     "            if (ms>=100) {", "")
     elif name == "api_dlss_replay.cpp":
