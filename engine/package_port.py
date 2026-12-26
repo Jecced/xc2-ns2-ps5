@@ -70,6 +70,15 @@ def apply(path, s, once, section):
         auto& current=dynamic_modules[g.nx->index].nx;
         NXLOG_I("boot","module %s symbols=%d source=image",g.file,current.nsyms);
         const nxrt::RegResult r=nxrt::nxmodule_register(m,&current,*g.abi);""")
+    elif name == "unwind.cpp" and path.parent.name == "eh":
+        s = '#include "native_session.hpp"\n' + s
+        s = once(s, "    for (int i = 0; i < row->nsaved; i++) {", """    const Frame previous=*fr;
+    for (int i = 0; i < row->nsaved; i++) {""")
+        return once(s, "    fr->sp = cfa;", """    if(auto* session=xc::boot::local_session) {
+        if(!session->unwind(session->owner,fi.mod->index,eh->rows,uint32_t(row-eh->rows),cfa,previous.x,fr->x))
+            return false;
+    }
+    fr->sp = cfa;""")
     elif name == "nso.cpp" and path.parent.name=="loader":
         key = 'Module* module_load_nso_memory('
         return once(s,key,"""bool xc_lz4(const uint8_t* src,size_t len,uint8_t* dst,size_t n) {

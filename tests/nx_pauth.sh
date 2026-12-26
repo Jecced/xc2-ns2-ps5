@@ -14,6 +14,12 @@ for mode in -fsanitize=undefined -O3; do
         "$here/engine/compiler/nx_pauth.cpp" "$here/tests/nx_pauth.cpp" -o "$out/test"
     "$out/test"
 done
+nx=${XC_NX_HEADERS:-}
+if [[ -n $nx ]]; then
+    clang++-18 "${flags[@]}" -fsanitize=undefined -fno-sanitize-recover=all -isystem "$nx" -I"$here/engine/compiler" \
+        "$here/engine/compiler/nx_pauth.cpp" "$here/tests/nx_restore.cpp" -o "$out/restore"
+    "$out/restore"
+fi
 sdk=${PS5_PAYLOAD_SDK:?}
 "$sdk/bin/prospero-clang++" "${flags[@]}" -O3 -c "$here/engine/compiler/nx_pauth.cpp" -o "$out/pauth.o"
 llvm-nm-18 --undefined-only "$out/pauth.o" | grep -w sceRandomGetRandomNumber

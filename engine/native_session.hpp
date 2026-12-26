@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// 启动器拥有整个会话。引擎只在挂载原包后调用准备函数，退出前不改变会话地址。
+#pragma once
+#include <atomic>
+#include <cstdint>
+#include <string>
+namespace xc::boot {
+struct NativeSession {
+    void* owner;
+    using Build=bool(*)(void*,std::atomic<unsigned>&,const std::atomic<unsigned>&);
+    Build cpu;
+    Build shaders;
+    const std::string* shaderDirectory;
+    bool (*unwind)(void*,unsigned,const void*,uint32_t,uint64_t,const uint64_t*,uint64_t*);
+    bool valid() const { return owner && cpu && shaders && shaderDirectory && unwind; }
+};
+inline NativeSession* local_session=nullptr;
+}

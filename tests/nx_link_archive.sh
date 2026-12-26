@@ -23,7 +23,7 @@ python3 -B "$cc/adapt_link.py" "$sw/runtime" linker
 flags=(-std=c++20 -O1 -Ilinker -I"$nx/include" -I"$here/engine" -I"$cc"
        -I"$out/reference/tools/gen_cpp" -I"$work/port/xc2/xc2/src")
 clang-18 -std=gnu11 -O2 -Wall -Werror -c linker/gamecode_link.c -o host.o
-clang++-18 "${flags[@]}" "$here/tests/nx_link_archive.cpp" host.o -o probe
+clang++-18 "${flags[@]}" -DXC_NATIVE_TEST "$here/tests/nx_link_archive.cpp" host.o -o probe
 "$sdk/bin/prospero-clang++" "${flags[@]}" -c "$cc/nx_exports.cpp" -o api.o
 "$sdk/bin/prospero-clang++" "${flags[@]}" -c "$here/tests/nx_link_archive.cpp" -o probe.o
 "$sdk/bin/prospero-clang" -std=gnu11 -O2 -Wall -Werror -c linker/gamecode_link.c -o target.o
