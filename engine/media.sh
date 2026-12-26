@@ -6,8 +6,13 @@ mkdir -p "$out"
 fetch_codec() {
     local name=$1 tag=$2 rev=$3
     if [[ ! -e "$out/$name" ]]; then
-        git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$tag" \
-            "https://github.com/xiph/$name.git" "$out/$name"
+        if [[ -n ${XC_MEDIA_MIRROR:-} ]]; then
+            git clone --quiet --no-checkout --no-hardlinks --local "$(realpath "$XC_MEDIA_MIRROR/$name")" "$out/$name"
+            git -C "$out/$name" checkout --quiet --detach "$rev"
+        else
+            git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$tag" \
+                "https://github.com/xiph/$name.git" "$out/$name"
+        fi
     fi
     if [[ $(git -C "$out/$name" rev-parse HEAD) != "$rev" ||
           -n $(git -C "$out/$name" status --porcelain --ignored) ]]; then

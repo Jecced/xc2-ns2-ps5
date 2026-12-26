@@ -6,7 +6,7 @@ umask 077
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$(dirname "$here")")
 engine=$(realpath "${1:?指定引擎目录}")
-deps=$(realpath "${2:?指定已准备 lift、ampere 和 spirv 依赖的目录}")
+deps=$(realpath "${2:?指定含 ampere 的 third_party 目录}")
 output=$(realpath -m "${3:?指定新的私有构建目录}")
 sw=$(realpath "${SW_SOURCE:?}")
 sdk=$(realpath "${PS5_PAYLOAD_SDK:?}")
@@ -28,7 +28,7 @@ bash "$root/tools/prepare-pauth.sh" "$qemu" "$output"
 python3 -B "$here/adapt_link.py" "$sw/runtime" linker
 python3 -B "$here/embed_sites.py" "$xc/xc2/sites" xc_sites.hpp
 mkdir reference adapted
-git -C "$sw" archive 9abe0fb672ad3394cef85037640ef05edefb1183 tools/gen_cpp runtime/nvn/maxwell ps5/probe/s8_compat.c |
+git -C "${XC_SW_GIT:-$sw}" archive 9abe0fb672ad3394cef85037640ef05edefb1183 tools/gen_cpp runtime/nvn/maxwell ps5/probe/s8_compat.c |
     tar -C reference -x
 sed -e '/^#ifdef S9_OUTPUT_SINK/,$d' -e '/^static Instruction instruction(uint32_t w, U pc)$/,+1{
   /^{$/a\    if(auto extra=xc::compiler::extraOp(w,pc); !extra.empty()) return {"op",extra,{},0};
