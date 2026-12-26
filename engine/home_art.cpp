@@ -289,7 +289,8 @@ bool ready(const std::string& dir,const Id& id,Bytes* cover) {
     });
     return ok;
 }
-bool build(const std::string& dir,const Id& id,std::atomic<unsigned>& progress,const std::atomic<unsigned>& stop) {
+bool build(const std::string& dir,const Id& id,std::atomic<unsigned>& progress,
+           const std::atomic<unsigned>& stop,Bytes* cover) {
     struct stat st{};
     if(stop || (mkdir(dir.c_str(),0700) && errno!=EEXIST) ||
        lstat(dir.c_str(),&st) || !S_ISDIR(st.st_mode) || !cache::Directory(dir)) return false;
@@ -325,7 +326,7 @@ bool build(const std::string& dir,const Id& id,std::atomic<unsigned>& progress,c
     if(stop || !save(dir+"/icon0.png",png.get(),len) || !save(dir+"/pic0.dds",dds.data(),dds.size()) ||
        !save(dir+"/pic1.dds",dds.data(),dds.size()) || !save(dir+"/art-v1.bin",&r,sizeof r)) return false;
     progress=21;
-    return ready(dir,id);
+    return ready(dir,id,cover);
 }
 
 // 只操作带有打包标记的新安装。没有标记的旧版、自定义素材和其他标题不参与。

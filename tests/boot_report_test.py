@@ -142,6 +142,19 @@ class Report(unittest.TestCase):
             self.assertIn("35.491 毫秒", out.getvalue())
             self.assertIn("6.252 毫秒", out.getvalue())
 
+    def test_first_cover(self):
+        image = "\n[ 1.24 I test] package: loader cover bytes=8294548 uploaded=1 plan_us=14 upload_us=51"
+        ready = "\n[ 1.25 I test] package: loader artwork ready elapsed_ms=1204"
+        cold = decode(boot(True) + image + ready)
+        warm = decode(boot(False) + image)
+        self.assertEqual(cold["observations"]["artwork_ms"], 1204)
+        self.assertNotIn("artwork_ms", warm["observations"])
+        self.assertNotIn("artwork_ms", decode(boot(True) + ready)["observations"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            compare(cold, warm)
+        self.assertEqual(out.getvalue().count("当次生成的封面在准备开始后 1.204 秒可用"), 1)
+
     def test_fade(self):
         cold = decode(boot(True))
         self.assertNotIn("fade", cold["observations"])

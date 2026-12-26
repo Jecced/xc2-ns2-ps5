@@ -17,5 +17,6 @@ inline constexpr unsigned width=3840,height=2160;
 inline constexpr size_t dds_header_size=148,dds_size=dds_header_size+width*height;
 // 可选地带回已校验的封面。不要为了读条再次打开文件或解压原包。
 bool ready(const std::string& dir,const Id& id,std::vector<uint8_t>* cover=nullptr);
-bool build(const std::string& dir,const Id& id,std::atomic<unsigned>& progress,const std::atomic<unsigned>& stop);
+bool build(const std::string& dir,const Id& id,std::atomic<unsigned>& progress,
+           const std::atomic<unsigned>& stop,std::vector<uint8_t>* cover=nullptr);
 }

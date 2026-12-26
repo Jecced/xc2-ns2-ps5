@@ -13,6 +13,9 @@ def observations(events):
         cover = re.match(r"package: loader cover bytes=(\d+) uploaded=([01]) plan_us=(\d+) upload_us=(\d+)\b", line)
         if cover:
             info["cover"] = tuple(map(int, cover.groups()))
+        fresh = re.match(r"package: loader artwork ready elapsed_ms=(\d+)\b", line)
+        if fresh and info.get("cover", (0, 0))[1]:
+            info["artwork_ms"] = int(fresh[1])
         if line.endswith(": released loading cover") and "cover" in info:
             info["cover_released"] = True
         fade = re.match(r"package: handoff fade frames=(\d+) black=([01]) elapsed_us=(\d+)\b", line)
@@ -132,6 +135,8 @@ def compare(cold, warm):
             if uploaded:
                 state += "，已回收" if info.get("cover_released") else "，未见回收记录"
             print(f"  加载页使用{state}。启动计划含缓存校验 {plan/1000:.3f} 毫秒，上传阶段 {upload/1000:.3f} 毫秒")
+        if "artwork_ms" in info:
+            print(f'  当次生成的封面在准备开始后 {info["artwork_ms"]/1000:.3f} 秒可用')
         if "fade" in info:
             frames, black, us = info["fade"]
             end = "已提交黑帧" if black else "未确认黑帧"

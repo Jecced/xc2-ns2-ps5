@@ -30,12 +30,12 @@ printf '%s' '{"titleId":"PPSA89202","attribute3":4456512}' > "$sys/param.json"
 # 模拟占位图标，只用于验证登记路径与失败重试。
 printf '\211PNG\r\n\032\n\000\000\000\015IHDR\000\000\002\000\000\000\002\000' > "$sys/icon0.png"
 python3 -B tools/managed_home.py "$out/PPSA89202"
-XC_HOME_TEST="$sys" "$out/check" "$f" 5 0
+XC_TEST_PAIR=1 XC_HOME_TEST="$sys" "$out/check" "$f" 5 0
 python3 -B tools/check_desktop.py "$sys"
 # 同一原包换名，确认初始化不会从头开始。只重命名临时目录内的测试链接。
 renamed="$out/异度之刃 2 Switch 2 Edition.NUP"
 mv -- "$f" "$renamed"
-"$out/check" "$renamed" 0 1
+XC_TEST_PAIR=1 "$out/check" "$renamed" 0 1
 mv -- "$renamed" "$f"
 "$out/check" "$f" 0 1
 cmp "$f.home/pic0.dds" "$f.home/pic1.dds"

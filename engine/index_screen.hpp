@@ -67,21 +67,26 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
         }
     } finish{plan,worker};
     pack::preparing=true;
-    uint64_t image=0;
-    const auto upload_begin=steady_clock::now();
-    if(cover.size()==art::dds_size) {
-        try {
-            image=nxrt::play::create_hud_texture_bc7(art::width,art::height,
-                cover.data()+art::dds_header_size,cover.size()-art::dds_header_size);
-        } catch(...) { NXLOG_W("package","cover upload unavailable"); }
-    }
-    art::loading_texture.store(image);
-    const auto bytes=cover.size();
-    std::vector<uint8_t>().swap(cover);
-    NXLOG_I("package","loader cover bytes=%zu uploaded=%d plan_us=%lld upload_us=%lld",
-            bytes,int(image!=0),(long long)plan_time,
-            (long long)duration_cast<microseconds>(steady_clock::now()-upload_begin).count());
-    nxrt::play::set_hud_callback([&,image](const nxrt::gfx::HudCanvas& c) {
+    auto upload=[&] {
+        const auto upload_begin=steady_clock::now();
+        uint64_t image=0;
+        if(cover.size()==art::dds_size) {
+            try {
+                image=nxrt::play::create_hud_texture_bc7(art::width,art::height,
+                    cover.data()+art::dds_header_size,cover.size()-art::dds_header_size);
+            } catch(...) { NXLOG_W("package","cover upload unavailable"); }
+        }
+        art::loading_texture.store(image);
+        const auto bytes=cover.size();
+        std::vector<uint8_t>().swap(cover);
+        NXLOG_I("package","loader cover bytes=%zu uploaded=%d plan_us=%lld upload_us=%lld",
+                bytes,int(image!=0),(long long)plan_time,
+                (long long)duration_cast<microseconds>(steady_clock::now()-upload_begin).count());
+        return image!=0;
+    };
+    if(!cover.empty()) upload();
+    nxrt::play::set_hud_callback([&](const nxrt::gfx::HudCanvas& c) {
+        const auto image=art::loading_texture.load();
         if (c.draw_list && c.font) {
             draw(*static_cast<ImDrawList*>(c.draw_list),static_cast<ImFont*>(c.font),c.width,c.height,v,ImTextureID(image));
             ++painted;
@@ -98,12 +103,18 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
     };
     unsigned last=setup.count,nextMark=10,nextGraphics=10;
     auto changed=start;
+    steady_clock::time_point revealed{};
     for (;;) {
         auto now=steady_clock::now();
         nxrt::platform::pump_events();
         if (nxrt::platform::quit_requested()) { plan.stop=1; break; }
         const bool finished=setup.finished.load();
         const unsigned i=setup.current.load();
+        if(setup.take_cover(cover) && upload()) {
+            now=revealed=steady_clock::now();
+            NXLOG_I("package","loader artwork ready elapsed_ms=%lld",
+                (long long)duration_cast<milliseconds>(now-start).count());
+        }
         const auto step=setup.steps[i];
         if (last!=i) {
             last=i;
@@ -120,11 +131,11 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
             nextMark=(done/10+1)*10;
             nxrt::log_flush();
         }
-        const bool paired=setup.paired() && i==0;
-        const unsigned graphics=paired?setup.progress[1].load():0;
+        const bool paired=setup.paired_at(i);
+        const unsigned graphics=paired?setup.progress[i+1].load():0;
         if(paired && graphics>=nextGraphics && graphics<100) {
             NXLOG_I("package","setup kind=%u progress=%u elapsed_ms=%lld",unsigned(Step::graphics),graphics,
-                    (long long)duration_cast<milliseconds>(now-start).count());
+                    (long long)duration_cast<milliseconds>(now-changed).count());
             nextGraphics=(graphics/10+1)*10;
             nxrt::log_flush();
         }
@@ -135,6 +146,8 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
             indexing?double(plan.scanned()):double(done),indexing?double(plan.total):double(count),
             duration<double>(now-start).count(),finished && !failed,failed,step,zh,done,count,
             duration<double>(now-changed).count(),setup.blocked(),paired,graphics};
+        if(revealed!=steady_clock::time_point{})
+            v.cover_alpha=fade_alpha(duration_cast<microseconds>(now-revealed).count());
         present();
         if (finished) {
             if(!painted) break;

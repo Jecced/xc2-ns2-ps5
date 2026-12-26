@@ -67,6 +67,27 @@ int main(int argc,char** argv) {
         }
         assert(images==unsigned(cover!=0));
     }
+    // 首次生成完成后只淡入一层封面，透明度为 0 时不采样。
+    for(int h:{720,1080,1440,2160}) for(unsigned alpha:{0u,1u,128u,254u,255u}) {
+        io.DisplaySize={float(h*16/9),float(h)};
+        ImGui::NewFrame();
+        auto v=states[0];
+        v.cover_alpha=uint8_t(alpha);
+        v.paired=true; v.number=2; v.count=7; v.graphics=42; v.step=Step::program;
+        draw(*ImGui::GetForegroundDrawList(),font,io.DisplaySize.x,io.DisplaySize.y,v,7);
+        ImGui::Render();
+        const auto* data=ImGui::GetDrawData();
+        assert(data->Valid && data->TotalVtxCount<65536);
+        unsigned images=0;
+        for(auto* list:data->CmdLists) for(auto& cmd:list->CmdBuffer) {
+            if(!cmd.ElemCount || cmd.GetTexID()!=7) continue;
+            assert(cmd.ElemCount==6);
+            const auto corner=list->VtxBuffer[list->IdxBuffer[cmd.IdxOffset]+cmd.VtxOffset];
+            assert(corner.col==IM_COL32(255,255,255,alpha));
+            ++images;
+        }
+        assert(images==unsigned(alpha>0));
+    }
     // 渐变的最后一次绘制覆盖整个输出，包括非 16:9 两侧，不提交背景纹理。
     for(int h:{720,1080,1440,2160}) for(ImTextureID cover:{0,7}) {
         io.DisplaySize={float(h*2),float(h)};

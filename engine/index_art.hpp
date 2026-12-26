@@ -20,6 +20,7 @@ struct View {
     bool paired=false;
     unsigned graphics=0;
     uint8_t blackout=0;
+    uint8_t cover_alpha=255;
 };
 
 // 复用原先的完成停留时间。按单调时钟计算透明度，在 30、60 和 120 Hz 下时长相同。
@@ -31,7 +32,7 @@ inline constexpr uint8_t fade_alpha(int64_t us) {
     return uint8_t(std::clamp(int(255*t*t*(3-2*t)+.5),1,254));
 }
 
-// 热启动复用本地桌面封面。首次启动或封面不可用时使用独立绘制的云海。
+// 首启先显示云海，图片就绪后原地淡入。热启动直接显示本地封面。
 inline void draw(ImDrawList& d,ImFont* font,float width,float height,const View& v,ImTextureID cover=0) {
     using C=ImU32;
     if(v.blackout==255) {
@@ -66,20 +67,7 @@ inline void draw(ImDrawList& d,ImFont* font,float width,float height,const View&
     auto rand01=[&](){seed=1664525u*seed+1013904223u;return (seed>>8)/16777216.f;};
     constexpr C gold=IM_COL32(255,215,145,255),white=IM_COL32(245,249,245,255);
     d.AddRectFilled({0,0},{width,height},IM_COL32(6,20,36,255));
-    if (cover) {
-        d.AddImage(cover,pt(0,0),pt(1920,1080));
-        // 标题已在右上角。仅压暗右下角云层，留出左侧角色和远景。
-        for (int i=0;i<24;i++) {
-            auto tint=[](int k) {
-                const float f=std::min(1.f,k/18.f);
-                return IM_COL32(4,21,42,int(222*f*f*(3-2*f)));
-            };
-            const float y=552+i*22.f;
-            const auto a=tint(i),b=tint(i+1);
-            d.AddRectFilledMultiColor(pt(734,y),pt(1122,y+22),0,a,b,0);
-            d.AddRectFilledMultiColor(pt(1122,y),pt(1920,y+22),a,a,b,b);
-        }
-    } else {
+    if (!cover || v.cover_alpha<255) {
         grad(-2,360,IM_COL32(7,21,49,255),IM_COL32(42,104,144,255));
         grad(359,570,IM_COL32(42,104,144,255),IM_COL32(247,165,127,255));
         grad(569,1082,IM_COL32(247,165,127,255),IM_COL32(7,20,36,255));
@@ -173,9 +161,24 @@ inline void draw(ImDrawList& d,ImFont* font,float width,float height,const View&
         grad(520,808,IM_COL32(7,23,42,0),IM_COL32(7,23,42,236));
         grad(807,1082,IM_COL32(7,23,42,250),IM_COL32(4,14,30,255));
         // 标题和进度共用安全区，两端留出电视过扫描余量。
+        // 随封面一起过渡，进度始终在右下角，不因换图跳位。
         star(151,113,24,gold);
         line(174,113,205,113,gold);
         text(225,91,39,white,v.zh?"异度之刃 2":"Xenoblade Chronicles 2");
+    }
+    if (cover && v.cover_alpha) {
+        d.AddImage(cover,pt(0,0),pt(1920,1080),{0,0},{1,1},IM_COL32(255,255,255,v.cover_alpha));
+        // 标题已在右上角。仅压暗右下角云层，留出左侧角色和远景。
+        for (int i=0;i<24;i++) {
+            auto tint=[&](int k) {
+                const float f=std::min(1.f,k/18.f);
+                return IM_COL32(4,21,42,int(222*f*f*(3-2*f)*(v.cover_alpha/255.f)));
+            };
+            const float y=552+i*22.f;
+            const auto a=tint(i),b=tint(i+1);
+            d.AddRectFilledMultiColor(pt(734,y),pt(1122,y+22),0,a,b,0);
+            d.AddRectFilledMultiColor(pt(1122,y),pt(1920,y+22),a,a,b,b);
+        }
     }
     const double local=std::clamp(v.done/std::max(1.,v.total),0.,1.);
     const double shaders=v.paired?std::min(v.graphics,100u)*.01:0.;
@@ -184,15 +187,14 @@ inline void draw(ImDrawList& d,ImFont* font,float width,float height,const View&
         v.failed?(v.zh?"继续加载游戏":"Continuing without some caches"):
         v.paired && !v.complete?(v.zh?"正在准备程序和着色器":"Preparing game code and shaders"):
         stage_title(v.complete?Step::count:v.step,v.zh);
-    const float left=cover?1024.f:144.f,right=1776.f;
+    const float left=1024.f,right=1776.f;
     auto fit=[&](const char* str,float size,float available) {
-        if(!cover) return size;
         return size*std::min(1.f,(available*s)/std::max(1.f,font->CalcTextSizeA(s*size,1e6f,0,str).x));
     };
-    text(left,cover?782:760,fit(state,cover?40:55,right-left-158),white,state);
+    text(left,782,fit(state,40,right-left-158),white,state);
     char str[128];
     std::snprintf(str,sizeof str,"%u%%",unsigned(fraction*100));
-    if (!v.failed) text(right,cover?765:747,cover?56:73,gold,str,true);
+    if (!v.failed) text(right,765,56,gold,str,true);
     rect(left,864,right,869,IM_COL32(144,181,198,150));
     float edge=left+(right-left)*fraction;
     if (edge>left) {
@@ -208,7 +210,7 @@ inline void draw(ImDrawList& d,ImFont* font,float width,float height,const View&
     const char* detail=v.blocked?(v.zh?"请检查游戏版本、可用空间和启动日志":"Check the game version, free space and startup log"):
         v.failed?(v.zh?"部分缓存未完成，下次启动重试":"Some caches will be retried on the next launch"):
         v.complete?(v.zh?"正在加载游戏":"Loading game"):str;
-    text(left,901,fit(detail,cover?29:34,right-left-240),IM_COL32(200,229,242,255),detail);
+    text(left,901,fit(detail,29,right-left-240),IM_COL32(200,229,242,255),detail);
     if (v.complete || v.failed || v.paired)
         std::snprintf(str,sizeof str,v.zh?"用时 %.1f 秒":"Elapsed %.1f s",v.seconds);
     else if (v.step==Step::program || v.step==Step::graphics)
@@ -220,7 +222,7 @@ inline void draw(ImDrawList& d,ImFont* font,float width,float height,const View&
         std::snprintf(str,sizeof str,"%.2f / %.2f GB",v.done/1e9,v.total/1e9);
     else
         std::snprintf(str,sizeof str,v.zh?"%u / %u    已用 %.0f 秒":"%u / %u    Elapsed %.0f s",v.item,v.items,v.stage_seconds);
-    text(right,901,fit(str,cover?29:34,212),IM_COL32(200,229,242,255),str,true);
+    text(right,901,fit(str,29,212),IM_COL32(200,229,242,255),str,true);
     if(v.blackout) d.AddRectFilled({0,0},{width,height},IM_COL32(0,0,0,v.blackout));
 }
 }

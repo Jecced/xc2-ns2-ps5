@@ -50,6 +50,7 @@ int main(int argc,char** argv) {
             return static_cast<std::atomic<bool>*>(data)->load();
         };
         loading::Setup paired(false,{},nullptr,nullptr,false);
+        assert(paired.paired_at(0) && !paired.paired_at(1));
         paired.run();
         assert(paired.paired() && paired.finished && !paired.blocked() && ready &&
                paired.progress[0]==100 && paired.progress[1]==100);
@@ -67,19 +68,60 @@ int main(int argc,char** argv) {
     }
     std::vector<uint8_t> metadata,cover;
     assert(pack::read_metadata(metadata) && !art::icon_jpeg(metadata).empty());
+    // 首装在真实原包上生成背景，使用桩函数模拟紧跟其后的并行编译。
+    std::atomic<bool> ready{};
+    std::string source="local";
+    boot::NativeSession session{&ready,
+        [](void* data,std::atomic<unsigned>& p,const std::atomic<unsigned>& stop) {
+            assert(!stop && !p);
+            assert(art::ready(pack::cache_base()+".home",pack::catalog().archive_id));
+            static_cast<std::atomic<bool>*>(data)->store(true);
+            return true;
+        },
+        [](void* data,std::atomic<unsigned>& p,const std::atomic<unsigned>& stop) {
+            assert(!stop && !p && static_cast<std::atomic<bool>*>(data)->load());
+            return true;
+        },&source,[](void*,unsigned,const void*,uint32_t,uint64_t,const uint64_t*,uint64_t*){return true;}};
+    session.inputsReady=&ready;
+    const bool native=std::getenv("XC_TEST_PAIR")!=nullptr;
+    if(native) boot::local_session=&session;
     loading::Setup setup(!audio,{},nullptr,nullptr,true,&cover);
     bool rebuild=false;
     for(unsigned i=0;i<setup.count;++i) rebuild|=setup.steps[i]==loading::Step::art;
     assert(rebuild ? cover.empty() : cover.size()==art::dds_size);
+    if(rebuild) assert(setup.steps[0]==loading::Step::art);
+    const unsigned pair=rebuild?1:0;
+    assert(setup.paired_at(pair)==native && !setup.paired_at(pair+1));
+    assert(!setup.take_cover(cover));
     std::printf("cover bytes=%zu\n",cover.size());
     std::printf("mode=%s audio=%d reused=%u steps=%u\n",mode,int(audio),setup.index.reused,setup.count);
     std::fflush(stdout);
-    assert(setup.count==std::strtoul(argv[2],nullptr,10));
-    setup.run();
+    assert(setup.count==std::strtoul(argv[2],nullptr,10)+(native?2:0));
+    std::thread worker([&] { setup.run(); });
+    bool fresh=false;
+    for(;;) {
+        const bool finished=setup.finished.load();
+        if(setup.take_cover(cover)) {
+            assert(!fresh && rebuild && cover.size()==art::dds_size);
+            fresh=true;
+            std::printf("first cover ms=%lld\n",(long long)std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now()-start).count());
+            std::fflush(stdout);
+        }
+        if(finished) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    }
+    worker.join();
+    assert(fresh==rebuild && !setup.take_cover(cover));
+    assert(cover.size()==art::dds_size && !std::memcmp(cover.data(),"DDS ",4));
+    if(native) assert(ready && setup.progress[pair]==100 && setup.progress[pair+1]==100);
+    boot::local_session=nullptr;
     std::printf("elapsed=%.3f failed=%u\n",std::chrono::duration<double>(
         std::chrono::steady_clock::now()-start).count(),setup.failures.load());
     std::fflush(stdout);
     assert(!setup.failures && setup.finished);
+    std::vector<uint8_t> disk;
+    assert(art::ready(setup.art_dir,pack::catalog().archive_id,&disk) && disk==cover);
     auto stale=pack::catalog().archive_id;
     stale.front()^=1;
     assert(!art::ready(setup.art_dir,stale,&cover) && cover.empty());

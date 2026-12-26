@@ -53,6 +53,15 @@ struct Setup {
     unsigned count{};
     std::atomic<unsigned> current{},progress[limit]{},failures{};
     std::atomic<bool> finished{};
+    // 生成线程完成校验后只交接一次，上传和回收始终由渲染线程负责。
+    std::vector<uint8_t> generated_cover;
+    std::atomic<bool> cover_pending{};
+    bool wants_cover=false;
+    bool take_cover(std::vector<uint8_t>& out) {
+        if (!cover_pending.exchange(false,std::memory_order_acquire)) return false;
+        out.swap(generated_cover);
+        return true;
+    }
     boot::NativeSession* session=boot::local_session;
     static constexpr unsigned required=(1u<<unsigned(Step::program))|(1u<<unsigned(Step::graphics));
     bool blocked() const {return (failures.load()&required)!=0;}
@@ -60,6 +69,11 @@ struct Setup {
                    void* context=nullptr,bool optional=true,std::vector<uint8_t>* cover=nullptr)
                    : shader_dir(cache),shader_sink(sink),shader_context(context) {
         if(cover) cover->clear();
+        if(optional) {
+            wants_cover=cover!=nullptr;
+            art_dir=pack::cache_base()+".home";
+            if (!art::ready(art_dir,pack::catalog().archive_id,cover)) steps[count++]=Step::art;
+        }
         if(session) {
             steps[count++]=Step::program;
             steps[count++]=Step::graphics;
@@ -70,8 +84,6 @@ struct Setup {
         if (audio_missing) steps[count++]=Step::audio;
         prompt::Features sig{};
         if (!prompt::load(button_path(),pack::catalog().archive_id,sig)) steps[count++]=Step::buttons;
-        art_dir=pack::cache_base()+".home";
-        if (!art::ready(art_dir,pack::catalog().archive_id,cover)) steps[count++]=Step::art;
         if (!session && !cache.empty() && (sink || !shaders::existing_programs(cache+"/programs.bin")))
             steps[count++]=Step::shaders;
     }
@@ -97,25 +109,34 @@ struct Setup {
             return shaders::scan(progress[i],index.stop,stats,programs,shader_sink,shader_context) &&
                 !index.stop && shaders::write_programs(path,programs) && shaders::existing_programs(path);
         }
-        case Step::art: return art::build(art_dir,pack::catalog().archive_id,progress[i],index.stop);
+        case Step::art: {
+            if(!art::build(art_dir,pack::catalog().archive_id,progress[i],index.stop,
+                           wants_cover ? &generated_cover : nullptr)) return false;
+            if(generated_cover.size()==art::dds_size)
+                cover_pending.store(true,std::memory_order_release);
+            return true;
+        }
         case Step::buttons: return prepare_buttons(progress[i],index.stop);
         default: return false;
         }
     }
     bool paired() const { return session && session->inputsReady; }
+    bool paired_at(unsigned i) const {
+        return paired() && i<count && i+1<count && steps[i]==Step::program && steps[i+1]==Step::graphics;
+    }
     void run() noexcept {
-        unsigned begin=0;
-        if(paired()) {
-            const unsigned failed=boot::prepare_pair(*session->inputsReady,index.stop,[&](unsigned i) {
-                return run_one(i);
-            });
-            if(failed&1) failures.fetch_or(1u<<unsigned(Step::program));
-            if(failed&2) failures.fetch_or(1u<<unsigned(Step::graphics));
-            if(failed || index.stop) {finished=true;return;}
-            begin=2;
-        }
-        for (unsigned i=begin;i<count && !index.stop;++i) {
+        for (unsigned i=0;i<count && !index.stop;++i) {
             current=i;
+            if(paired_at(i)) {
+                const unsigned failed=boot::prepare_pair(*session->inputsReady,index.stop,[&](unsigned offset) {
+                    return run_one(i+offset);
+                });
+                if(failed&1) failures.fetch_or(1u<<unsigned(Step::program));
+                if(failed&2) failures.fetch_or(1u<<unsigned(Step::graphics));
+                if(failed || index.stop) break;
+                ++i;
+                continue;
+            }
             bool ok=false;
             try { ok=run_one(i); } catch (...) {}
             if (!ok) {
