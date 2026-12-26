@@ -2,6 +2,7 @@
 // 从已挂载的原包逐个取得模块，同一份映像同时生成函数和登记表。输出仍需最终链接和登记。
 #pragma once
 #include "nx_partition.hpp"
+#include "nx_layout_cache.hpp"
 #include "module_bind.hpp"
 #include "package.hpp"
 #include "xc_sites.hpp"
@@ -34,7 +35,11 @@ inline void archive_function(void* state,const std::string& name,const std::stri
 inline ArchiveStats compile_archive(const std::string& directory,const std::string& header,unsigned workers) {
     if(!pack::active() || header.empty() || directory.empty()) throw std::invalid_argument("missing compiler input");
     NativeJobs jobs(directory,header,workers);
-    NativePartition parts(jobs,4u<<20);
+    const auto path=directory+"/cpu-layout-v1.cache";
+    const auto& id=pack::catalog().archive_id;
+    ShardLayout layout;
+    const bool reuse=LayoutCache::load(path,id,layout);
+    NativePartition parts(jobs,4u<<20,reuse?&layout:nullptr);
     ArchiveStats stats;
     std::array<std::string,std::size(boot::profiles)> tables;
     for(unsigned i=0;i<tables.size();++i) {
@@ -60,6 +65,12 @@ inline ArchiveStats compile_archive(const std::string& directory,const std::stri
         stats.tableBytes+=object.size();
         stats.reusedTables+=hit;
         ++stats.tables;
+    }
+    if(!reuse) {
+        layout.ends=std::move(parts.ends);
+        for(const auto& m:stats.modules)
+            layout.missing.insert(layout.missing.end(),m.missing.begin(),m.missing.end());
+        if(!LayoutCache::save(path,id,std::move(layout))) throw std::runtime_error("layout save failed");
     }
     return stats;
 }

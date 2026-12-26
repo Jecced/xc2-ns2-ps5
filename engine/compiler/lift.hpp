@@ -15,6 +15,7 @@ using Sink=void(*)(void*,const std::string&,const std::string&);
 struct LeafStats {size_t examined=0,accepted=0,operations=0;};
 LeafStats integer_leaves(unsigned index,const std::vector<uint8_t>& nso,Sink sink,void* context);
 struct Coverage {
+    std::vector<uint64_t> missing;
     size_t stubs=0,guarded=0;
     size_t functions=0,candidates=0,operations=0,unknown=0,fallthrough=0,unresolved=0,dispatch=0;
 };

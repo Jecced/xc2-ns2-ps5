@@ -151,6 +151,7 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
     std::set<U> labels,calls;
     std::string body;
     for(auto [start,end]:rows) {
+        result.missing.push_back(base+start);
         if(end<=start || end>image.h.size[0] || ((start|end)&3))
             throw std::runtime_error("invalid native extent");
         const auto name="f_"+nx::hex_digits(base+start);
@@ -170,6 +171,7 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
             if(sink) sink(context,name,body);
             ++result.candidates;
             ++result.stubs;
+            result.missing.pop_back();
             continue;
         }
         statements.clear();
@@ -305,7 +307,10 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
         if(sink) sink(context,name,body);
         ++result.candidates;
         result.operations+=statements.size();
+        result.missing.pop_back();
     }
+    if(result.candidates+result.missing.size()!=result.functions)
+        throw std::runtime_error("inconsistent native coverage");
     if(emittedAssist.size()!=sites.assist.size()) throw std::runtime_error("missing assist site");
     if(index==0 && (sites.captions.size()!=6 || captionCount!=12))
         throw std::runtime_error("missing caption site");

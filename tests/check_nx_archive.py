@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """核对原包两轮生成的目标和登记表。缺入口时保留非零退出码。"""
+import argparse
 import hashlib
 import re
 import subprocess
@@ -45,11 +46,18 @@ def check_engine(work, engine):
     print(f"引擎绑定 {len(incoming-after)} 项，生成代码尚需系统或运行库 {len(incoming & after)} 项")
 
 
-def check(directory, runtime, independent=None, engine=None):
+def check(directory, runtime, independent=None, engine=None, update=False):
     first, second = (report(directory / f"{n}.log") for n in (1, 2))
-    if (first[4] or first[7] or first[6] != len(modules) or second[4] != first[3] or
+    if update:
+        previous = report(directory / "0.log")
+        if (previous[0] >= first[0] or previous[1] != first[1] or not 0 < first[4] < first[3] or
+                first[4] > previous[3] or previous[6] != first[7] or first[7] != len(modules)):
+            raise ValueError("增量验证要求新增入口、复用旧分片和全部登记表")
+    elif first[4] or first[7]:
+        raise ValueError("冷启动不允许复用已有产物")
+    if (first[6] != len(modules) or second[4] != first[3] or
             second[7] != len(modules) or first[:4] != second[:4] or first[5:7] != second[5:7] or first[8:] != second[8:]):
-        raise ValueError("冷启动和复用结果不一致")
+        raise ValueError("两次转换结果不一致")
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         total = 0
@@ -73,7 +81,7 @@ def check(directory, runtime, independent=None, engine=None):
         if total != first[8]:
             raise ValueError("登记表总长度不符")
         print(f"七张原包登记表校验通过，共 {total} 字节")
-        missing = audit(directory, link=(work, runtime), registry=work)
+        missing = audit(directory, link=(work, runtime), registry=work, incremental=update)
         if engine:
             check_engine(work, engine)
         if bool(first[9]) == missing:
@@ -82,4 +90,10 @@ def check(directory, runtime, independent=None, engine=None):
 
 
 if __name__ == "__main__":
-    sys.exit(check(*map(Path, sys.argv[1:])))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("runtime", type=Path)
+    parser.add_argument("independent", type=Path, nargs="?")
+    parser.add_argument("engine", type=Path, nargs="?")
+    parser.add_argument("--update", action="store_true")
+    sys.exit(check(**vars(parser.parse_args())))
