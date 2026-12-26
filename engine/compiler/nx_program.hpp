@@ -26,9 +26,10 @@ public:
     }
     ProgramReport prepare(const std::string& directory,const std::string& header,const char* stamp,
                  std::span<const GameExport> exports,GameLinkAllocator allocator,
-                 std::atomic<unsigned>& progress,const std::atomic<unsigned>& stop,unsigned workers) {
+                 std::atomic<unsigned>& progress,const std::atomic<unsigned>& stop,unsigned workers,
+                 bool (*seal)(void*,NativeImage::Layout)) {
         using Clock=std::chrono::steady_clock;
-        if(image || stop || !pack::active()) throw std::runtime_error("invalid program state");
+        if(image || stop || !seal || !pack::active()) throw std::runtime_error("invalid program state");
         const auto start=Clock::now();
         auto raw=read_inputs(stop);
         const auto loaded=Clock::now();
@@ -46,6 +47,8 @@ public:
         image=std::make_unique<NativeImage>(inputs,exports,allocator);
         cache.objects.clear();
         if(image->functions()!=110631 || image->resumes()!=742) throw std::runtime_error("native symbol count");
+        // 重定位成功后才允许执行。任一保护操作失败时禁止登记模块。
+        if(!seal(allocator.context,image->layout())) throw std::runtime_error("native page protection failed");
         const auto linked=Clock::now();
         progress=96;
         for(unsigned i=0;i<raw.size();++i) {

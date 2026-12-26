@@ -21,7 +21,8 @@ def check(path, bench=False):
         reject = re.compile(r"(?:[fu]_[0-9a-f]{8,}|nxmod_.*|xc_native_(?:abi|fns|resume)_\d+)$")
         require(not any(reject.fullmatch(n) for n in defs), "发现静态游戏代码或登记表")
         required = {"main", "xc2_rt_main", "xc2_rt_build_stamp", "xc2_rt_set_modules",
-                    "xc_gamecode_link", "ps5_exec_alloc", "ps5_exec_free", "LLVMInitializeX86Target",
+                    "xc_gamecode_link", "ps5_exec_alloc", "ps5_exec_protect", "ps5_exec_free",
+                    "LLVMInitializeX86Target",
                     "shaderc_compile_into_spv", "maxwell_translate", "xc_encoder_ZSTD_compress",
                     "xc_voice_edge", "xc_voice_cursor", "xc_native_caption", "xc_stg",
                     "xc_metadata_pc", "xc_pacibsp", "xc_autibsp", "xc_retab",

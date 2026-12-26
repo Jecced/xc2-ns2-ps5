@@ -63,6 +63,24 @@ def prepare(source, output):
             text = once(text, "int gamecode_link(", prefix)
         if name.endswith(".c"):
             text = once(text, "if (!image || !allocator ||", "if (!visitor || !image || !allocator ||")
+            # 前段代码和只读常量、中段可写数据、尾段 GOT 及跳板分居不同的 16 KiB 页。
+            # 用一个地址范围完成全部重定位，避免 PC32 横跨相距超过 2 GiB 的双视图。
+            anchor = "        size_t extent = l.size - category_start;"
+            text = once(text, anchor, """        if (category == 1 && !align_size(&l.size, 16384)) {
+            fail(&l, "read-only extent overflow");
+            goto done;
+        }
+""" + anchor)
+            text = once(text, "if (!align_size(&l.size, 8) || l.got_reserved",
+                        "if (!align_size(&l.size, 16384) || l.got_reserved")
+            anchor = "                if (classify(s) != category)"
+            text = once(text, anchor, """                if ((s->sh_flags & (SHF_EXECINSTR | SHF_WRITE)) ==
+                    (SHF_EXECINSTR | SHF_WRITE) ||
+                    (s->sh_type == SHT_NOBITS && (s->sh_flags & SHF_EXECINSTR))) {
+                    fail(&l, "invalid executable section flags");
+                    goto done;
+                }
+""" + anchor)
             mark = "    image->thunk_count = l.thunk_used;"
             text = once(text, mark, VISIT + mark)
         files[name] = text

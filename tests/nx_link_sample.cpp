@@ -4,7 +4,9 @@
 extern "C" {
 extern void xc_test_callback(Ctx*);
 #ifdef SAMPLE_BODY
-void f_1000(Ctx* c){xc_test_callback(c);}
+// 强制在代码和可写段之间产生 PC32 引用。
+static volatile uint64_t counter;
+void f_1000(Ctx* c){counter=counter+1;xc_test_callback(c);}
 void u_1000(Ctx* c,uint64_t){f_1000(c);}
 #ifdef SAMPLE_UNKNOWN
 void unrelated(Ctx*){}

@@ -98,6 +98,23 @@ public:
                 m.pads.address?m.pads.read<NxResume>():std::span<const NxResume>{}};
     }
     LinkedTables tables(unsigned i) const && = delete;
+    struct Layout {
+        size_t data,got,total;
+        static constexpr size_t page=16384;
+        bool valid() const {
+            return data && data<=got && got<=total && data%page==0 && got%page==0;
+        }
+    };
+    Layout layout() const {
+        const auto& m=memory.image;
+        if(m.text_size>m.size || m.rodata_size>m.size-m.text_size)
+            throw std::runtime_error("invalid code extent");
+        Layout layout{m.text_size+m.rodata_size,m.got_offset,m.size};
+        if(!layout.valid() || m.data_size>layout.got-layout.data ||
+           m.bss_size>layout.got-layout.data-m.data_size)
+            throw std::runtime_error("invalid data extent");
+        return layout;
+    }
     size_t functions() const {return entries;}
     size_t resumes() const {return symbols.size()-entries;}
     size_t bytes() const {return memory.image.size;}

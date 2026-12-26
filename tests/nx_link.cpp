@@ -7,12 +7,12 @@
 using namespace xc::compiler::nx;
 struct Heap {
     size_t allocated=0,freed=0;
-    bool deny=false;
+    bool deny=false,far=false;
     static int alloc(void* p,size_t size,size_t align,void** rw,uintptr_t* rx) {
         auto& self=*static_cast<Heap*>(p);
         if(self.deny || posix_memalign(rw,align,size)) return 0;
         ++self.allocated;
-        *rx=uintptr_t(*rw);
+        *rx=uintptr_t(*rw)+(self.far?(1ULL<<34):0);
         return 1;
     }
     static void release(void* p,void* rw,size_t) {
@@ -37,6 +37,8 @@ int main(int argc,char** argv) {
     GameExport exports[]={{"xc_test_callback",reinterpret_cast<void*>(&callback)}};
     {
         NativeImage image({obj,2},exports,heap.allocator());
+        const auto layout=image.layout();
+        assert(layout.valid() && layout.data<layout.got && layout.got<=layout.total);
         const auto tables=image.tables(0);
         assert(image.bytes() && heap.allocated==1 && !heap.freed);
         assert(image.functions()==1 && image.resumes()==1);
@@ -61,6 +63,10 @@ int main(int argc,char** argv) {
     reject(obj[0],obj[2],exports,"invalid linked ABI");
     reject(obj[3],obj[1],exports,"invalid native symbol");
     assert(heap.freed==3);
+    // 使用不可执行堆，仅让链接器计算相隔 16 GiB 的两个地址，不访问远端地址。
+    heap.far=true;
+    reject(obj[0],obj[1],exports,"PC-relative relocation out of range");
+    heap.far=false;
     heap.deny=true;
     reject(obj[0],obj[1],exports,"allocat");
     std::cout<<"链接、登记、错误拒绝及释放验证通过\n";

@@ -39,11 +39,16 @@ int main(int argc,char** argv) try {
     for(auto& id:names) api.push_back({id.c_str(),id.data()});
     const std::string prefix(_binary_headers_cpp_start,
         uintptr_t(_binary_headers_cpp_end)-uintptr_t(_binary_headers_cpp_start));
-    for(auto pass:{"cancel","wrong","test-host","test-host"}) {
+    for(auto pass:{"cancel","wrong","seal","test-host","test-host"}) {
         const bool ok=!std::strcmp(pass,"test-host");
         std::atomic<unsigned> progress{},stop{unsigned(!std::strcmp(pass,"cancel"))};
         auto prepare=[&](nx::Program& program) {
-            const auto stats=program.prepare(argv[2],prefix,pass,api,{nullptr,allocate,release},progress,stop,3);
+            auto protect=[](void* context,nx::NativeImage::Layout l) {
+                assert(allocated && !registered && l.valid() && l.data<l.got && l.got<l.total);
+                return std::strcmp(static_cast<const char*>(context),"seal")!=0;
+            };
+            const auto stats=program.prepare(argv[2],prefix,pass,api,{const_cast<char*>(pass),allocate,release},
+                                             progress,stop,5,protect);
             assert(stats.functions==110631 && stats.resumes==742 && stats.bytes>0);
             assert(stats.hits==104 && stats.direct && !stats.repaired);
             assert(stats.read_ms>=0 && stats.prepare_ms>=0 && stats.link_ms>=0 && stats.bind_ms>=0);
@@ -58,7 +63,9 @@ int main(int argc,char** argv) try {
             catch(const std::runtime_error&) {assert(registered && allocated);}
         } catch(const std::runtime_error& e) {
             if(ok) throw;
-            assert(!std::strcmp(e.what(),stop?"invalid program state":"module registration failed"));
+            const auto* expected=stop?"invalid program state":!std::strcmp(pass,"seal")?
+                "native page protection failed":"module registration failed";
+            assert(!std::strcmp(e.what(),expected));
         }
         assert(!registered && !allocated);
     }

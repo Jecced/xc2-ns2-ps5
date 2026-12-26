@@ -26,20 +26,29 @@ struct Title {
     static int allocate(void* self,size_t bytes,size_t alignment,void** rw,uintptr_t* rx) {
         auto& r=static_cast<Title*>(self)->region;
         if(!bytes || bytes>(256u<<20) || !alignment || alignment>65536 || r.base) return 0;
-        ps5_exec_request request{bytes,0,uintptr_t(&allocate),PS5_EXEC_NEAR|PS5_EXEC_DUAL_VIEW};
+        ps5_exec_request request{bytes,0,uintptr_t(&allocate),PS5_EXEC_NEAR|PS5_EXEC_TOGGLED};
         const auto rc=ps5_exec_alloc(&request,&r);
         if(rc) {
             NXLOG_E("program","allocation failed code=%#x",unsigned(rc));
             return 0;
         }
-        if(!r.base || !r.write_view || r.base==r.write_view ||
-           uintptr_t(r.base)%alignment || uintptr_t(r.write_view)%alignment) {
+        if(!r.base || r.base!=r.write_view || r.bytes<bytes ||
+           uintptr_t(r.base)%alignment || uintptr_t(r.base)%nx::NativeImage::Layout::page) {
             ps5_exec_free(&r);
             return 0;
         }
         *rw=r.write_view;
         *rx=uintptr_t(r.base);
         return 1;
+    }
+    static bool seal(void* self,nx::NativeImage::Layout layout) {
+        auto& r=static_cast<Title*>(self)->region;
+        if(!r.base || !layout.valid() || layout.total>r.bytes) return false;
+        // 整块内存初始只读写。代码和跳板改为只读执行，数据页始终不可执行。
+        auto rc=ps5_exec_protect(&r,0,layout.data,false);
+        if(!rc && layout.got<layout.total) rc=ps5_exec_protect(&r,layout.got,layout.total-layout.got,false);
+        if(rc) NXLOG_E("program","protection failed code=%#x",unsigned(rc));
+        return !rc;
     }
     static void release(void* self,void*,size_t) {
         ps5_exec_free(&static_cast<Title*>(self)->region);
@@ -49,7 +58,7 @@ struct Title {
         const size_t n=uintptr_t(_binary_headers_cpp_end)-uintptr_t(_binary_headers_cpp_start);
         if(!n || n>(8u<<20)) return false;
         const auto report=self.program.prepare(self.directory,std::string(_binary_headers_cpp_start,n),XC2_BUILD_STAMP,
-            nx::engine_exports(),{owner,allocate,release},progress,stop,5);
+            nx::engine_exports(),{owner,allocate,release},progress,stop,5,seal);
         NXLOG_I("program","functions=%zu resume=%zu image=%zu hits=%u/%u direct=%d repaired=%d "
                 "read_ms=%.0f prepare_ms=%.0f link_ms=%.0f bind_ms=%.0f",
                 report.functions,report.resumes,report.bytes,report.hits,NativeCache::count,
