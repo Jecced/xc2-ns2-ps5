@@ -32,6 +32,11 @@ extern "C" int __wrap_main(int argc, char** argv) {
     if (setenv("XC2_NO_INPUT", "1", 1) != 0) return 7;
 #ifdef XC_TURN_CAPTURE
     if (setenv("XC2_TURN_RUN",dir.c_str(),1)!=0) return 7;
+    // 在已验证的测试目录先置空上轮的三个输出。启动中断时，报告工具会拒绝空文件。
+    for (auto name : {"/turn.bin","/turn.cpu","/turn.flip"}) {
+        auto* out=std::fopen((dir+name).c_str(),"wb");
+        if (!out || std::fclose(out)!=0) return 7;
+    }
     std::thread(xc::turn::sample_flips,dir).detach();
 #endif
 #ifdef XC_TRAIN
