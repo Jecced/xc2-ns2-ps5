@@ -22,6 +22,9 @@ flags=(-std=c++20 -O1 -ffunction-sections -fdata-sections -I"$here/engine/compil
        -I"$nx/include" -I"$out/reference/tools/gen_cpp" -I"$cap/capstone-5.0.9/src/include")
 clang++-18 "${flags[@]}" -fsanitize=undefined -fno-sanitize-recover=all "$here/tests/nx_tail.cpp" -o tail
 ./tail
+clang++-18 "${flags[@]}" -fsanitize=undefined -fno-sanitize-recover=all "$here/tests/nx_jump.cpp" \
+    "$cap/capstone-build/libcapstone.a" -o jump
+./jump
 clang++-18 "${flags[@]}" -c "$here/engine/compiler/lift.cpp" -o lift-host.o
 "$sdk/bin/prospero-clang++" "${flags[@]}" -c "$here/engine/compiler/lift.cpp" -o lift-target.o
 "$sdk/bin/prospero-clang++" "${flags[@]}" -c "$here/tests/nx_profile.cpp" -o profile-target.o

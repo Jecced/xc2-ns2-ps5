@@ -6,8 +6,10 @@
 #include "nx_integer.hpp"
 #include "nx_decode.hpp"
 #include "nx_tail.hpp"
+#include "nx_jump.hpp"
 #include "xc_emitter.hpp"
 #include "ranges.hpp"
+#include <memory>
 
 std::map<uint64_t,std::string> make_patches(const PatchContext&) { return {}; }
 std::string apply_patch(const PatchContext&,const std::string&,uint64_t) {
@@ -135,6 +137,7 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
     Nso image(nso);
     auto rows=boundaries(image,index);
     Coverage result;
+    std::unique_ptr<nx::JumpReader> tables;
     const auto slots=native_slots(image,base);
     result.functions=rows.size();
     std::vector<std::string> statements;
@@ -192,10 +195,24 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
                 const auto op=image.u32(pos);
                 if((op&0xfffffc1f)!=0xd61f0000) continue;
                 const unsigned reg=(op>>5)&31;
-                if(!nx::tail_call(start,pos,reg,[&](U p){return image.u32(p);},[&](U p){
+                if(nx::tail_call(start,pos,reg,[&](U p){return image.u32(p);},[&](U p){
                     return labels.count(base+p) || sites.before.count(base+p) || sites.middle.count(base+p);
-                })) {resolved=false;break;}
-                statements[(pos-start)/4]="{ call_indirect(c, "+nx::reg(reg)+"); return; }";
+                })) {
+                    statements[(pos-start)/4]="{ call_indirect(c, "+nx::reg(reg)+"); return; }";
+                    continue;
+                }
+                if(!tables) tables=std::make_unique<nx::JumpReader>(image.image,base);
+                auto unique=tables->targets(base+start,base+end,base+pos,reg);
+                if(unique.empty()) {resolved=false;break;}
+                const auto value=nx::reg(reg);
+                auto branch="switch ("+value+") { ";
+                for(auto addr:unique) {
+                    if(addr<base+start || addr>=base+end || (addr&3)) {resolved=false;break;}
+                    labels.insert(addr);
+                    branch+="case "+nx::literal(addr)+": goto L_"+nx::hex_digits(addr)+"; ";
+                }
+                if(!resolved) break;
+                statements[(pos-start)/4]=branch+"default: call_indirect(c, "+value+"); return; }";
             }
             if(!resolved) {++result.dispatch;continue;}
         }
