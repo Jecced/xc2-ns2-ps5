@@ -31,12 +31,22 @@ clang++-18 "${flags[@]}" -fuse-ld=lld -Wl,--gc-sections "$here/tests/nx_cache.cp
     "$cold/zstd/zstd.a" "$cap/capstone-build/libcapstone.a" \
     -Wl,--start-group "$host"/lib/libclang*.a "$host"/lib/libLLVM*.a -Wl,--end-group \
     "${system[@]}" -pthread -lcrypto -l:liblz4.so.1 -o test
+# 在相同的受校验对象上跑一次正式会话，测试分配器不授予堆执行权限。
+python3 -B "$here/engine/compiler/adapt_link.py" "$sw/runtime" linker
+clang-18 -std=gnu11 -O2 -Wall -Werror -c linker/gamecode_link.c -o host.o
+sed -nE 's/^ +XC_API\(([a-zA-Z0-9_]+)\),$/\1/p' "$here/engine/compiler/nx_exports.cpp" > exports.txt
+clang++-18 "${flags[@]}" -Ilinker -I"$work/port/xc2/xc2/src" -fuse-ld=lld -Wl,--gc-sections \
+    "$here/tests/nx_program.cpp" host.o "$cold/lift-host.o" "$cold/headers.o" "$compiler/clang-host.o" \
+    "$here"/engine/{pack,seek,package}.cpp "$cold/zstd/zstd.a" "$cap/capstone-build/libcapstone.a" \
+    -Wl,--start-group "$host"/lib/libclang*.a "$host"/lib/libLLVM*.a -Wl,--end-group \
+    "${system[@]}" -pthread -lcrypto -l:liblz4.so.1 -o program
 mkdir cache
 for item in "$cold"/cache/*.trial; do
     filename=$(basename "$item" .trial)
     cp --reflink=auto "$item" "cache/$filename.nxobj"
 done
 test -s cache/rtld.nxobj
+./program "$input" "$run/cache" exports.txt
 ./test "$input" "$run/cache" 104
 mv cache/rtld.nxobj original
 ./test "$input" "$run/cache" 103

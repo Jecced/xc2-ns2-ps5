@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// 用普通堆代替主机代码区。覆盖正式入口的读取、整体校验、链接、登记、失败清理和销毁顺序。
+#define S9_PARSER_ONLY
+#include "dump.cpp"
+#include "lift_imm.h"
+#include "ranges.hpp"
+#include "nx_program.hpp"
+#include <cassert>
+#include <fstream>
+extern "C" const char _binary_headers_cpp_start[],_binary_headers_cpp_end[];
+namespace xc::pack { bool mount_trial(const std::string&,const std::string&); }
+static bool allocated=false,registered=false;
+extern "C" const char* xc2_rt_build_stamp(){return "test-host";}
+extern "C" void xc2_rt_set_modules(const ModEntry* m,int n) {
+    assert(allocated && registered==!m);
+    assert(n==(m?7:0));
+    registered=m!=nullptr;
+}
+static int allocate(void*,size_t n,size_t align,void** rw,uintptr_t* rx) {
+    assert(n && !allocated && !registered);
+    if(posix_memalign(rw,align,n)) return 0;
+    *rx=reinterpret_cast<uintptr_t>(*rw);
+    allocated=true;
+    return 1;
+}
+static void release(void*,void* rw,size_t) {
+    assert(allocated && !registered);
+    free(rw);
+    allocated=false;
+}
+int main(int argc,char** argv) try {
+    using namespace xc::compiler;
+    if(argc!=4 || !xc::pack::mount_trial(argv[1],argv[2])) return 2;
+    std::ifstream exports(argv[3]);
+    std::vector<std::string> names;
+    for(std::string id;exports>>id;) names.emplace_back(id);
+    assert(names.size()==27);
+    std::vector<GameExport> api;
+    for(auto& id:names) api.push_back({id.c_str(),id.data()});
+    const std::string prefix(_binary_headers_cpp_start,
+        uintptr_t(_binary_headers_cpp_end)-uintptr_t(_binary_headers_cpp_start));
+    for(auto pass:{"cancel","wrong","test-host","test-host"}) {
+        const bool ok=!std::strcmp(pass,"test-host");
+        std::atomic<unsigned> progress{},stop{unsigned(!std::strcmp(pass,"cancel"))};
+        auto prepare=[&](nx::Program& program) {
+            program.prepare(argv[2],prefix,pass,api,{nullptr,allocate,release},progress,stop,3);
+        };
+        try {
+            nx::Program session;
+            prepare(session);
+            assert(ok && registered && allocated && progress==100);
+            try { prepare(session); assert(false); }
+            catch(const std::runtime_error&) {assert(registered && allocated);}
+        } catch(const std::runtime_error& e) {
+            if(ok) throw;
+            assert(!std::strcmp(e.what(),stop?"invalid program state":"module registration failed"));
+        }
+        assert(!registered && !allocated);
+    }
+    puts("native program lifecycle passed");
+    return 0;
+} catch(const std::exception& e) {
+    std::fprintf(stderr,"%s\n",e.what());
+    return 4;
+}
