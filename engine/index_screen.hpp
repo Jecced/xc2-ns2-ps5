@@ -25,7 +25,10 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
         if(configured.empty() ? !shaders::existing_programs("/app0/shader_cache/programs.bin") :
            (configured==dir+"/spirv" || configured==dir+"/spirv/")) cache=dir;
     }
-    Setup setup(audio_missing,cache,nullptr,nullptr,optional);
+    std::vector<uint8_t> cover;
+    const auto plan_begin=steady_clock::now();
+    Setup setup(audio_missing,cache,nullptr,nullptr,optional,&cover);
+    const auto plan_time=duration_cast<microseconds>(steady_clock::now()-plan_begin).count();
     auto& plan=setup.index;
     NXLOG_I("package","index plan pending=%zu reused=%u bytes=%llu",
             plan.jobs.size(),plan.reused,(unsigned long long)plan.total);
@@ -64,9 +67,23 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
         }
     } finish{plan,worker};
     pack::preparing=true;
-    nxrt::play::set_hud_callback([&](const nxrt::gfx::HudCanvas& c) {
+    uint64_t image=0;
+    const auto upload_begin=steady_clock::now();
+    if(cover.size()==art::dds_size) {
+        try {
+            image=nxrt::play::create_hud_texture_bc7(art::width,art::height,
+                cover.data()+art::dds_header_size,cover.size()-art::dds_header_size);
+        } catch(...) { NXLOG_W("package","cover upload unavailable"); }
+    }
+    art::loading_texture.store(image);
+    const auto bytes=cover.size();
+    std::vector<uint8_t>().swap(cover);
+    NXLOG_I("package","loader cover bytes=%zu uploaded=%d plan_us=%lld upload_us=%lld",
+            bytes,int(image!=0),(long long)plan_time,
+            (long long)duration_cast<microseconds>(steady_clock::now()-upload_begin).count());
+    nxrt::play::set_hud_callback([&,image](const nxrt::gfx::HudCanvas& c) {
         if (c.draw_list && c.font) {
-            draw(*static_cast<ImDrawList*>(c.draw_list),static_cast<ImFont*>(c.font),c.width,c.height,v);
+            draw(*static_cast<ImDrawList*>(c.draw_list),static_cast<ImFont*>(c.font),c.width,c.height,v,ImTextureID(image));
             ++painted;
         }
     });

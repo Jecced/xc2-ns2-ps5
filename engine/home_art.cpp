@@ -43,7 +43,13 @@ struct Texture {
 };
 constexpr Texture background{9582678704ull,"mnu001_titlebg.wilay",1044958,0x3386604b,3940352,3932160,2560,1440};
 constexpr Texture title{9585081136ull,"mnu001_titlelogo_us.wilay",223817,0x7f340295,1564672,1556480,1520,680};
-constexpr size_t dds_size=148+3840*2160;
+constexpr auto header=[] {
+    std::array<uint32_t,37> head{0x20534444,124,0xa1007,height,width,width*height,1,1};
+    head[19]=32; head[20]=4; head[21]=0x30315844; head[27]=0x1000;
+    head[32]=98; head[33]=3; head[35]=1;
+    return head;
+}();
+static_assert(sizeof header==dds_header_size);
 // BC3 颜色按 RGB565 展开，透明度独立插值。
 inline void decode(const uint8_t* b,uint32_t* dst) {
     unsigned alpha[8]={b[0],b[1]},color[4]={};
@@ -219,23 +225,30 @@ struct Record {
     Id id;
     uint32_t schema,png_size,png_crc,dds_crc;
 };
-bool valid(const std::string& path,size_t size,uint32_t crc) {
+bool valid(const std::string& path,size_t size,uint32_t crc,Bytes* cover=nullptr) {
     int fd=open(path.c_str(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
     if(fd<0) return false;
     struct stat s{};
     bool ok=!fstat(fd,&s) && S_ISREG(s.st_mode) && size_t(s.st_size)==size;
     uint32_t got=0;
+    if(ok && cover) {
+        try { cover->resize(size); }
+        catch(...) { cover=nullptr; }
+    }
     std::array<uint8_t,32768> buf;
     for(size_t i=0;ok && i<size;i+=buf.size()) {
         auto n=std::min(buf.size(),size-i);
-        ok=pack::fetch(fd,i,buf.data(),n);
-        if(ok) got=mz_crc32(got,buf.data(),n);
+        auto* dst=cover ? cover->data()+i : buf.data();
+        ok=pack::fetch(fd,i,dst,n);
+        if(ok && !i && size==dds_size) ok=!std::memcmp(dst,header.data(),dds_header_size);
+        if(ok) got=mz_crc32(got,dst,n);
     }
     close(fd);
     return ok && got==crc;
 }
 }
-bool ready(const std::string& dir,const Id& id) {
+bool ready(const std::string& dir,const Id& id,Bytes* cover) {
+    if(cover) cover->clear();
     if(!cache::Directory(dir)) return false;
     Record r{};
     int fd=open((dir+"/art-v1.bin").c_str(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
@@ -245,7 +258,8 @@ bool ready(const std::string& dir,const Id& id) {
     close(fd);
     ok=ok && r.schema==schema && r.id==id && r.png_size>32 && r.png_size<(2u<<20) &&
         valid(dir+"/icon0.png",r.png_size,r.png_crc) &&
-        valid(dir+"/pic0.dds",dds_size,r.dds_crc) && valid(dir+"/pic1.dds",dds_size,r.dds_crc);
+        valid(dir+"/pic1.dds",dds_size,r.dds_crc) && valid(dir+"/pic0.dds",dds_size,r.dds_crc,cover);
+    if(!ok && cover) Bytes().swap(*cover);
     if(ok) cache::discard_temporary(dir,[](std::string_view name) {
         return name=="icon0.png" || name=="pic0.dds" || name=="pic1.dds" || name=="art-v1.bin";
     });
@@ -273,13 +287,10 @@ bool build(const std::string& dir,const Id& id,std::atomic<unsigned>& progress,c
         add_logo(bg,logo);
     }
     Bytes dds(dds_size);
-    uint32_t head[37]={0x20534444,124,0xa1007,2160,3840,3840*2160,1,1};
-    head[19]=32; head[20]=4; head[21]=0x30315844; head[27]=0x1000;
-    head[32]=98; head[33]=3; head[35]=1;
-    std::memcpy(dds.data(),head,sizeof head);
+    std::memcpy(dds.data(),header.data(),dds_header_size);
     for(unsigned y=0;y<2160;y+=120) {
         if(stop || a2b_encode_bc7(3840,120,reinterpret_cast<uint8_t*>(bg.data()+y*3840),nullptr,
-                dds.data()+148+y*3840,120*3840,nullptr)!=A2B_OK) return false;
+                dds.data()+dds_header_size+y*3840,120*3840,nullptr)!=A2B_OK) return false;
         ++progress;
     }
     Record r{id,schema,uint32_t(len),uint32_t(mz_crc32(0,static_cast<uint8_t*>(png.get()),len)),

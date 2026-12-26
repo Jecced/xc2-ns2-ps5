@@ -16,6 +16,9 @@ def check(work, dev):
     assert overlay.index("cb(canvas);") < overlay.index("if (show_toast) s.draw_boot_toast(") < overlay.index("ImGui::Render();")
     assert "auto* draw=ImGui::GetForegroundDrawList();" in overlay
     assert "show_boot_credit" not in overlay and "show_port_credit" not in overlay
+    release = overlay[overlay.index("loading_texture.exchange(0)"):overlay.index("void Overlay::set_picker(")]
+    assert release.index("it->ds)!=id") < release.index("wait_idle()") < release.index("RemoveTexture(")
+    assert release.index("RemoveTexture(") < release.index("destroy_image(") < release.index("textures.erase(")
     for part in ("xc3n2_stubs_ps5.cpp", "xc3n2_memory_ps5.cpp"):
         source = (base/part).read_text(encoding="utf-8")
         assert "port_legal_notice_format_banner(" in source and "show_boot_credit" not in source

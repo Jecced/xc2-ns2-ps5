@@ -57,7 +57,9 @@ struct Setup {
     static constexpr unsigned required=(1u<<unsigned(Step::program))|(1u<<unsigned(Step::graphics));
     bool blocked() const {return (failures.load()&required)!=0;}
     explicit Setup(bool audio_missing,const std::string& cache={},shaders::Sink sink=nullptr,
-                   void* context=nullptr,bool optional=true) : shader_dir(cache),shader_sink(sink),shader_context(context) {
+                   void* context=nullptr,bool optional=true,std::vector<uint8_t>* cover=nullptr)
+                   : shader_dir(cache),shader_sink(sink),shader_context(context) {
+        if(cover) cover->clear();
         if(session) {
             steps[count++]=Step::program;
             steps[count++]=Step::graphics;
@@ -69,7 +71,7 @@ struct Setup {
         prompt::Features sig{};
         if (!prompt::load(button_path(),pack::catalog().archive_id,sig)) steps[count++]=Step::buttons;
         art_dir=pack::cache_base()+".home";
-        if (!art::ready(art_dir,pack::catalog().archive_id)) steps[count++]=Step::art;
+        if (!art::ready(art_dir,pack::catalog().archive_id,cover)) steps[count++]=Step::art;
         if (!session && !cache.empty() && (sink || !shaders::existing_programs(cache+"/programs.bin")))
             steps[count++]=Step::shaders;
     }

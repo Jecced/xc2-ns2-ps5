@@ -2,7 +2,7 @@
 
 
 def overlay(ps5, nx, once):
-    ps5 = '#include "package.hpp"\n' + ps5
+    ps5 = '#include "package.hpp"\n#include "home_art.hpp"\n' + ps5
     ps5 = once(ps5, '    const bool show_hud = (s.hud_pos > 0);',
                '    const bool show_hud = (s.hud_pos > 0) && !xc::pack::preparing.load();')
     ps5 = once(ps5, '    att.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;',
@@ -55,7 +55,7 @@ def overlay(ps5, nx, once):
     toast = "    if (show_toast) s.draw_boot_toast(f, toast_alpha);\n"
     ps5 = once(ps5, toast, "")
     ps5 = once(ps5, "    ImGui::Render();", draw + toast + "    ImGui::Render();")
-    return ps5 + "\nnamespace nxrt::gfx {\n" + part("void Overlay::set_hud_callback(", "void Overlay::set_picker(") + """
+    ps5 = ps5 + "\nnamespace nxrt::gfx {\n" + part("void Overlay::set_hud_callback(", "void Overlay::set_picker(") + """
 // 桌面资源选择器和 PBR 编辑器依赖鼠标，不在手柄菜单中注册。
 void Overlay::set_picker(PickerCallbacks) {}
 void Overlay::toggle_picker() {}
@@ -64,3 +64,24 @@ void Overlay::set_pbr_panel_open(bool) {}
 bool Overlay::wants_cursor() const { return false; }
 bool Overlay::wants_text_input() const { return keyboard_open(); }
 """ + nx[nx.index("uint64_t Overlay::create_hud_texture_bc("):]
+    # 上传之前预留所有权记录，分配失败时不会遗留纹理。退出加载页后再等最后一帧使用完。
+    ps5 = once(ps5, "    if (!s.hud_tex_sampler) {", """    if (::xc::pack::preparing.load())
+        s.hud_textures.reserve(s.hud_textures.size()+1);
+    if (!s.hud_tex_sampler) {""")
+    return once(ps5, "    impl_->hud_cb = std::move(fn);", """    impl_->hud_cb = std::move(fn);
+    if (!impl_->hud_cb && ::xc::pack::preparing.load()) {
+        const auto id=::xc::art::loading_texture.exchange(0);
+        if(id && impl_->ctx.device) {
+            std::lock_guard<std::mutex> tlk(impl_->hud_tex_mu);
+            auto& textures=impl_->hud_textures;
+            for(auto it=textures.begin();it!=textures.end();++it) {
+                if(reinterpret_cast<uint64_t>(it->ds)!=id) continue;
+                impl_->ctx.device->wait_idle();
+                if(impl_->backend_ready) ImGui_ImplVulkan_RemoveTexture(it->ds);
+                if(it->img) impl_->ctx.device->destroy_image(it->img);
+                textures.erase(it);
+                NXLOG_I(kTag,"released loading cover");
+                break;
+            }
+        }
+    }""")

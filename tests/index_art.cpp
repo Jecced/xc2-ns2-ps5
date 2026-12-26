@@ -26,6 +26,7 @@ int main(int argc,char** argv) {
         {"追加内容",10,10,1,1,55,true,false},
         {"环境音效",2,3,1,1,90,false,true}
     };
+    for (ImTextureID cover:{0,7})
     for (int h:{720,1080,1440,2160}) for (auto v:states) for (bool zh:{false,true})
     for (Step step:{Step::index,Step::startup,Step::audio,Step::buttons,Step::art,Step::shaders,Step::program,Step::graphics}) {
         v.zh=zh; v.step=step; v.stage_seconds=v.seconds;
@@ -35,7 +36,7 @@ int main(int argc,char** argv) {
         if(v.paired) {v.number=1; v.count=7; v.graphics=100; v.item=83; v.items=100;}
         io.DisplaySize={float(h*16/9),float(h)};
         ImGui::NewFrame();
-        xc::loading::draw(*ImGui::GetForegroundDrawList(),font,io.DisplaySize.x,io.DisplaySize.y,v);
+        xc::loading::draw(*ImGui::GetForegroundDrawList(),font,io.DisplaySize.x,io.DisplaySize.y,v,cover);
         ImGui::Render();
         auto* data=ImGui::GetDrawData();
         assert(data->Valid && data->TotalIdxCount>0 && data->TotalVtxCount<65536);
@@ -45,6 +46,15 @@ int main(int argc,char** argv) {
             texture->SetTexID(1);
             texture->SetStatus(ImTextureStatus_OK);
         }
+        unsigned images=0;
+        for(auto* list:data->CmdLists) for(auto& cmd:list->CmdBuffer) {
+            if(!cmd.ElemCount || cmd.GetTexID()!=7) continue;
+            assert(cmd.ElemCount==6);
+            const auto& corner=list->VtxBuffer[list->IdxBuffer[cmd.IdxOffset]+cmd.VtxOffset];
+            assert(std::abs(corner.pos.x)<.001f && std::abs(corner.pos.y)<.001f);
+            ++images;
+        }
+        assert(images==unsigned(cover!=0));
     }
     ImGui::DestroyContext();
 }

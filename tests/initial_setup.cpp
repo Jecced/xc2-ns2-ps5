@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 仅在临时目录中用原包链接测试。每次新进程验证磁盘复用。
 #include "initial_setup.hpp"
+#include "home_icon.hpp"
 #include "audio_pages.hpp"
 #include "nxrt/log.h"
 #include <cassert>
@@ -64,7 +65,13 @@ int main(int argc,char** argv) {
         assert(invalid.finished && invalid.blocked() && !ready && invalid.progress[1]==0);
         boot::local_session=nullptr;
     }
-    loading::Setup setup(!audio);
+    std::vector<uint8_t> metadata,cover;
+    assert(pack::read_metadata(metadata) && !art::icon_jpeg(metadata).empty());
+    loading::Setup setup(!audio,{},nullptr,nullptr,true,&cover);
+    bool rebuild=false;
+    for(unsigned i=0;i<setup.count;++i) rebuild|=setup.steps[i]==loading::Step::art;
+    assert(rebuild ? cover.empty() : cover.size()==art::dds_size);
+    std::printf("cover bytes=%zu\n",cover.size());
     std::printf("mode=%s audio=%d reused=%u steps=%u\n",mode,int(audio),setup.index.reused,setup.count);
     std::fflush(stdout);
     assert(setup.count==std::strtoul(argv[2],nullptr,10));
@@ -73,6 +80,11 @@ int main(int argc,char** argv) {
         std::chrono::steady_clock::now()-start).count(),setup.failures.load());
     std::fflush(stdout);
     assert(!setup.failures && setup.finished);
+    auto stale=pack::catalog().archive_id;
+    stale.front()^=1;
+    assert(!art::ready(setup.art_dir,stale,&cover) && cover.empty());
+    assert(art::ready(setup.art_dir,pack::catalog().archive_id,&cover));
+    assert(cover.size()==art::dds_size && !std::memcmp(cover.data(),"DDS ",4));
     if(auto sys=std::getenv("XC_HOME_TEST")) {
         using art::Result;
         const auto& id=pack::catalog().archive_id;
