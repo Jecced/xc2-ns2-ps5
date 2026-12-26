@@ -128,6 +128,11 @@ if [[ $mode == generate || -n ${XC_BENCH_DIR:-} ]]; then
         exit 2
     }
     bench=(-DXC_BENCH_DIR="\"$XC_BENCH_DIR\"" -DXC_BENCH_KEYS="\"$XC_BENCH_KEYS\"")
+    if [[ ${XC_TURN_CAPTURE:-0} == 1 ]]; then
+        [[ "$mode" != generate ]] || exit 2
+        bench+=(-DXC_TURN_CAPTURE)
+        extra+=(--wrap=sceVideoOutOpen)
+    fi
     if [[ $mode == generate ]]; then
         bench+=(-DXC_TRAIN)
         checks+=(--train)

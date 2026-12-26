@@ -75,6 +75,10 @@ xc2-art.done
 *.7z
 *.bundle
 *.bin
+turn.cpu
+turn.flip
+turn-stream*.mkv
+frames.y8
 *.elf
 *.self
 *.pkg

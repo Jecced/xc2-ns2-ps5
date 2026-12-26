@@ -38,6 +38,44 @@ def sync(name, s, once, developer=False):
             auto release = on_exit""")
 
 
+def turns(name, s, once):
+    """隔离运行的按键测试才发布时钟，正式版不插入任何采样入口。"""
+    if name == 'xc2_live_input.cpp':
+        s = '#include "turn_clock.hpp"\n' + s
+        start = '        const auto start = std::chrono::steady_clock::now();'
+        s = once(s, start, start + '\n        xc::turn::arm();')
+        for args, x in [('e.x, e.y', 'e.x'), ('0, 0', '0')]:
+            key = f'                src->stick(0, e.stick == 1, {args});'
+            s = once(s, key, key + f'\n                if (e.stick==1) xc::turn::stick.store({x});')
+    elif name == 'xc2_frame_rate.cpp':
+        s = '#include "turn_clock.hpp"\n' + s
+        key = 'if (lr==mb+0xb865bc) gate.sample(step);'
+        s = once(s, key, """if (lr==mb+0xb865bc) {
+        gate.sample(step);
+        xc::turn::step.store(step,std::memory_order_relaxed);
+        xc::turn::mark(xc::turn::Point::step);
+    }""")
+        for key, phase in [('gate.begin();', 'begin'), ('nxrt::play::frame_boundary_tick();', 'paced')]:
+            s = once(s, key, key + f'\n        xc::turn::mark(xc::turn::Point::{phase});')
+    elif name == 'vk_renderer.cpp':
+        s = '#include "turn_capture.hpp"\n' + s
+        for key, insert in [
+            ('    xc::ps5::PaceTrace trace;', '    xc::turn::TurnProbe turns;'),
+            ('        Buffer pending_capture{};', '        xc::turn::Readback turn_slot;'),
+            ('            if (s.pending_capture) dev->destroy_buffer(s.pending_capture);',
+             '            s.turn_slot.destroy(dev);'),
+            ('    s.trace.mark(1);', '    s.turns.reclaim(s.dev,slot.turn_slot);'),
+            ('    s.fg.observe(s.info.has_scene_vp ? s.info.scene_vp : nullptr);',
+             '    if (!s.headless) s.turns.note(s,s.info.has_scene_vp ? s.info.scene_vp : nullptr);'),
+            ('    fg.begin(s,slot.cmd,t.image);',
+             '    if (!s.headless) s.turns.sample(s,slot.turn_slot,slot.cmd,t.image);'),
+            ('        s.trace.end(s.frame_number,s.cur_slot,s.cur_image,fg.base && !xc::ps5::repeat);',
+             '        s.turns.end(fg.base,fg.sent,xc::ps5::repeat);'),
+        ]:
+            s = once(s, key, key + '\n' + insert)
+    return s
+
+
 def renderer(s, once, developer=False):
     s = once(s, '#include "present.hpp"', '#include "present.hpp"\n#include "pace_trace.hpp"')
     s = once(s, "    xc::ps5::Present fg;", """    xc::ps5::Present fg;

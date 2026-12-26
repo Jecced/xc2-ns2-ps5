@@ -5,6 +5,9 @@
 #include <string>
 #include <thread>
 #include <unistd.h>
+#ifdef XC_TURN_CAPTURE
+#include "turn_flip.hpp"
+#endif
 #ifdef XC_TRAIN
 #include "pgo_snapshot.hpp"
 #endif
@@ -27,6 +30,10 @@ extern "C" int __wrap_main(int argc, char** argv) {
     if (setenv("XC2_PRESS", XC_BENCH_KEYS, 1) != 0) return 7;
     // 隔离现场摇杆输入，保证静止窗口可复现。正式程序不链接该入口。
     if (setenv("XC2_NO_INPUT", "1", 1) != 0) return 7;
+#ifdef XC_TURN_CAPTURE
+    if (setenv("XC2_TURN_RUN",dir.c_str(),1)!=0) return 7;
+    std::thread(xc::turn::sample_flips,dir).detach();
+#endif
 #ifdef XC_TRAIN
     std::thread([dir] {
         sleep(75);
