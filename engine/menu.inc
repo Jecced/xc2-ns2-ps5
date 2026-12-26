@@ -53,6 +53,7 @@ void handle_shortcuts(bool blocked) {
 }
 void draw_ps5_menu(const FrameInfo& f) {
     namespace fg=xc::ps5;
+    fg::menu_draws.fetch_add(1,std::memory_order_relaxed);
     float w=float(f.extent.width),h=float(f.extent.height);
     if (!boot_captured) {
         boot_res=res_idx; boot_rate=fps_idx; boot_lang=lang_idx;
@@ -65,7 +66,12 @@ void draw_ps5_menu(const FrameInfo& f) {
         menu_session=true;
     } else if (!ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup) && !ImGui::IsAnyItemActive()) {
         int dir=int(ImGui::IsKeyPressed(ImGuiKey_GamepadR1,false))-int(ImGui::IsKeyPressed(ImGuiKey_GamepadL1,false));
-        if (dir) { flush_sliders(); page=(page+dir+5)%5; focus=true; }
+        if (dir) {
+            flush_sliders();
+            page=(page+dir+5)%5;
+            fg::menu_changes.fetch_add(1,std::memory_order_relaxed);
+            focus=true;
+        }
     }
     ImGui::PushFont(nullptr,25.f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{34*ui_scale,24*ui_scale});

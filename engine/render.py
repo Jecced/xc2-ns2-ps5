@@ -77,7 +77,7 @@ def menu(s, once, section):
     s = once(s, "bs.dispatches));\n        nxrt::log_flush();",
              "bs.dispatches));\n        if (n == 1) nxrt::log_flush();")
     s = 'namespace xc2::nav { bool enabled(); void set_enabled(bool); }\n' + s
-    s = '#include "setup_text.hpp"\n#include "menu_pad.hpp"\n#include "runtime_entries.hpp"\n#include "builtin.hpp"\n' + s
+    s = '#include "home_pause.hpp"\n#include "setup_text.hpp"\n#include "menu_pad.hpp"\n#include "runtime_entries.hpp"\n#include "builtin.hpp"\n' + s
     # 设置入口限定为实体触摸板长按，不再识别手柄位组合或外部打开请求。
     s = section(s, "    const uint64_t chord1 =", "    s.prev_buttons = buttons;", "")
     s = once(s, "if (impl_) impl_->visible.store(v, std::memory_order_release);",

@@ -12,7 +12,7 @@ from elftools.elf.elffile import ELFFile
 DEV_MARKERS = (b"cmd_input.txt", b"/snap.flag", b"/exit.flag", b"XC2_PRESS", b"XC2_ROUTE",
                b"XC2_PAD_ALL", b"XC2_PAD_SWAP", b"XC2_TRACE_LAUNCHER", b"XC2_SETTINGS_SCAN",
                b"bench_switch_fg", b"pace_trace", b"bench_enabled", b"temporal_probe",
-               b"text range read event=bf01220100", b"NAV map=%u", b"world time/weather debug hook armed")
+               b"shot_frames", b"text range read event=bf01220100", b"NAV map=%u", b"world time/weather debug hook armed")
 
 
 def check(path, bench=False, build_root=(), developer=False):

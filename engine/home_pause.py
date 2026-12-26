@@ -1,4 +1,4 @@
-"""在 PS5 主画面暂停游戏逻辑，保留主机线程和驱动的真实时钟。"""
+"""在 PS5 主画面和触摸板设置页暂停游戏逻辑，保留主机线程和驱动的真实时钟。"""
 
 
 def apply(path, s, once):
@@ -20,16 +20,57 @@ def apply(path, s, once):
     });''')
         return once(s, '            } else if (seen_frames) {',
                     '            } else if (seen_frames && !xc::ps5::home.paused.load()) {')
+    if name == "play.cpp" and path.parent.name=="play":
+        # 暂停中不能等来宾的键盘服务。沿用同一手柄映射和按键吞吐，勿再造一条虚拟输入路径。
+        return header + once(s, "void frame_boundary_tick() {", """
+bool settings_visible() {
+    const auto& st=g();
+    return st.started && st.overlay && st.overlay->visible();
+}
+void pump_settings() {
+    auto& st=g();
+    if (!settings_visible()) return;
+    platform::pump_events();
+    if (st.window && st.quit_on_close && platform::quit_requested()) quit_now("exit requested");
+    input::Event data[64];
+    const uint64_t stamp=now_ns();
+    while (const size_t count=input::queue_drain(data,64))
+        for (size_t i=0;i<count;++i) handle_event(data[i],stamp);
+    if (st.overlay->keyboard_open()) return;
+    if (auto source=hid::input_source()) {
+        hid::InputSnapshot snapshot{};
+        source->poll(snapshot);
+    }
+    if (st.ext_pad_active.load(std::memory_order_acquire)) {
+        const auto mask=st.overlay->set_menu_pad(st.ext_pad_buttons.load(),st.ext_pad_lx.load(),st.ext_pad_ly.load());
+        st.ext_menu_mask.store(mask,std::memory_order_relaxed);
+    }
+    if (settings_visible()) nvn::present_last_frame_again();
+}
+
+void frame_boundary_tick() {""")
+    if name == "nvn_present.cpp":
+        # 重绘设置需要渲染队列，不得推进剧情、重复计入游戏帧或消耗游戏限帧时序。
+        s = header + once(s, '    { NXFT("present.movie_tick"); media::movie_tick(); }',
+                 '''    const bool frozen=xc::ps5::home.paused.load();
+    if (!frozen) { NXFT("present.movie_tick"); media::movie_tick(); }''')
+        s = once(s, '    extras::pace_note_present();', '    if (!again || !frozen) extras::pace_note_present();')
+        return once(s, '    if (FrameLimiter* lim = limiter()) {',
+                    '    if (FrameLimiter* lim = limiter(); lim && (!again || !frozen)) {')
     if name == "xc2_frame_rate.cpp":
-        s = header + '#include "nxrt/diag.h"\n' + s
+        s = header + '''#include "nxrt/diag.h"
+#include "nxrt/nvn_backend.h"
+#include "nxrt/platform.h"
+namespace nxrt::play { bool settings_visible(); void pump_settings(); }
+''' + s
         s = once(s, 'void arm_frame_boundary(uint64_t main_base) {', '''
 extern "C" int sceSystemServiceGetStatus(void*);
 extern "C" void xc3n2_ps5_frame_heartbeat(void);
 static bool home_wait() {
     using namespace std::chrono;
+    using xc::ps5::PauseReason;
     static const bool enabled=nxrt::config_get_bool("ps5","pause_on_home",true);
     static auto next=steady_clock::time_point{};
-    if (!enabled || steady_clock::now()<next) return false;
     auto query=[] {
         xc::ps5::ShellStatus status{};
         int rc=sceSystemServiceGetStatus(&status);
@@ -40,29 +81,57 @@ static bool home_wait() {
                 unsigned(status.overlay),unsigned(status.background));
             previous=flags;
         }
+        next=steady_clock::now()+milliseconds(32);
         return status.away(rc);
     };
-    next=steady_clock::now()+milliseconds(32);
-    if (!query()) return false;
+    bool menu=nxrt::play::settings_visible();
+    if (!menu && (!enabled || steady_clock::now()<next)) return false;
+    bool away=query();
+    auto reason=xc::ps5::pause_reason(menu,away,enabled);
+    if (reason==PauseReason::playing) return false;
     auto now=[] { LARGE_INTEGER t; QueryPerformanceCounter(&t); return uint64_t(t.QuadPart); };
-    xc::ps5::home.change(true,now);
+    auto& clock=xc::ps5::home;
+    clock.change(true,now);
     const auto start=steady_clock::now();
-    NXLOG_I("xc2.focus","paused at frame boundary");
+    const auto frozen=clock.tick(now);
+    const auto before=nxrt::play::frame_clock().frames;
+    const auto shown=nxrt::nvn::backend_stats().presents;
+    const auto drawn=xc::ps5::menu_draws.load(), pages=xc::ps5::menu_changes.load();
+    NXLOG_I("xc2.focus","paused at frame boundary reason=%s",
+            reason==PauseReason::settings?"settings":"desktop");
+    (void)nxrt::platform::gamepad_rumble(1,0,0,1);
+    bool background=false;
     do {
         nxrt::diag_progress();
-        std::this_thread::sleep_for(milliseconds(32));
-    } while (query());
-    // 恢复前刷新独立的 GPU 监测计时，避免在第一帧提交之前误报。
+        if (reason==PauseReason::settings) nxrt::play::pump_settings();
+        else background=true;
+        std::this_thread::sleep_for(milliseconds(reason==PauseReason::settings?16:32));
+        const auto visible=nxrt::play::settings_visible();
+        if (visible!=menu || steady_clock::now()>=next) away=query();
+        menu=visible;
+        reason=xc::ps5::pause_reason(menu,away,enabled);
+    } while (reason!=PauseReason::playing);
+    // 设置与桌面之间切换只冻结一次。恢复时清掉补帧历史、限速预算和监测间隔。
+    const auto ticks=clock.tick(now)-frozen;
+    const auto frames=nxrt::play::frame_clock().frames-before;
+    const auto submitted=nxrt::nvn::backend_stats().presents-shown;
     xc3n2_ps5_frame_heartbeat();
-    xc::ps5::home.change(false,now);
+    clock.change(false,now);
     xc::ps5::scene_cut();
     if (auto* limiter=nxrt::play::limiter()) limiter->reset_schedule();
-    NXLOG_I("xc2.focus","resumed after %lld ms",
-        (long long)duration_cast<milliseconds>(steady_clock::now()-start).count());
+    NXLOG_I("xc2.focus","resumed after %lld ms ticks=%llu game_frames=%llu presents=%llu menu_draws=%llu page_changes=%llu desktop=%d",
+        (long long)duration_cast<milliseconds>(steady_clock::now()-start).count(),
+        (unsigned long long)ticks,(unsigned long long)frames,(unsigned long long)submitted,
+        (unsigned long long)(xc::ps5::menu_draws.load()-drawn),
+        (unsigned long long)(xc::ps5::menu_changes.load()-pages),int(background));
     return true;
 }
 void arm_frame_boundary(uint64_t main_base) {''')
+        # 老配置可关掉限帧交接，但不能借此关掉设置暂停。
+        s = once(s, '    if (!nxrt::config_get_bool("xc2", "frame_boundary", true)) return;',
+                    '    static const bool pace_game=nxrt::config_get_bool("xc2", "frame_boundary", true);')
         return once(s, '        bool field=false;', '''        if (home_wait()) xc::ps5::boundary={};
+        if (!pace_game) return 0;
         bool field=false;''')
     if name == "time.cpp" and path.parent.name == "kernel":
         return header + once(s, '''    LARGE_INTEGER c;

@@ -216,7 +216,7 @@ public:
         uint64_t gpu_ns{};
         bool measured=gpu_time(r.cur_slot,gpu_ns);
         monitor.gpu_sample(start,measured,gpu_ns);
-        bool pause=ui_paused || game_paused.load();
+        bool pause=ui_paused || game_paused.load() || home.paused.load();
         if (pause!=monitor.paused) { monitor.paused=pause; monitor.clear_history(); }
         // 原生剧情字幕在最后的界面通道绘制，演出期间始终采集游戏的完整合成图。
         const bool separate=separate_hud(split_hud,pause,in_event.load());

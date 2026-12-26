@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 使用 PS5 同版本 ImGui 和实际菜单代码，无图形设备、无游戏数据。
 #include "../engine/menu_pad.hpp"
+#include "../engine/home_pause.hpp"
 #include "../engine/setup_text.hpp"
 #include "../engine/scene.hpp"
 #include "../engine/temporal.hpp"
@@ -91,7 +92,7 @@ int main(int argc,char** argv) {
     io.ConfigNavCursorVisibleAlways=true;
     auto* font=io.Fonts->AddFontFromFileTTF(argv[1],18);
     assert(font);
-    for (char32_t ch : U"格尔特蒙特返航港·ΔY推荐传送地标")
+    for (char32_t ch : U"格尔特蒙特返航港·ΔY推荐传送地标游戏已暂停")
         if (ch) assert(font->IsGlyphInFont(ch));
     xc::ps5::route_available=true;
     OverlayTest s;
@@ -115,6 +116,7 @@ int main(int argc,char** argv) {
     s.handle_shortcuts(false);
     assert(s.visible && xc2::nav::enabled());
     s.status_msg.clear();
+    xc::ps5::home.change(true,[]{return uint64_t(150);});
     int height=1080;
     auto frame=[&] {
         io.DisplaySize={float(height*16/9),float(height)};
@@ -347,5 +349,7 @@ int main(int argc,char** argv) {
             tap(next);
         }
     }
+    assert(xc::ps5::menu_draws.load()>100 && xc::ps5::menu_changes.load()>=5);
+    xc::ps5::home.change(false,[]{return uint64_t(5000);});
     ImGui::DestroyContext();
 }

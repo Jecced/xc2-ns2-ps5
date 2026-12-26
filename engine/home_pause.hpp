@@ -6,6 +6,13 @@
 #include <thread>
 
 namespace xc::ps5 {
+enum class PauseReason { playing, settings, desktop };
+// 关闭后台暂停只影响单独回桌面的行为。设置打开时切回桌面仍要停住，且不接收菜单输入。
+constexpr PauseReason pause_reason(bool settings,bool away,bool pause_on_home) {
+    if(away && (settings || pause_on_home)) return PauseReason::desktop;
+    return settings ? PauseReason::settings : PauseReason::playing;
+}
+inline std::atomic<uint64_t> menu_draws{},menu_changes{};
 // 只从主线程的帧边界写入。音频和视频线程不依赖渲染事件来恢复。
 struct HomeClock {
     std::atomic<uint64_t> seq{}, frozen_at{}, removed{};

@@ -16,5 +16,6 @@ c++ -std=c++20 "${flags[@]}" -I"$ui" tests/menu.cpp "$ui"/{imgui,imgui_widgets,i
 "$bin/menu" engine/menu.ttf en
 python3 tests/prompts.py "$work"
 python3 tests/nav_menu.py "$work"
+python3 -B tests/settings_pause.py "$work"
 python3 tests/assists.py "$work"
 python3 -B tests/vamm_faults.py "$work"

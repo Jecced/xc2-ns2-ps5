@@ -22,6 +22,8 @@ def check(work, dev):
         (title/"diag/xc2_probes.cpp", ["lock_render_size()", "0x844120"], ["XC2_MODEL_PROBE", "XC2_SETTINGS_SCAN"]),
         (rt/"gfx/vk_renderer.cpp", ["output_lock.lock()", "output_lock.unlock()", "fg.end();"],
          ["s.trace.mark(", "PaceTrace trace;"]),
+        (rt/"gfx/nvn/nvn_present.cpp", ["media::movie_tick()", "if (!again)", "fg_hudless_present("],
+         ["shot_wanted(", "shot_frames"]),
         (rt/"gfx/nvn/nvn_gpu.cpp", ["xc::ps5::publish_completed"], ["RenderSlotScope"]),
         (rt/"gfx/nvn/api_device.cpp", ["wait_serial(slot_serial"], ["trace_slot"]),
         (rt/"services/fs_romfs.cpp", ["xc::pack::read(", "if (ms>=100)"], ["bench_enabled", "EventRead"]),

@@ -13,7 +13,11 @@ void draw_sidebar(const char* const* tabs) const {
     pen->AddRectFilled(pt(0,0),pt(254,height),IM_COL32(11,24,40,255),18*u,ImDrawFlags_RoundCornersLeft);
     pen->AddLine(pt(254,0),pt(254,height),IM_COL32(56,83,106,210),u);
     label(30,34,35,bright,tr("PS5 设置","PS5 Settings"));
-    label(30,80,19,muted,tr("异度之刃 2","Xenoblade Chronicles 2"));
+    if (xc::ps5::home.paused.load()) {
+        pen->AddRectFilled(pt(31,83),pt(36,99),accent,1.5f*u);
+        pen->AddRectFilled(pt(40,83),pt(45,99),accent,1.5f*u);
+        label(56,80,20,accent,tr("游戏已暂停","Game paused"));
+    } else label(30,80,19,muted,tr("异度之刃 2","Xenoblade Chronicles 2"));
     pen->AddLine(pt(30,124),pt(224,124),IM_COL32(56,83,106,210),u);
     for (int i=0;i<5;++i) {
         const float y=182+i*74;

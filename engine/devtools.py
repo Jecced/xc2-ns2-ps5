@@ -71,6 +71,11 @@ void arm_all(uint64_t main_base) {
                     '            static const bool trace=nxrt::config_get_bool("ps5","bench_enabled"', "")
         s = section(s, '            static const bool trace=nxrt::config_get_bool("ps5","bench_enabled"',
                     "            if (ms>=100) {", "")
+    elif name == "nvn_present.cpp":
+        # 旧的桌面端逐帧截图由输入文件指定，正式画面和暂停重绘均不读取。
+        s = section(s, "// [nvn] shot_frames =", "// The console's display paces", "")
+        s = section(s, "    if (!again) {\n        const int64_t n = static_cast<int64_t>(counters().presents.load());",
+                    "    gfx::FrameInfo fi;", "")
     elif name == "api_dlss_replay.cpp":
         s = once(s, '    static const bool probe = config_get_bool("ps5", "temporal_probe", false);\n'
                     '    if (probe) xc::ps5::probe_temporal();', "")
