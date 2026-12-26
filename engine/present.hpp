@@ -3,6 +3,7 @@
 #include "options.hpp"
 #include "package.hpp"
 #include "render_budget.hpp"
+#include "movie_budget.hpp"
 #include "filter.hpp"
 #include "nxrt/platform.h"
 #include "nxrt/config.h"
@@ -38,6 +39,7 @@ class Present {
     std::future<bool> loading;
     uint64_t retry_at{};
     uint64_t disabled_at{};
+    MovieBudget movie_budget;
     int rejected{};
     void failed() {
         status=filter.result()==VK_ERROR_OUT_OF_DEVICE_MEMORY?"显存不足，未启用":"加载失败，请检查模型和显存";
@@ -138,6 +140,24 @@ public:
             if (loading.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
             ready=loading.get();
             if (!ready) failed();
+        }
+        // 解码线程只发布会话状态。等待异步初始化结束后由渲染线程安全归还插帧资源。
+        const bool held=movie_budget.held;
+        if (movie_budget.hold(start,large_movies.load(std::memory_order_relaxed)!=0,movie_available)) {
+            if (ready || active!=Settings{} || retry_at) {
+                std::lock_guard lock(r.dev->queue_mutex());
+                if (ready && vkDeviceWaitIdle(r.vk())!=VK_SUCCESS) return;
+                reset(r.vk());
+                monitor.fg_ms=0;
+                NXLOG_I("xc2.fg","movie memory released, range_mib=%llu mode=%d",
+                    (unsigned long long)(movie_budget.available>>20),int(method));
+            }
+            status=method?"过场预留":"关闭";
+            return;
+        }
+        if (held) {
+            status="关闭";
+            if (method) NXLOG_I("xc2.fg","movie memory restored, requested mode=%d",int(method));
         }
         // 关闭立即停止生成。短暂切到关闭再换算法时保留资源，长时间关闭仍归还显存。
         if (ready && !method) {

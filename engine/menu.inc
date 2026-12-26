@@ -17,6 +17,7 @@ const char* local_status(std::string_view value) const {
         {"设备不支持 LSFG","不支持 LSFG","LSFG unavailable"},
         {"信号量分配失败","同步失败","Synchronization failed"},
         {"正在加载","加载中","Loading"},{"菜单暂停","菜单中暂停","Paused in menu"},
+        {"过场预留","暂停补帧，给过场留出内存","Paused to free memory for video"},
         {"界面分离","已分离界面","Separate HUD"},{"整帧回退","暂时对全画面补帧","Full-frame fallback"},
         {"整帧","全画面补帧","Full frame"},{"暂无空闲图像","等待可用画面缓冲","Waiting for a free buffer"},
         {"切换失败，沿用原算法","切换失败，保留原算法","Switch failed. Previous method retained"}

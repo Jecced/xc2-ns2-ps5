@@ -59,13 +59,27 @@ def video(s, once, section):
             }''')
     s = once(s, '        d->eos_queued = false;', '''        d->playback={};
         d->eos_queued = false;''')
-    s = '#include "av1_queue.hpp"\n#include "movie_pool.hpp"\n#include "texture_pressure.hpp"\nextern "C" unsigned dav1d_cpu_flags;\n' + s
+    s = '#include "av1_queue.hpp"\n#include "movie_pool.hpp"\n#include "movie_budget.hpp"\n#include <ps5platform/heap.h>\n#include "temporal.hpp"\n#include "texture_pressure.hpp"\nextern "C" unsigned dav1d_cpu_flags;\n' + s
+    s = once(s, 'void av1_close(Decoder& d) {', '''static void movie_memory(const Decoder& d,const char* stage) {
+    if (!d.movie_session.large) return;
+    struct ps5_heap_stats heap{};
+    ps5_heap_stats(&heap);
+    NXLOG_I("movie.mem","decoder=%u %s vamm_mib=%u heap_mib=%llu available_range_mib=%llu",
+        d.id,stage,xc::ps5::vamm_mib.load(),(unsigned long long)(heap.mapped_bytes>>20),
+        (unsigned long long)(xc::ps5::movie_available()>>20));
+}
+void av1_close(Decoder& d) {''')
+    s = once(s, '    d->codec = codec;', '''    d->codec = codec;
+    d->movie_session.large=codec==10 && uint64_t(w)*h>2560ull*1440;''')
     s = once(s, '    if (d.codec == 10 && d.pictures == 0) NXLOG_I(',
              '''    ++xc::ps5::av1_sessions;
+    d.movie_session.open();
+    movie_memory(d,"open");
     NXLOG_I("vcodec","dav1d SIMD flags=0x%x avx2=%d frame_delay=%d",dav1d_cpu_flags,
         int((dav1d_cpu_flags&8u)!=0),s.max_frame_delay);
     if (d.codec == 10 && d.pictures == 0) NXLOG_I(''')
-    s = once(s, '    Dav1dContext* av1 = nullptr;', '''    xc::ps5::MoviePool surfaces;
+    s = once(s, '    Dav1dContext* av1 = nullptr;', '''    xc::ps5::MovieSession movie_session;
+    xc::ps5::MoviePool surfaces;
     Dav1dContext* av1 = nullptr;''')
     s = section(s, '    if (d.av1) dav1d_close(&d.av1);', 'bool av1_open(Decoder& d)', '''    if (!d.av1) return;
     dav1d_close(&d.av1);
@@ -74,6 +88,8 @@ def video(s, once, section):
     NXLOG_I("vcodec","timeline end %u frames=%u source_ms=%lld present_ms=%lld adjusted=%u skipped=%u",
         d.id,d.playback.frames,(long long)(d.playback.last_source/1000000),(long long)(d.playback.last_out/1000000),
         d.playback.adjusted,d.playback.skipped);
+    movie_memory(d,"close");
+    d.movie_session.close();
     --xc::ps5::av1_sessions;
     NXLOG_I("vcodec", "decoder %u AV1 peak_kib=%zu surfaces=%zu busy=%zu remaining_kib=%zu heap_uses=%zu failures=%zu split=%zu",
         d.id,pool.peak>>10,pool.highest,pool.active,pool.mapped>>10,pool.fallbacks,pool.misses,pool.split);
