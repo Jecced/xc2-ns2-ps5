@@ -16,6 +16,8 @@ def main(runtime):
     code = r'''
 #include "nv12_convert.h"
 #include "av1_queue.hpp"
+#include "movie_image.hpp"
+using xc::ps5::MovieImage;
 #include <cassert>
 #include <vector>
 #include <deque>
@@ -28,7 +30,7 @@ extern "C" void dav1d_picture_unref(Dav1dPicture* p) {
     *p={};
 }
 ''' + picture + '''
-void direct(const Picture& p,size_t pw,size_t ph,std::vector<uint8_t>& image) {
+template<class Image> void direct(const Picture& p,size_t pw,size_t ph,Image& image) {
 ''' + body + '''
 }
 void old(const Picture& p,size_t pw,size_t ph,std::vector<uint8_t>& image) {
@@ -57,6 +59,38 @@ void test(unsigned w,unsigned h,unsigned pw,unsigned ph) {
     direct(p,pw,ph,out);
     old(b,pw,ph,expected);
     assert(out.data()==buffer && out==expected && p.nv12.empty());
+    if (pw==3840 && ph==2160) {
+        const size_t bytes=pw*ph*3/2;
+        std::vector<uint8_t> region(bytes+8192,0xa9);
+        auto addr=(reinterpret_cast<uint64_t>(region.data())+4096)&~uint64_t(4095);
+        auto* mem=reinterpret_cast<uint8_t*>(addr);
+        MovieImage tmp;
+        auto allow=[](uint64_t,size_t){return true;};
+        auto deny=[](uint64_t,size_t){return false;};
+        assert(!tmp.borrow(addr,bytes,pw,ph,3,1,0,0,deny));
+        assert(!tmp.borrow(addr,bytes-1,pw,ph,3,1,0,0,allow));
+        assert(!tmp.borrow(addr,bytes,pw,ph,3,2,0,0,allow));
+        assert(!tmp.borrow(addr,bytes,pw,ph,6,1,0,0,allow));
+        assert(!tmp.borrow(addr,bytes,pw,ph,3,1,addr+4,0,allow));
+        assert(!tmp.borrow(addr,bytes,pw,ph,3,1,0,addr-16,allow));
+        assert(!tmp.borrow(addr+1,bytes,pw,ph,3,1,0,0,allow));
+        assert(!tmp.borrow(UINT64_MAX-4095,bytes,pw,ph,3,1,0,0,allow));
+        assert(tmp.borrow(addr,bytes,pw,ph,3,1,0,0,allow));
+        tmp.assign(bytes,128);
+        std::memset(tmp.data(),16,pw*ph);
+        assert(tmp.borrowed() && tmp.data()==mem && tmp[0]==16 && tmp[pw*ph]==128);
+        direct(p,pw,ph,tmp);
+        assert(tmp.borrowed() && tmp.data()==mem && !std::memcmp(mem,expected.data(),bytes));
+        assert(mem[-1]==0xa9 && mem[bytes]==0xa9);
+        tmp.protect(mem+bytes,32);
+        assert(tmp.borrowed());
+        tmp.protect(mem+bytes-1,1);
+        assert(!tmp.borrowed() && !std::memcmp(tmp.data(),expected.data(),bytes));
+        MovieImage resized;
+        assert(resized.borrow(addr,bytes,pw,ph,3,1,0,0,allow));
+        resized.resize(bytes/4);
+        assert(!resized.borrowed() && resized.size()==bytes/4);
+    }
 }
 int main() {
     static_assert(movie_ahead(3840,2160,24)==2 && movie_ahead(1920,1080,24)==16);
@@ -82,7 +116,7 @@ int main() {
                         "-I", runtime / "third_party/dav1d/include", "-x", "c++", "-", "-o", target],
                        input=code, encoding="utf-8", check=True)
         subprocess.run([target], cwd=folder, timeout=20, check=True)
-    print("4K 直写、奇数补齐、黑边、裁切和帧移动释放通过")
+    print("4K 共享输出与重叠回退、奇数补齐、黑边、裁切和帧移动释放通过")
 
 
 if __name__ == "__main__":

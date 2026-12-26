@@ -114,6 +114,7 @@ def adapt(path, s, developer=False):
         s = movie.audio(s, once, section)
     elif name == "video_codec.cpp":
         s = movie.video(s, once, section)
+        s = movie.output_pool(s, once, section)
         s = movie.diagnostics(s, once, section)
         s = once(s, "pool image %zux%zu, y0", "pool image %dx%d, y0")
         s = once(s, "pool 0x%llx %zux%zu image", "pool 0x%llx %dx%d image")

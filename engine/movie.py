@@ -204,3 +204,33 @@ void Stream::halt()''', '''    release_all_locked();
 }
 
 void Stream::halt()''')
+
+
+def output_pool(s, once, section):
+    s = '#include "movie_image.hpp"\n#include "nxrt/memory.h"\n' + s
+    s = once(s, 'std::vector<std::vector<uint8_t>> imgs;', 'std::vector<xc::ps5::MovieImage> imgs;')
+    s = once(s, 'std::vector<uint8_t>& img(uint32_t i)', 'xc::ps5::MovieImage& img(uint32_t i)')
+    s = once(s, 'std::vector<uint8_t>& image = pool.img(index);', 'auto& image = pool.img(index);')
+    s = section(s, '    // The client hands us the memory its pool', '    film_range_note(mem, size);',
+                '    // 仅复用经校验的单图输出池，读取仍经过游戏的原生交付路径。\n')
+    s = once(s, '            std::vector<uint8_t>& im = p->img(i);', '''            auto& im=p->img(i);
+            if (i==0 && p->w==3840 && p->h==2160) {
+                const bool reuse=im.borrow(mem,size,p->w,p->h,p->format,count,g,pref,
+                    [](uint64_t begin,uint64_t bytes) {
+                        const uint64_t end=begin+bytes;
+                        for (auto cur=begin;cur<end;) {
+                            const auto v=nxrt::mem::vm_query(cur);
+                            if (v.state!=nxrt::mem::kMemAlias || v.perm!=3 || v.addr>cur ||
+                                v.size>UINT64_MAX-v.addr || v.addr+v.size<=cur) return false;
+                            cur=v.addr+v.size;
+                        }
+                        return nxrt::mem::is_mapped(begin,bytes);
+                    });
+                NXLOG_I("movie.mem","NV12 output %s bytes=%zu",reuse?"shared":"private",n+n/2);
+            }''')
+    s = once(s, '    const std::vector<uint8_t>& nv12 = p->imgs[image_index];', '''    auto& source=p->imgs[image_index];
+    source.protect(ydst,ysize);
+    source.protect(uvdst,uvsize);
+    const auto& nv12=source;''')
+    return once(s, '    const std::vector<uint8_t>& nv12 = p->imgs[rgba_index];', '''    p->imgs[rgba_index].protect(dst,size);
+    const auto& nv12=p->imgs[rgba_index];''')
