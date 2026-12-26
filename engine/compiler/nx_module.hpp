@@ -3,12 +3,8 @@
 #pragma once
 #include "nx_registry.hpp"
 #include "nx_landing.hpp"
+#include "nx_tables.hpp"
 namespace xc::compiler::nx {
-struct LinkedTables {
-    uint32_t abi;
-    std::span<const FnEntry> functions;
-    std::span<const NxResume> resume;
-};
 
 inline const boot::Profile& verified_profile(unsigned index,const LinkedTables& code) {
     unwind::check(code.abi==registryAbi && index<std::size(boot::profiles),"invalid native module ABI");
