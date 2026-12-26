@@ -138,7 +138,7 @@ xc::ps5::PipelineKey xc_key;''')
 
 
 def first_use(s, once):
-    s = '#include "first_use.hpp"\n' + s
+    s = '#include "first_use.hpp"\n#include <system_error>\n' + s
     s = once(s, '    g_enabled = config_get_bool("nvn", "gpl", true) && device().features().graphics_pipeline_library;', '''
     const bool full=config_get_bool("nvn","gpl",true);
     const bool support=device().features().graphics_pipeline_library;
@@ -150,11 +150,22 @@ def first_use(s, once):
     if (limited) {
         g_lto=g_retain=g_cold=false;
         g_up_mode=UpMode::Off;
-        NXLOG_I(kTag,"PS5 first-use parts: bound only, no skipped draws, 64 jobs, 384 parts");
+        const auto budget=xc::ps5::active_parts();
+        NXLOG_I(kTag,"PS5 first-use parts: bound only, no skipped draws, %zu jobs, %zu parts",budget.jobs,budget.parts);
     }
     g_on.store(g_enabled, std::memory_order_release);''')
     s = once(s, 'const int64_t want = config_get_int("nvn", "gpl_threads",',
-             'const int64_t want = limited ? 1 : config_get_int("nvn", "gpl_threads",')
+             'const int64_t want = limited ? xc::ps5::active_parts().workers : config_get_int("nvn", "gpl_threads",')
+    s = once(s, 'for (int64_t i = 0; i < want; ++i) g_workers.emplace_back(worker_main);', '''
+    for (int64_t i=0;i<want;++i) {
+        try { g_workers.emplace_back(worker_main); }
+        catch (const std::system_error& e) {
+            if (!limited || !i || (e.code()!=std::errc::resource_unavailable_try_again &&
+                                   e.code()!=std::errc::not_enough_memory)) throw;
+            NXLOG_W(kTag,"using one worker for first-use pipelines");
+            break;
+        }
+    }''')
     # 预热文件的旧组合已经由整管线工作线程负责，避免整张表重复提交。
     anchor = 'void gpl_prebuild(std::function<bool(GraphicsKey&, const ProgLayout*&)> resolve, bool front) {'
     s = once(s, anchor, anchor + '\n    if (xc::ps5::first_use) return;')
@@ -163,21 +174,21 @@ def first_use(s, once):
         return;
     }
     g_rasters.push_back(r);''')
-    s = once(s, '    Entry& e = g_libs[key];', '''    if (xc::ps5::first_use && g_libs.size()>=xc::ps5::part_limit) return VK_NULL_HANDLE;
+    s = once(s, '    Entry& e = g_libs[key];', '''    if (xc::ps5::first_use && g_libs.size()>=xc::ps5::active_parts().parts) return VK_NULL_HANDLE;
     Entry& e = g_libs[key];''')
     # 只在首次绑定时准备新程序。仅设定过、未参与绘制的着色器不占用部件缓存。
     s = once(s, '    if (!g_seen.insert(prog).second) return;', '''    if (xc::ps5::first_use) return;
     if (!g_seen.insert(prog).second) return;''')
     anchor = '    ++g_stats.prog_bound;'
     s = once(s, anchor, anchor + '''
-    if (xc::ps5::first_use && !xc::ps5::schedule_parts(g_libs.size(),g_hot_q.size(),g_rasters.size())) return;''')
+    if (xc::ps5::first_use && !xc::ps5::schedule_parts(g_libs.size(),g_hot_q.size(),g_rasters.size(),xc::ps5::active_parts())) return;''')
     s = once(s, '    if (async && pending && frames_flowing()) {',
              '    if (!xc::ps5::first_use && async && pending && frames_flowing()) {')
     # 部件键依赖实际的着色器变体和布局，预测失败不能复用错误的版本。
     s = once(s, '    t_link_key = &key;', '''    if (xc::ps5::first_use) {
         const auto pk=pre_key(sm,layout,r), fk=fs_key(sm,layout);
         std::lock_guard<std::mutex> lk(g_mu);
-        if (g_stop || g_libs.size()>xc::ps5::part_limit-2 ||
+        if (g_stop || g_libs.size()>xc::ps5::active_parts().parts-2 ||
             !part_done_locked(pk) || !part_done_locked(fk) ||
             !g_libs.at(pk).pipe || !g_libs.at(fk).pipe) return VK_NULL_HANDLE;
     }
