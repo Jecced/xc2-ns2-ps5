@@ -8,12 +8,24 @@
 #include "nx_exports.hpp"
 #include "native_session.hpp"
 #include <ps5platform/exec.h>
+#include <ps5platform/heap.h>
+#include "startup_heaps.hpp"
 #include "nxrt/log.h"
 #include <cstdio>
 #include <cstdlib>
 #define XC_NATIVE_TITLE 1
 #define XC_MANAGED_HOME 1
 #include "launch.hpp"
+
+// 只在独立版链接中登记 SDK 的常驻堆，分配、释放仍全部使用 SDK 自己的实现。
+static constinit xc::compiler::StartupHeaps startup_heaps;
+extern "C" void* __real_create_mspace(size_t,int);
+extern "C" int mspace_trim(void*,size_t);
+extern "C" void* __wrap_create_mspace(size_t capacity,int locked) {
+    auto* space=__real_create_mspace(capacity,locked);
+    startup_heaps.remember(space,capacity,locked);
+    return space;
+}
 
 extern "C" bool xc_pauth_init();
 extern "C" const char _binary_headers_cpp_start[],_binary_headers_cpp_end[];
@@ -25,6 +37,21 @@ struct Title {
     ps5_exec_region region{};
     nx::Program program;
     std::atomic<bool> inputsReady{};
+    std::atomic<unsigned> finished{};
+
+    // 两项准备完成后，编译器及临时目标文件均已析构。只在进入引擎之前收缩一次。
+    void prepared() {
+        if(++finished!=2) return;
+        struct ps5_heap_stats before{},after{};
+        ps5_heap_stats(&before);
+        const auto start=std::chrono::steady_clock::now();
+        const auto stats=startup_heaps.trim(mspace_trim);
+        const auto elapsed=std::chrono::steady_clock::now()-start;
+        ps5_heap_stats(&after);
+        NXLOG_I("program","heap trim visited=%u released=%u before_mib=%zu after_mib=%zu time_ms=%.2f",
+            stats.visited,stats.released,before.mapped_bytes>>20,after.mapped_bytes>>20,
+            std::chrono::duration<double,std::milli>(elapsed).count());
+    }
 
     static int allocate(void* self,size_t bytes,size_t alignment,void** rw,uintptr_t* rx) {
         auto& r=static_cast<Title*>(self)->region;
@@ -71,6 +98,7 @@ struct Title {
                 "read_ms=%.0f prepare_ms=%.0f link_ms=%.0f bind_ms=%.0f",
                 report.functions,report.resumes,report.bytes,report.hits,NativeCache::count,
                 int(report.direct),int(report.repaired),report.read_ms,report.prepare_ms,report.link_ms,report.bind_ms);
+        self.prepared();
         nxrt::log_flush();
         return !stop;
     } catch(const std::exception& e) {
@@ -81,7 +109,9 @@ struct Title {
     static bool graphics(void* owner,std::atomic<unsigned>& progress,const std::atomic<unsigned>& stop) try {
         auto& self=*static_cast<Title*>(owner);
         self.shaderPath=prepare_shaders(self.directory,progress,stop);
-        return !self.shaderPath.empty() && !stop;
+        if(self.shaderPath.empty() || stop) return false;
+        self.prepared();
+        return !stop;
     } catch(const std::exception& e) {
         NXLOG_E("program","shader preparation failed %.180s",e.what());
         nxrt::log_flush();

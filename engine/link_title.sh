@@ -67,6 +67,7 @@ for ((i=0;i<${#link_flags[@]};i++)); do
 done
 if (( standalone )); then
     "$sdk/bin/ld.lld" -r "$engine/bin/joined.o" "$entry/native-entry.o" -o host-check.o
+    flags+=(--wrap=create_mspace)
     libs+=("$sw/.deps/ps5/shaderc/lib/libshaderc_combined.a" "$sw/build/ps5/capstone/libcapstone.a"
            --start-group "$sw"/build/ps5/llvm/target/lib/lib{clang,LLVM}*.a --end-group)
 elif (( probe )); then
