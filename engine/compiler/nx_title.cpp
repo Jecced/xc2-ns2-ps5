@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// 正式版入口。只链接运行时及编译工具，模块和着色器均在主机上准备。
+#define S9_PARSER_ONLY
+#include "dump.cpp"
+#include "lift_imm.h"
+#include "ranges.hpp"
+#include "nx_program.hpp"
+#include "nx_exports.hpp"
+#include "native_session.hpp"
+#include <ps5platform/exec.h>
+#include <cstdio>
+#define XC_NATIVE_TITLE 1
+#define XC_MANAGED_HOME 1
+#include "launch.hpp"
+
+extern "C" const char _binary_headers_cpp_start[],_binary_headers_cpp_end[];
+namespace xc::compiler {
+std::string prepare_shaders(const std::string&,std::atomic<unsigned>&,const std::atomic<unsigned>&);
+namespace {
+struct Title {
+    std::string directory,shaderPath;
+    ps5_exec_region region{};
+    nx::Program program;
+
+    static int allocate(void* self,size_t bytes,size_t alignment,void** rw,uintptr_t* rx) {
+        auto& r=static_cast<Title*>(self)->region;
+        if(!bytes || bytes>(256u<<20) || !alignment || alignment>65536 || r.base) return 0;
+        ps5_exec_request request{bytes,0,uintptr_t(&allocate),PS5_EXEC_NEAR|PS5_EXEC_DUAL_VIEW};
+        const auto rc=ps5_exec_alloc(&request,&r);
+        if(rc) {
+            std::fprintf(stderr,"XC2: native allocation error=%#x\n",unsigned(rc));
+            return 0;
+        }
+        if(!r.base || !r.write_view || r.base==r.write_view ||
+           uintptr_t(r.base)%alignment || uintptr_t(r.write_view)%alignment) {
+            ps5_exec_free(&r);
+            return 0;
+        }
+        *rw=r.write_view;
+        *rx=uintptr_t(r.base);
+        return 1;
+    }
+    static void release(void* self,void*,size_t) {
+        ps5_exec_free(&static_cast<Title*>(self)->region);
+    }
+    static bool cpu(void* owner,std::atomic<unsigned>& progress,const std::atomic<unsigned>& stop) try {
+        auto& self=*static_cast<Title*>(owner);
+        const size_t n=uintptr_t(_binary_headers_cpp_end)-uintptr_t(_binary_headers_cpp_start);
+        if(!n || n>(8u<<20)) return false;
+        self.program.prepare(self.directory,std::string(_binary_headers_cpp_start,n),XC2_BUILD_STAMP,
+            nx::engine_exports(),{owner,allocate,release},progress,stop,3);
+        return !stop;
+    } catch(const std::exception& e) {
+        std::fprintf(stderr,"XC2: native compiler failed %.256s\n",e.what());
+        return false;
+    }
+    static bool graphics(void* owner,std::atomic<unsigned>& progress,const std::atomic<unsigned>& stop) try {
+        auto& self=*static_cast<Title*>(owner);
+        self.shaderPath=prepare_shaders(self.directory,progress,stop);
+        return !self.shaderPath.empty() && !stop;
+    } catch(const std::exception& e) {
+        std::fprintf(stderr,"XC2: shader preparation failed %.256s\n",e.what());
+        return false;
+    }
+    static bool unwind(void* owner,unsigned i,const void* rows,uint32_t index,uint64_t cfa,
+                       const uint64_t* before,uint64_t* after) {
+        return static_cast<Title*>(owner)->program.unwind(i,rows,index,cfa,before,after);
+    }
+};
+}
+}
+int xc2_registered_main(int argc,char** argv) try {
+    using namespace xc::compiler;
+    const auto* stamp=xc2_rt_build_stamp();
+    if(!stamp || std::strcmp(stamp,XC2_BUILD_STAMP) || xc::boot::local_session) return 3;
+    Title title;
+    title.directory=std::string(xc3n2_ps5_writable_root())+"/nup-runtime-v1";
+    xc::boot::NativeSession session{&title,Title::cpu,Title::graphics,&title.shaderPath,Title::unwind};
+    xc::boot::local_session=&session;
+    struct Reset {~Reset(){xc::boot::local_session=nullptr;}} reset;
+    std::fprintf(stderr,"XC2: native startup build=%s\n",stamp);
+    return xc2_rt_main(argc,argv);
+} catch(const std::exception& e) {
+    std::fprintf(stderr,"XC2: native startup failed %.256s\n",e.what());
+    return 8;
+}

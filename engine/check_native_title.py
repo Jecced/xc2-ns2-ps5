@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""检查主机独立编译版的代码入口和引擎。此项检查不读取游戏包或玩家缓存。"""
+import argparse
+import re
+from pathlib import Path
+from check_title import check_instrumentation, require
+from elftools.elf.elffile import ELFFile
+
+
+def check(path, bench=False):
+    with path.open("rb") as f:
+        elf = ELFFile(f)
+        require(elf["e_machine"] == "EM_X86_64" and elf["e_type"] == "ET_DYN", "标题架构错误")
+        symbols = elf.get_section_by_name(".symtab")
+        require(symbols is not None, "缺少用于检查的静态符号表")
+        check_instrumentation(elf, symbols, bench, False)
+        require(not any(s.name and s["st_shndx"] != "SHN_UNDEF"
+                        for s in elf.get_section_by_name(".dynsym").iter_symbols()), "意外的动态导出")
+        defs = {s.name for s in symbols.iter_symbols() if s.name and s["st_shndx"] != "SHN_UNDEF"}
+        reject = re.compile(r"(?:[fu]_[0-9a-f]{8,}|nxmod_.*|xc_native_(?:abi|fns|resume)_\d+)$")
+        require(not any(reject.fullmatch(n) for n in defs), "发现静态游戏代码或登记表")
+        required = {"main", "xc2_rt_main", "xc2_rt_build_stamp", "xc2_rt_set_modules",
+                    "xc_gamecode_link", "ps5_exec_alloc", "ps5_exec_free", "LLVMInitializeX86Target",
+                    "shaderc_compile_into_spv", "maxwell_translate", "xc_encoder_ZSTD_compress",
+                    "xc_voice_edge", "xc_voice_cursor", "xc_native_caption", "xc_stg",
+                    "xc_metadata_pc", "xc_pacibsp", "xc_autibsp", "xc_retab",
+                    "_binary_headers_cpp_start", "_binary_headers_cpp_end"}
+        require(not required - defs, f"缺少启动或运行时接口 {sorted(required - defs)}")
+        for label in ("compile_archive", "prepare_shaders", "make_shader_info", "xc3n2_ps5_writable_root"):
+            require(any(label in name for name in defs), f"未找到 {label}")
+        print(f"主机独立启动入口通过，静态来宾入口 0，自动操作 {int(bench)}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("path",type=Path)
+    parser.add_argument("--bench",action="store_true")
+    check(**vars(parser.parse_args()))

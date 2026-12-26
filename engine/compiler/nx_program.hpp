@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// 包含此文件前用与 lift.cpp 同版的 Nso 解析器和 ranges.hpp。
+#pragma once
+#include "nx_cache.hpp"
+#include "nx_engine.hpp"
+#include "nx_link.hpp"
+#include <chrono>
+#include <cstdio>
+
+namespace xc::compiler::nx {
+class Program {
+    // 销毁顺序必须先解绑模块，再释放指令映像。
+    std::unique_ptr<NativeImage> image;
+    EngineModules modules;
+public:
+    bool unwind(unsigned i,const void* rows,uint32_t row,uint64_t cfa,
+                const uint64_t* before,uint64_t* after) const {
+        if(!image || i>=std::size(boot::profiles)) return false;
+        return xc::compiler::unwind::restore(modules.cfi(i),rows,row,cfa,before,after);
+    }
+    void prepare(const std::string& directory,const std::string& header,const char* stamp,
+                 std::span<const GameExport> exports,GameLinkAllocator allocator,
+                 std::atomic<unsigned>& progress,const std::atomic<unsigned>& stop,unsigned workers) {
+        using Clock=std::chrono::steady_clock;
+        if(image || stop || !pack::active()) throw std::runtime_error("invalid program state");
+        const auto start=Clock::now();
+        auto raw=read_inputs(stop);
+        NativeCache cache;
+        cache.prepare(raw,directory,header,progress,stop,workers);
+        const auto compiled=Clock::now();
+        if(stop || cache.objects.size()!=NativeCache::count) throw std::runtime_error("native build stopped");
+        std::vector<std::string> names;
+        std::vector<GameLinkObject> inputs;
+        names.reserve(cache.objects.size());
+        for(const auto& part:cache.objects) {
+            names.push_back("module-"+std::to_string(names.size()));
+            inputs.push_back({part.data(),part.size(),names.back().c_str()});
+        }
+        image=std::make_unique<NativeImage>(inputs,exports,allocator);
+        cache.objects.clear();
+        if(image->functions()!=110631 || image->resumes()!=742) throw std::runtime_error("native symbol count");
+        const auto linked=Clock::now();
+        progress=96;
+        for(unsigned i=0;i<raw.size();++i) {
+            if(stop) throw std::runtime_error("module binding cancelled");
+            Nso nso(raw[i]);
+            modules.add(std::make_unique<BoundModule>(i,nso,image->tables(i),
+                [&](const std::string& name){return image->resolve(name);}));
+            progress=96+(i+1)*3/raw.size();
+        }
+        if(stop || modules.publish(stamp)) throw std::runtime_error("module registration failed");
+        auto millis=[](auto t){return std::chrono::duration<double,std::milli>(t).count();};
+        std::fprintf(stderr,"XC2: native functions=%zu resume=%zu image=%zu hits=%u/%u direct=%d repaired=%d "
+                     "compile_ms=%.0f link_ms=%.0f bind_ms=%.0f\n",image->functions(),image->resumes(),
+                     image->bytes(),cache.hits,NativeCache::count,int(cache.direct),int(cache.repaired),
+                     millis(compiled-start),millis(linked-compiled),millis(Clock::now()-linked));
+        progress=100;
+    }
+};
+}

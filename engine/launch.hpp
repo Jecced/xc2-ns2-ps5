@@ -25,24 +25,31 @@ static int register_home_art() {
 extern "C" const char* xc3n2_ps5_writable_root();
 int xc2_registered_main(int argc,char** argv);
 
-// 由上游 xc2_stub.cpp 的模块表提供链接和构建版本校验。
+// 静态版通过上游模块表校验。独立启动器在挂载原包、编译并绑定后校验同一组入口。
 int main(int,char**) {
 #ifdef XC_MANAGED_HOME
     xc::art::register_title=register_home_art;
 #endif
     auto root=xc3n2_ps5_writable_root();
     if (!root || !*root) return 4;
+#ifdef XC_NATIVE_TITLE
+    auto package=xc::host::find_nup(root,true);
+    xc::host::Paths paths{package,package};
+#else
     auto paths=xc::host::select_input(root,"/app0");
+#endif
     if (paths.exefs.empty()) {
         std::fprintf(stderr,"XC2: no compatible XC2 3.0.1 package or Program 1 in %s\n",root);
         return 4;
     }
+#ifndef XC_NATIVE_TITLE
     for (const auto& module:kModules) {
         if (*module.abi!=NXRECOMP_ABI_VERSION || module.nx->nfns<=0 || !module.nx->fns) {
             std::fprintf(stderr,"XC2: incompatible module %s\n",module.file);
             return 5;
         }
     }
+#endif
     if (setenv("NXRT_FS_ROMFS",paths.romfs.c_str(),1)!=0) return 6;
     // 上游 3.0.1 的启动器负责设置这些开关。只在已核验七个模块的标题入口启用。
     for (auto name : {"XC2_301_BOOTPARAM","XC2_301_VAMM","XC2_301_OPUS","XC2_301_AUDIO"})

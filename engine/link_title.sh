@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# 正式链接需要个人模块。--check-inputs 仅验证首启准备，输出独立的 inputs-only.elf。
+# --native 用主机端编译器和公开引擎。旧版仍支持个人静态库。检查入口只输出独立的试验 ELF。
 set -euo pipefail
 umask 077
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
 engine=$(realpath "${1:?引擎工作目录}")
 probe=0
-if [[ ${2:-} == --check-inputs || ${2:-} == --check-compiler ]]; then
+standalone=0
+if [[ ${2:-} == --native ]]; then
+    standalone=1
+    entry=$(realpath "${XC_NATIVE_DIR:?指定 title.sh 生成的主机编译器目录}")
+    (cd "$entry"; sha256sum -c --status native.sha256)
+elif [[ ${2:-} == --check-inputs || ${2:-} == --check-compiler ]]; then
     probe=1
     [[ -z ${XC_BENCH_DIR:-} && -z ${XC_BENCH_KEYS:-} ]] || exit 2
 else
@@ -26,7 +31,7 @@ native="$sw/ps5/tooling/native"
 (cd "$engine/bin"; sha256sum -c SHA256SUMS.txt)
 echo "0513f789edf6702f5ae092e78d67c8baf526bc611bfb6edb5611992244180816  $driver" | sha256sum -c --status
 libs=()
-if (( !probe )); then
+if (( !probe && !standalone )); then
     for mod in main rtld sdk subsdk0 subsdk1 subsdk2 subsdk3; do
         test -s "$private/libxc2_$mod.a"
         libs+=("$private/libxc2_$mod.a")
@@ -60,7 +65,11 @@ for ((i=0;i<${#link_flags[@]};i++)); do
     fi
     flags+=("${link_flags[i]}")
 done
-if (( probe )); then
+if (( standalone )); then
+    "$sdk/bin/ld.lld" -r "$engine/bin/joined.o" "$entry/native-entry.o" -o host-check.o
+    libs+=("$sw/.deps/ps5/shaderc/lib/libshaderc_combined.a" "$sw/build/ps5/capstone/libcapstone.a"
+           --start-group "$sw"/build/ps5/llvm/target/lib/lib{clang,LLVM}*.a --end-group)
+elif (( probe )); then
     xc="$engine/port/xc2"
     probe_flags=()
     if [[ $2 == --check-compiler ]]; then
@@ -94,7 +103,7 @@ stubs=("$toolchain/stubs/libSceAgc.so" "$toolchain/stubs/libSceAgcDriver.so")
 extra=()
 checks=()
 mode=baseline
-if (( !probe )) && [[ -f $private/optimization.txt ]]; then
+if (( !probe && !standalone )) && [[ -f $private/optimization.txt ]]; then
     read -r mode digest < "$private/optimization.txt"
     [[ $mode == generate || ( $mode =~ ^(use|thin)$ && $digest =~ ^[0-9a-f]{64}$ ) ]] || exit 2
 fi
@@ -153,6 +162,11 @@ if (( probe )); then
     mv xc2.elf "$name"
     sha256sum "$name"
     echo "仅供首启输入验证，不能启动游戏"
+    exit 0
+fi
+if (( standalone )); then
+    python3 -B "$here/check_native_title.py" xc2.elf "${checks[@]}"
+    sha256sum xc2.elf
     exit 0
 fi
 python3 -B "$here/check_title.py" xc2.elf "${XC_EXEFS:?指定增强版原包或 Program 1 的 exefs 目录}" \
