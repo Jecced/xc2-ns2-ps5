@@ -42,6 +42,8 @@ class JumpReader {
             pc-=4;
             auto o=read(pc);
             if(!o) return {};
+            // 比较指令写标志位，不覆盖第一个参与比较的通用寄存器。
+            if(o->kind==ARM64_INS_CMP || o->kind==ARM64_INS_CMN || o->kind==ARM64_INS_TST) continue;
             for(unsigned i=0;i<o->detail.op_count;i++) {
                 auto& v=(*o)[i];
                 if(id(v)==r && (v.access&CS_AC_WRITE)) return o;
@@ -99,6 +101,37 @@ public:
     ~JumpReader() {cs_free(ins,1);cs_close(&handle);}
     JumpReader(const JumpReader&)=delete;
     JumpReader& operator=(const JumpReader&)=delete;
+    // 静态函数指针表可能也含函数内部标签。先查重定位，避免将内部跳转误判为尾调用。
+    template<class Pointer>
+    bool loaded_tail(Addr start,Addr end,Addr pc,unsigned r,Pointer pointer) {
+        if(start<base || pc<start || pc>=end || end-base>bytes.size() || ((start|end|pc)&3) || r>=29)
+            return false;
+        auto d=definition(start,pc,r);
+        if(!d) return false;
+        if(d->kind==ARM64_INS_MOV && d->detail.op_count==2) {
+            int src=id((*d)[1]);
+            if(src<0 || src>=29) return false;
+            d=definition(start,d->pc,src);
+            if(!d) return src<8;
+        }
+        bool pair=d->kind==ARM64_INS_LDP;
+        if(!pair && d->kind!=ARM64_INS_LDR && d->kind!=ARM64_INS_LDUR) return false;
+        auto& o=*d;
+        if(o.detail.op_count<(pair?3:2) || o[0].reg<ARM64_REG_X0 || o[pair?2:1].type!=ARM64_OP_MEM)
+            return false;
+        const auto mem=o[pair?2:1].mem;
+        const int address=reg(mem.base);
+        if(address<0 || address>=29) return false;
+        if(reg(mem.index)<0) return true;
+        auto table=constant(start,o.pc,address);
+        if(!table || *table<base || *table-base>=bytes.size()) return true;
+        Addr off=*table-base;
+        for(unsigned i=0;i<256 && bytes.size()-off>=8;i++,off+=8) {
+            auto value=pointer(off);
+            if(value>=start && value<end) return false;
+        }
+        return true;
+    }
     std::set<Addr> targets(Addr start,Addr end,Addr pc,unsigned r) {
         if(start<base || end<=start || pc<start || pc>=end || end-base>bytes.size() ||
            ((start|end|pc)&3) || r>=31) return {};

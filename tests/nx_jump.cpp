@@ -28,4 +28,15 @@ int main() {
     extended.insert(extended.end(),{0xff,2,0xff,0xff,0xff,0xff,0});
     xc::compiler::nx::JumpReader scan(extended,base);
     assert((scan.targets(base,base+40,base+24,2)==std::set<uint64_t>{base+28,base+32,base+36}));
+    // adr x1,table / ldr x3,[x1,x0,lsl #3] / br x3
+    const uint32_t indexed[]={0x10000081,0xf8607823,0xd61f0060,0xd503201f,0,0};
+    std::vector<uint8_t> slots(sizeof indexed);
+    std::memcpy(slots.data(),indexed,sizeof indexed);
+    xc::compiler::nx::JumpReader table(slots,base);
+    auto tail=[&](uint64_t ptr) {
+        return table.loaded_tail(base,base+16,base+8,3,[&](uint64_t off){assert(off==16);return ptr;});
+    };
+    assert(!tail(base+4) && tail(base+16));
+    slots[4]=0xe3; slots[5]=0x03; slots[6]=0x40; slots[7]=0xf9; // ldr x3,[sp]
+    assert(!tail(base+16));
 }

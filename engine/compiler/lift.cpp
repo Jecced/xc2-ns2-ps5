@@ -138,6 +138,16 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
     auto rows=boundaries(image,index);
     Coverage result;
     std::unique_ptr<nx::JumpReader> tables;
+    std::optional<std::map<U,U>> relative;
+    auto pointer=[&](U off) {
+        if(!relative) {
+            relative.emplace();
+            for(const auto& reloc:image.relocs) if(reloc.type==1027)
+                relative->emplace(reloc.off,base+reloc.add);
+        }
+        auto it=relative->find(off);
+        return it==relative->end()?image.u64(off):it->second;
+    };
     const auto slots=native_slots(image,base);
     result.functions=rows.size();
     std::vector<std::string> statements;
@@ -202,6 +212,10 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
                     continue;
                 }
                 if(!tables) tables=std::make_unique<nx::JumpReader>(image.image,base);
+                if(tables->loaded_tail(base+start,base+end,base+pos,reg,pointer)) {
+                    statements[(pos-start)/4]="{ call_indirect(c, "+nx::reg(reg)+"); return; }";
+                    continue;
+                }
                 auto unique=tables->targets(base+start,base+end,base+pos,reg);
                 if(unique.empty()) {resolved=false;break;}
                 const auto value=nx::reg(reg);
