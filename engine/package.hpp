@@ -45,6 +45,8 @@ unsigned note_slow();
 std::string read_stats();
 uint64_t warmed();
 bool read_linear(const Entry& e,uint64_t pos,void* out,size_t len);
+bool read_section(const Entry& e,Segment range,uint64_t pos,void* out,size_t len,
+                  const std::atomic<unsigned>& stop);
 bool read(const Tree& tree,const std::string& name,uint64_t offset,void* out,size_t n);
 uint64_t history();
 }

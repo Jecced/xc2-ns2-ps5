@@ -369,6 +369,25 @@ Reader::Reader(int fd,const std::string& scratch,U budget,unsigned streams,U fas
     p->limit=std::clamp(streams,1u,6u);
 }
 Reader::~Reader()=default;
+
+// 从本身可独立解码的块开始读一个有界片段。只对已知布局使用，调用方还要检查结果。
+// 独立解码器不向全量索引、启动热页和共享读取器写入任何中间状态。
+bool Reader::section(const Entry& e,Segment s,U pos,void* out,size_t len,
+                     const std::atomic<unsigned>& stop) const {
+    constexpr U limit=32*MiB;
+    if (p->fd<0 || stop || e.codec!=1 || !out || !len || s.start>=s.end || s.end>e.stored ||
+        s.end-s.start>limit || pos<s.base || pos>e.size || len>e.size-pos ||
+        pos-s.base>=limit || len>limit-(pos-s.base)) return false;
+    Journal local{};
+    Stream stream(p->fd,e,local);
+    stream.file.blocks.reset();
+    if (!stream.init() || s.start<stream.header.headerSize) return false;
+    stream.file.stored=s.end;
+    stream.cursor=s.start;
+    stream.first=stream.last=s.base;
+    return stream.read(pos,static_cast<uint8_t*>(out),len,&stop,false,nullptr,true) &&
+           !stop && stream.cursor==s.end;
+}
 bool Reader::scan(const Entry& e,bool main,std::atomic<U>& progress,const std::atomic<unsigned>& stop) {
     if (!e.blocks || e.codec!=1 || !e.size || p->worker.joinable()) return false;
     std::lock_guard lock(p->guard);

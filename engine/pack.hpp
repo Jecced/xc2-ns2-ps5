@@ -13,6 +13,8 @@ inline constexpr uint64_t chunk_size=256u<<10;
 struct Chunk { uint64_t offset; uint32_t stored,crc; };
 using Chunks=std::vector<Chunk>;
 class NupIndex;
+// 已知可独立解码的块区间，[start,end) 是条目内偏移，base 是首块解码位置。
+struct Segment { uint64_t start,end,base; };
 struct Entry {
     uint64_t size, offset, stored;
     unsigned codec;

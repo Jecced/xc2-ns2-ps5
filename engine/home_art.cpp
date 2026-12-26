@@ -27,6 +27,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <new>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -71,19 +72,41 @@ inline void decode(const uint8_t* b,uint32_t* dst) {
         dst[j]=color[(b[12+j/4]>>(2*(j%4)))&3] | alpha[(bits>>(3*j))&7]<<24;
 }
 
-bool read_art(const Texture& tex,Image& image) {
+// 3.0.1 的底图与标题距离很近。这段 Zstd 块可以不带前文独立解码，
+// 首屏不需要先从头走到约 9.58 GB。偏移相对条目，与原包名字和目录无关。
+// 其他压缩布局或未通过检验时，仍由正常读取器提供这两张图。
+Bytes preview(const std::atomic<unsigned>& stop) {
+    const auto& tree=pack::catalog().images.at(0);
+    const auto it=tree.find("bf2.ard");
+    if (it==tree.end() || it->second.tag!=0xa5d29cc43a37616dull ||
+        it->second.size!=15100697168ull || it->second.stored!=13303556449ull) return {};
+    constexpr pack::Segment section{8029799929ull,8058986474ull,9554370560ull};
+    Bytes bytes(title.pos+48+title.packed-background.pos);
+    if (!pack::read_section(it->second,section,background.pos,bytes.data(),bytes.size(),stop) ||
+        mz_crc32(0,bytes.data(),bytes.size())!=0xa7ee3702u) return {};
+    return bytes;
+}
+
+bool read_art(const Texture& tex,Image& image,const Bytes& section) {
     // 固定到增强版 3.0.1，完整核对记录名、压缩头、布局和纹理描述。
     const auto& [pos,name,packed,check,decoded,tiled,w,h]=tex;
     const auto& tree=pack::catalog().images.at(0);
+    auto read=[&](uint64_t at,void* dst,size_t n) {
+        if(section.empty()) return pack::read(tree,"bf2.ard",at,dst,n);
+        if(at<background.pos || at-background.pos>section.size() ||
+           n>section.size()-(at-background.pos)) return false;
+        std::memcpy(dst,section.data()+(at-background.pos),n);
+        return true;
+    };
     uint32_t header[12]{};
-    if (!pack::read(tree,"bf2.ard",pos,header,sizeof header) ||
+    if (!read(pos,header,sizeof header) ||
         header[0]!=0x31636278 || header[1]!=1 || header[2]!=decoded ||
         header[3]!=packed || header[4]!=check || std::strlen(name)>=28 ||
         std::memcmp(header+5,name,std::strlen(name)+1)) return false;
     Bytes src(header[3]),raw(header[2]);
     mz_ulong len=raw.size();
     const uint32_t desc[]={tiled,4096,w,h,1,1,68,1,10001,0x4d49424c};
-    if (!pack::read(tree,"bf2.ard",pos+sizeof header,src.data(),src.size()) ||
+    if (!read(pos+sizeof header,src.data(),src.size()) ||
         mz_uncompress(raw.data(),&len,src.data(),src.size())!=MZ_OK || len!=raw.size() ||
         std::memcmp(raw.data(),"LAHD",4) ||
         std::memcmp(raw.data()+len-sizeof desc,desc,sizeof desc)) return false;
@@ -270,8 +293,10 @@ bool build(const std::string& dir,const Id& id,std::atomic<unsigned>& progress,c
     struct stat st{};
     if(stop || (mkdir(dir.c_str(),0700) && errno!=EEXIST) ||
        lstat(dir.c_str(),&st) || !S_ISDIR(st.st_mode) || !cache::Directory(dir)) return false;
+    Bytes section;
+    try { section=preview(stop); } catch(const std::bad_alloc&) {}
     Image image;
-    if(!read_art(background,image) || stop) return false;
+    if(stop || !read_art(background,image,section) || stop) return false;
     progress=1;
     auto icon=official_icon();
     if(icon.empty()) icon=crop(image,512,512,350,240,1152,1152);
@@ -284,7 +309,8 @@ bool build(const std::string& dir,const Id& id,std::atomic<unsigned>& progress,c
     Image().swap(image);
     {
         Image logo;
-        if(!read_art(title,logo) || stop) return false;
+        if(!read_art(title,logo,section) || stop) return false;
+        Bytes().swap(section);
         add_logo(bg,logo);
     }
     Bytes dds(dds_size);

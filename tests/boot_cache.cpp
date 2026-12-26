@@ -187,6 +187,25 @@ int main(int argc,char** argv) {
         for (bool disk:{false,true}) {
             Reader r(fd,disk?path+".seek":"");
             Entry file{block*count,0,z.size(),1};
+            // 先从流中间独立解出跨块的 4 字节。普通索引及后续预热不应受到影响。
+            std::atomic<unsigned> stop{};
+            constexpr unsigned i=2182;
+            constexpr uint64_t pos=(i+1)*block-2;
+            constexpr Segment seg{6+4*i,6+4*(i+2),block*i};
+            uint8_t sample[4]{};
+            assert(r.section(file,seg,pos,sample,sizeof sample,stop));
+            assert(sample[0]==i%251 && sample[1]==i%251 &&
+                   sample[2]==(i+1)%251 && sample[3]==(i+1)%251);
+            stop=1;
+            assert(!r.section(file,seg,pos,sample,sizeof sample,stop));
+            stop=0;
+            assert(!r.section(file,seg,seg.base-1,sample,sizeof sample,stop));
+            assert(!r.section(file,seg,file.size-1,sample,sizeof sample,stop));
+            assert(!r.section(file,{seg.start,seg.end-1,seg.base},pos,sample,sizeof sample,stop));
+            assert(!r.section(file,{seg.start,seg.end+4,seg.base},pos,sample,sizeof sample,stop));
+            assert(!r.section(file,{seg.start,seg.end,0},pos,sample,sizeof sample,stop));
+            assert(!r.section(file,{0,seg.end,seg.base},pos,sample,sizeof sample,stop));
+            assert(!r.resident_history() && !r.spilled_history() && !r.warmed());
             assert(r.warm(file,file.size,true));
             for (int i=0;i<5000 && r.warmed()!=file.size;++i)
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));

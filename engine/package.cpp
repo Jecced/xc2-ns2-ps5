@@ -85,6 +85,10 @@ bool module(const std::string& name,std::vector<uint8_t>& out) {
 bool read_linear(const Entry& e,uint64_t pos,void* out,size_t len) {
     return active() && state().reader->main.read(e,pos,out,len);
 }
+bool read_section(const Entry& e,Segment range,uint64_t pos,void* out,size_t len,
+                  const std::atomic<unsigned>& stop) {
+    return active() && state().reader->main.section(e,range,pos,out,len,stop);
+}
 bool read(const Tree& tree,const std::string& name,uint64_t offset,void* out,size_t n) {
     auto i=tree.find(name);
     if (i==tree.end()) return false;

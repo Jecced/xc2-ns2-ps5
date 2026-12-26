@@ -23,6 +23,8 @@ public:
     uint64_t warmed() const;
     uint64_t referenced_history() const;
     bool read(const Entry& e,uint64_t pos,void* out,size_t len);
+    bool section(const Entry& e,Segment range,uint64_t pos,void* out,size_t len,
+                 const std::atomic<unsigned>& stop) const;
     bool grouped(const Entry& e,uint64_t pos,void* out,size_t len,BootCache* cache=nullptr,
                  NupPages* hot=nullptr);
     uint64_t page_hits() const;
