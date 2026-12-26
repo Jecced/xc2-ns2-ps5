@@ -59,25 +59,6 @@ def adapt(path, s, developer=False):
         }''')
     elif name == "svc_memory.cpp":
         s = physical.transaction(s, once)
-    elif name == "thread.cpp" and path.parent.name=="kernel":
-        s = '#include "main_wait.hpp"\n' + once(s,"    occ_tag_main(*t);","""    occ_tag_main(*t);
-    xc::ps5::field_main_id.store(t->id,std::memory_order_relaxed);""")
-    elif name == "kernel_sync.cpp":
-        s = '#include "main_wait.hpp"\n' + s
-        s = once(s,"    int64_t hz = 1, spin = 0,", "    int64_t field_spin = 0, hz = 1, spin = 0,")
-        s = once(s,'        v.stats_s = config_get_int("kernel", "wait_stats", 0);',"""        v.stats_s = config_get_int("kernel", "wait_stats", 0);
-        if (!config_has("kernel","spin_us")) {
-            const auto us=std::clamp<int64_t>(config_get_int("kernel","main_cv_us",0),0,12);
-            v.field_spin=us*v.hz/1000000;
-            NXLOG_I("xc2.pace","main_cv_us=%lld",static_cast<long long>(us));
-        }""")
-        # 复用上游释放全局锁、检查唤醒标记、重新获取锁与处理超时的完整路径。
-        s = once(s, "    const int64_t t0 = stats || wt.spin ? qpc_now() : 0;",
-                 """    const auto spin=xc::ps5::wait_ticks(wt.spin,wt.field_spin,
-        t.id!=0 && t.id==xc::ps5::field_main_id.load(std::memory_order_relaxed),kind,timeout_ns);
-    const int64_t t0 = stats || spin ? qpc_now() : 0;""")
-        s = once(s,"if (wt.spin && timeout_ns != 0)", "if (spin && timeout_ns != 0)")
-        s = once(s,"int64_t end = t0 + wt.spin;", "int64_t end = t0 + spin;")
     elif name in ("nvn_gpu.cpp", "api_device.cpp"):
         s = pacing.sync(name, s, once, developer)
     elif name in ("nvn_texprep.h", "nvn_texprep.cpp", "nvn_replay.cpp"):
@@ -452,12 +433,10 @@ bool scan(Node& dir, std::string& msg) {
         gate.synced+=synced;
         xc::ps5::fifo_clock.store(synced,std::memory_order_relaxed);
         gate.fifo=false;
-        static const bool feedback=nxrt::config_get_int("xc2","margin_feedback",0)==1;
         auto* limiter=nxrt::play::limiter();
         const bool playing=xc::ps5::pace_scene(field,event && synced,xc::ps5::ui_paused.load(),
             nxrt::frame_limiter_unpaced(),nxrt::media::is_movie_playing());
-        const int us=std::min(xc::ps5::margin_us(budget,limiter?limiter->effective_fps():0,playing),
-            feedback ? xc::ps5::margin_limit_us.load(std::memory_order_relaxed) : 1500);
+        const int us=xc::ps5::margin_us(budget,limiter?limiter->effective_fps():0,playing);
         gate.finish(synced,us);
         ++gate.frames;
         gate.handed+=gate.release;

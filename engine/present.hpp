@@ -33,7 +33,6 @@ inline uint64_t now() {
 }
 
 class Present {
-    MarginFeedback feedback;
     bool fifo_ready=false;
     Filter filter;
     std::future<bool> loading;
@@ -75,8 +74,6 @@ public:
     void reset(VkDevice dev) {
         fifo_stamp=0;
         fifo_ready=false;
-        feedback={};
-        margin_limit_us=1500;
         want_scene=false;
         monitor.clear_history();
         history.pause();
@@ -311,10 +308,6 @@ public:
             monitor.phases({phase(kHpRenderReplay),phase(kHpRenderGpuWait),phase(kHpRenderSubmit),
                 phase(kHpRenderUpload),phase(kHpRenderPipeline),phase(kHpRenderLockWait),
                 phase(kHpRenderLimiter),phase(kHpRenderAcquire),phase(kHpGameBackpressure),phase(kHpGameSyncWait)});
-            bool regulate=running_method && adaptive && !monitor.paused && monitor.count &&
-                          render_margin_s.load(std::memory_order_relaxed)>0;
-            margin_limit_us.store(feedback.update(regulate,monitor.missed,monitor.limited,monitor.ms[9]),
-                                  std::memory_order_relaxed);
         }
         if (sample && monitor.logging) {
             // 与启动日志使用同一目录，不依赖应用当前工作目录。

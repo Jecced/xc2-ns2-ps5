@@ -11,6 +11,15 @@ def check(work, dev):
     base = port / "ps5base/ps5"
     title = port / "xc2/xc2/src"
     rt = port / "xc2/third_party/fefw-recomp/runtime/src"
+    # 已撤下的旧实验在两种构建中都不能进入高频路径。上游普通等待和帧边界继续生效。
+    for path, keep, removed in [
+        (rt/"kernel/kernel_sync.cpp", "t0 + wt.spin", ("field_spin", "main_cv_us", "wait_ticks(")),
+        (rt/"kernel/thread.cpp", "occ_tag_main(*t)", ("field_main_id",)),
+        (title/"fps/xc2_frame_rate.cpp", 'config_get_int("xc2","render_margin_us",1200)',
+         ("margin_limit_us", "margin_feedback")),
+    ]:
+        code = path.read_text(encoding="utf-8")
+        assert keep in code and not any(k in code for k in removed), (path, dev)
     for path, required, special in [
         (base/"xc3n2_platform_ps5.cpp", ["scePadReadState", "apply_motors"], ["cmd_input.txt", "exit.flag"]),
         (base/"xc3n2_stubs_ps5.cpp", ["home.stalled", "flight.report()"], ["exit.flag"]),

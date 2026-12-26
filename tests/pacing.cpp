@@ -3,7 +3,6 @@
 #include "../engine/scene.hpp"
 #include "../engine/cue_sync.hpp"
 #include "../engine/render_budget.hpp"
-#include "../engine/main_wait.hpp"
 #include "../engine/tone_cache.hpp"
 #include <cassert>
 #include <cstdio>
@@ -24,12 +23,6 @@ int main() {
     cue.begin(true); cue.play(1); assert(cue.ready(0x85,0x80000000));
     cue.note_post(); cue.submit(); assert(!cue.finish());
     cue.submit(); cue.note_post(); assert(cue.finish()); assert(!cue.finish());
-    assert(ps5::wait_ticks(0,8,true,2,-1)==8);
-    assert(ps5::wait_ticks(7,8,true,2,-1)==7);
-    assert(!ps5::wait_ticks(0,8,false,2,-1));
-    assert(!ps5::wait_ticks(0,8,true,1,-1));
-    assert(!ps5::wait_ticks(0,8,true,2,0));
-    assert(!ps5::wait_ticks(0,8,true,2,10000));
     constexpr float tick60=1.f/60;
     assert(ps5::pace_scene(false,true,false,false,false));
     assert(ps5::pace_scene(true,false,false,false,false));
@@ -83,17 +76,7 @@ int main() {
     assert(!gate.fill_gap(true,false));
     gate.begin();
     assert(!gate.continuous);
-    ps5::MarginFeedback feedback;
-    assert(feedback.update(true,0,0,0.5)==1200);
-    assert(feedback.update(true,0,0,0.5)==1250);
-    assert(feedback.update(true,0,0,1.3)==1250);
-    assert(feedback.update(true,3,0,1.3)==1050);
-    assert(feedback.update(true,0,1,1.0)==950);
-    for (int i=0;i<50;++i) feedback.update(true,0,0,2.0);
-    assert(feedback.cap==600);
-    for (int i=0;i<50;++i) feedback.update(true,0,0,0.2);
-    assert(feedback.cap==1500);
-    assert(feedback.update(false,0,0,0)==1500 && feedback.cap==1200);
+    // 余量只由场景、目标刷新率和用户预算决策，补帧延迟不改变下一次节拍。
     assert(ps5::margin_us(1200,59.94,true)==1200);
     assert(!ps5::margin_us(1200,60,false) && !ps5::margin_us(1200,30,true));
     assert(!ps5::margin_us(1200,0,true) && !ps5::margin_us(1200,120,true));
