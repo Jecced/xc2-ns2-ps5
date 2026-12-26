@@ -9,9 +9,25 @@ inline string vector_math(uint32_t w) {
     auto dst=vec(w&31),src=vec((w>>5)&31);
     auto loop=[](unsigned n){return "; for (int k = 0; k < "+to_string(n)+"; k++) r.";};
     auto finish="; "+dst+" = r; }";
+    const auto narrow=w&0xbf3ffc00;
+    const bool sat=narrow==0x0e214800 || narrow==0x2e212800;
+    const unsigned imm=(w>>16)&127;
+    const bool shift=(w&0xbf80f400)==0x0f008400;
+    if((sat && size<3) || (shift && imm>=8 && imm<64)) {
+        const unsigned bits=8u<<(sat?size:std::bit_width(imm)-4),count=64/bits;
+        auto n=to_string(bits),wide=to_string(bits*2);
+        const bool sign=sat && !u;
+        auto type=(sign?"int":"uint")+n+"_t";
+        auto begin="{ V128 S = "+src+"; V128 r = "+(q?dst:"nx::vzero()")+loop(count)+
+                   (sign?"s":"u")+n+"["+to_string(q?count:0)+" + k] = "+type+"(";
+        if(sat) return begin+"nx::sat<"+type+">(int64_t(S.s"+wide+"[k])))"+finish;
+        auto src64="uint64_t(S.u"+wide+"[k])",amount=to_string(bits*2-imm);
+        auto expr=src64+" >> "+amount;
+        if(w&2048) expr="(("+expr+") + (("+src64+" >> ("+amount+" - 1)) & 1))";
+        return begin+expr+")"+finish;
+    }
     const auto fixed=w&0xff80fc00;
     if((fixed&0xbfffffff)==0x0f00fc00 || (fixed&0xbfffffff)==0x0f00e400) {
-        const unsigned imm=(w>>16)&127;
         if(imm<32 || (imm>=64 && !q)) return {};
         const unsigned bits=imm>=64?64:32;
         auto n=to_string(bits),scale=decimal(std::ldexp(1.0,2*bits-imm));

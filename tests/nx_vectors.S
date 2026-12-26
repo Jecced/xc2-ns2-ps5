@@ -50,3 +50,9 @@ sqdmulh v4.4h, v4.4h, v5.4h
 sqrdmulh v5.4s, v5.4s, v6.s[2]
 shadd v7.4s, v7.4s, v8.4s
 shsub v8.4s, v7.4s, v8.4s
+sqxtn v0.4h, v1.4s
+sqxtn2 v0.8h, v1.4s
+sqxtun v1.4h, v1.4s
+shrn v2.4h, v3.4s, #16
+rshrn2 v2.8h, v3.4s, #16
+rshrn v3.2s, v3.2d, #32
