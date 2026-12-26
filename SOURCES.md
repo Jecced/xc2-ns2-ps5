@@ -28,5 +28,6 @@
 ## 首启依赖（第 178～182 批）
 
 - [XC2 增强版的提取器](https://github.com/weile10000/xc2-ns2-recomp/blob/1e1c3e2264b5ec66dbea72978fe20acb41ade0e0/tools/shader/cache/extract_embedded.py)提供归档、NDSR 与主程序的候选识别和配对规则。C++ 实现复用运行时的着色器标识与 LZ4 解码、同一份 miniz 和现有 Tegra 排列转换、BC7 编码器。
-- [Savage Wind 主机编译器](https://github.com/bizkut/SavageWindRecomp/blob/ps5-v0.2.1/runtime/gamecode_compile.cpp)的输入为三个模块，生成代码使用其自己的调用约定。当前只参考流程。XC2 的七模块转换器和 [Ampere 着色器转换器](https://github.com/weile10000/xc2-ns2-recomp/tree/1e1c3e2264b5ec66dbea72978fe20acb41ade0e0/third_party/fefw-recomp/tools/shaders/harness) 尚未在 PS5 上运行。
+- [Savage Wind 主机编译器](https://github.com/bizkut/SavageWindRecomp/blob/ps5-v0.2.1/runtime/gamecode_compile.cpp)的输入为三个模块，生成代码使用其自己的调用约定。本项目以 XC2 自身的 ABI 登记七个模块，着色器绑定规则参照 [XC2 增强版的转换器](https://github.com/weile10000/xc2-ns2-recomp/tree/1e1c3e2264b5ec66dbea72978fe20acb41ade0e0/third_party/fefw-recomp/tools/shaders/harness)。独立入口使用 [Savage Wind 的固定提交](https://github.com/bizkut/SavageWindRecomp/tree/9abe0fb672ad3394cef85037640ef05edefb1183) 中的通用生成器和图形转换代码。运行时链接器的三个文件由 `adapt_link.py` 逐一核对源码摘要。
+- 指针认证采用 [QEMU v9.2.0 的实现](https://github.com/qemu/qemu/blob/v9.2.0/target/arm/tcg/pauth_helper.c)。`tools/prepare-pauth.sh` 验证源文件并在构建目录中保留作者和 LGPL-2.1-or-later 声明。发布前应一并核对所链接组件的许可证、源码提供方式和版本。编译工具还使用 LLVM/Clang 18.1.8、Capstone 5.0.9、shaderc 与 zstd 1.5.7。
 - 新安装桌面登记调用方式参考[应用登记示例](https://github.com/itsPLK/ps5-payload-manager/blob/main/src/app_installer.c)。本项目只针对自身标题目录，未引入外部安装器、系统数据库写入或提权流程。
