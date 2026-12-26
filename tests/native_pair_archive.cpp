@@ -36,7 +36,7 @@ int main(int argc,char** argv) try {
             }
             auto raw=read_inputs(stop);
             if(mode=="invalid") raw[0].back()^=1;
-            data.prepare(raw,argv[2],header,progress[i],stop,5,&ready);
+            data.prepare(raw,argv[2],header,progress[i],stop,titleWorkers,&ready);
             return data.objects.size()==NativeCache::count;
         } catch(const std::exception& e) {
             std::fprintf(stderr,"stage %u: %s\n",i,e.what());

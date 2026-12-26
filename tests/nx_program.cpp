@@ -48,7 +48,7 @@ int main(int argc,char** argv) try {
                 return std::strcmp(static_cast<const char*>(context),"seal")!=0;
             };
             const auto stats=program.prepare(argv[2],prefix,pass,api,{const_cast<char*>(pass),allocate,release},
-                                             progress,stop,5,protect);
+                                             progress,stop,titleWorkers,protect);
             assert(stats.functions==110631 && stats.resumes==742 && stats.bytes>0);
             assert(stats.hits==104 && stats.direct && !stats.repaired);
             assert(stats.read_ms>=0 && stats.prepare_ms>=0 && stats.link_ms>=0 && stats.bind_ms>=0);

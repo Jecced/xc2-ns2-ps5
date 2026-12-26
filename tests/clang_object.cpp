@@ -17,14 +17,30 @@ int main() {
         extern "C" int probe(){return size();})";
     using namespace xc::compiler;
     // 第一片主动等待第四片，确认后面的任务能先执行，结果仍按提交顺序返回。
-    for(auto count:{0u,6u}) {
-        try {OrderedJobs<int,5> invalid(count); assert(false);}
+    for(auto count:{0u,maxNativeWorkers+1}) {
+        try {open_native_workers(count,[](unsigned){assert(false);}); assert(false);}
         catch(const std::invalid_argument&) {}
+        try {OrderedJobs<int,maxNativeWorkers> invalid(count); assert(false);}
+        catch(const std::invalid_argument&) {}
+    }
+    {
+        std::vector<unsigned> attempts;
+        assert(open_native_workers(7,[&](unsigned n) {
+            attempts.push_back(n);
+            if(n>3) throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again));
+        })==3 && (attempts==std::vector<unsigned>{7,5,3}));
+        assert(open_native_workers(2,[](unsigned) {
+            throw std::system_error(std::make_error_code(std::errc::not_enough_memory));
+        })==1);
+        try {
+            open_native_workers(7,[](unsigned){throw std::system_error(std::make_error_code(std::errc::invalid_argument));});
+            assert(false);
+        } catch(const std::system_error& e){assert(e.code()==std::errc::invalid_argument);}
     }
     {
         std::promise<void> release;
         auto future=release.get_future();
-        OrderedJobs<int,5> ordered(2);
+        OrderedJobs<int,maxNativeWorkers> ordered(2);
         ordered.submit([&]{return future.wait_for(std::chrono::seconds(5))==std::future_status::ready?1:0;});
         ordered.submit([]()->int{throw std::runtime_error("expected");});
         ordered.submit([]{return 3;});
@@ -82,7 +98,7 @@ int main() {
     std::array<uint8_t,32> expected{};
     for(unsigned pass=0;pass<4;++pass) {
         NativeProducts products(progress,stop,3,pass==3);
-        NativeJobs jobs(tmp,header,pass==0?1:pass==3?5:3,&products);
+        NativeJobs jobs(tmp,header,pass==0?1:pass==3?maxNativeWorkers:3,&products);
         jobs.submit("int alpha(){return 1;}");
         jobs.submit("int beta(){return 2;}");
         jobs.submit("int gamma(){return 3;}");
