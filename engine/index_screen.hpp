@@ -87,6 +87,15 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
             ++painted;
         }
     });
+    auto present=[&] {
+        nxrt::diag_progress();
+        nxrt::gfx::FrameInfo frame{};
+        if(!renderer.begin_frame(&frame)) return false;
+        const auto before=painted;
+        renderer.end_frame();
+        ++frames;
+        return painted>before;
+    };
     unsigned last=setup.count,nextMark=10,nextGraphics=10;
     auto changed=start;
     for (;;) {
@@ -126,14 +135,30 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
             indexing?double(plan.scanned()):double(done),indexing?double(plan.total):double(count),
             duration<double>(now-start).count(),finished && !failed,failed,step,zh,done,count,
             duration<double>(now-changed).count(),setup.blocked(),paired,graphics};
-        nxrt::diag_progress();
-        nxrt::gfx::FrameInfo frame{};
-        if (renderer.begin_frame(&frame)) {
-            renderer.end_frame();
-            ++frames;
-        }
+        present();
         if (finished) {
-            if (painted) std::this_thread::sleep_for(milliseconds(failed?1100:320));
+            if(!painted) break;
+            if(v.blocked) {
+                std::this_thread::sleep_for(milliseconds(1100));
+                break;
+            }
+            // 非致命提示也要留出阅读时间。设备暂停时只短暂重试，不能卡住主线程。
+            if(failed) std::this_thread::sleep_for(milliseconds(1100-fade_ms));
+            const auto begin=steady_clock::now(),end=begin+milliseconds(fade_ms);
+            bool black=false;
+            const auto before=painted;
+            for(;;) {
+                const auto tick=steady_clock::now();
+                nxrt::platform::pump_events();
+                if(nxrt::platform::quit_requested()) { plan.stop=1; break; }
+                v.blackout=fade_alpha(duration_cast<microseconds>(tick-begin).count());
+                black=present() && v.blackout==255;
+                if(black || tick>=end+milliseconds(100)) break;
+                const auto next=tick+microseconds(16667);
+                std::this_thread::sleep_until(tick<end?std::min(next,end):next);
+            }
+            NXLOG_I("package","handoff fade frames=%u black=%d elapsed_us=%lld",painted-before,int(black),
+                    (long long)duration_cast<microseconds>(steady_clock::now()-begin).count());
             break;
         }
         std::this_thread::sleep_until(now+milliseconds(33));

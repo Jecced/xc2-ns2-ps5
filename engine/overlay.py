@@ -3,6 +3,9 @@
 
 def overlay(ps5, nx, once):
     ps5 = '#include "package.hpp"\n#include "home_art.hpp"\n' + ps5
+    # 启动署名从第一帧游戏输出开始计时，完整保留上游的显示、淡出和原文。
+    ps5 = once(ps5, '    if (!s.toast_done) {',
+               '    if (!s.toast_done && !xc::pack::preparing.load()) {')
     ps5 = once(ps5, '    const bool show_hud = (s.hud_pos > 0);',
                '    const bool show_hud = (s.hud_pos > 0) && !xc::pack::preparing.load();')
     ps5 = once(ps5, '    att.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;',

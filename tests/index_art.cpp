@@ -8,6 +8,17 @@ int main(int argc,char** argv) {
     static_assert(chinese_system(0,10) && chinese_system(0,11));
     static_assert(!chinese_system(-1,11) && !chinese_system(0,1) && !chinese_system(0,0));
     static_assert(!chinese_system(0,-1));
+    static_assert(fade_alpha(-1)==0 && fade_alpha(0)==0 && fade_alpha(160000)==128);
+    static_assert(fade_alpha(319999)==254 && fade_alpha(320000)==255 && fade_alpha(500000)==255);
+    for(int hz:{24,30,60,120}) {
+        int last=0;
+        for(int frame=0;frame<=hz;++frame) {
+            int us=frame*1000000/hz;
+            int alpha=fade_alpha(us);
+            assert(last<=alpha && (alpha==255)==(us>=fade_ms*1000));
+            last=alpha;
+        }
+    }
     assert(argc==2);
     ImGui::CreateContext();
     auto& io=ImGui::GetIO();
@@ -55,6 +66,22 @@ int main(int argc,char** argv) {
             ++images;
         }
         assert(images==unsigned(cover!=0));
+    }
+    // 渐变的最后一次绘制覆盖整个输出，包括非 16:9 两侧，不提交背景纹理。
+    for(int h:{720,1080,1440,2160}) for(ImTextureID cover:{0,7}) {
+        io.DisplaySize={float(h*2),float(h)};
+        ImGui::NewFrame();
+        auto v=states[2];
+        v.blackout=255;
+        draw(*ImGui::GetForegroundDrawList(),font,io.DisplaySize.x,io.DisplaySize.y,v,cover);
+        ImGui::Render();
+        const auto* data=ImGui::GetDrawData();
+        assert(data->Valid && data->TotalIdxCount==6 && data->TotalVtxCount==4);
+        const auto& buf=data->CmdLists[0]->VtxBuffer;
+        for(const auto& vert:buf) assert(vert.col==IM_COL32(0,0,0,255));
+        assert(buf[0].pos.x==0 && buf[0].pos.y==0);
+        assert(buf[2].pos.x==io.DisplaySize.x && buf[2].pos.y==io.DisplaySize.y);
+        assert(data->CmdLists[0]->CmdBuffer[0].GetTexID()!=7);
     }
     ImGui::DestroyContext();
 }

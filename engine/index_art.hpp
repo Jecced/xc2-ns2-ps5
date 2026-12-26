@@ -19,11 +19,26 @@ struct View {
     bool blocked=false;
     bool paired=false;
     unsigned graphics=0;
+    uint8_t blackout=0;
 };
+
+// 复用原先的完成停留时间。按单调时钟计算透明度，在 30、60 和 120 Hz 下时长相同。
+inline constexpr int fade_ms=320;
+inline constexpr uint8_t fade_alpha(int64_t us) {
+    if(us<=0) return 0;
+    if(us>=fade_ms*1000) return 255;
+    const double t=double(us)/(fade_ms*1000);
+    return uint8_t(std::clamp(int(255*t*t*(3-2*t)+.5),1,254));
+}
 
 // 热启动复用本地桌面封面。首次启动或封面不可用时使用独立绘制的云海。
 inline void draw(ImDrawList& d,ImFont* font,float width,float height,const View& v,ImTextureID cover=0) {
     using C=ImU32;
+    if(v.blackout==255) {
+        // 交接帧只提交全屏黑色，不再引用随即要回收的封面。
+        d.AddRectFilled({0,0},{width,height},IM_COL32(0,0,0,255));
+        return;
+    }
     const float s=std::min(width/1920.f,height/1080.f);
     const float t=static_cast<float>(v.seconds);
     const auto pt=[&](float x,float y){return ImVec2(width*.5f+(x-960)*s,height*.5f+(y-540)*s);};
@@ -206,5 +221,6 @@ inline void draw(ImDrawList& d,ImFont* font,float width,float height,const View&
     else
         std::snprintf(str,sizeof str,v.zh?"%u / %u    已用 %.0f 秒":"%u / %u    Elapsed %.0f s",v.item,v.items,v.stage_seconds);
     text(right,901,fit(str,cover?29:34,212),IM_COL32(200,229,242,255),str,true);
+    if(v.blackout) d.AddRectFilled({0,0},{width,height},IM_COL32(0,0,0,v.blackout));
 }
 }

@@ -16,6 +16,8 @@ def check(work, dev):
     assert overlay.index("cb(canvas);") < overlay.index("if (show_toast) s.draw_boot_toast(") < overlay.index("ImGui::Render();")
     assert "auto* draw=ImGui::GetForegroundDrawList();" in overlay
     assert "show_boot_credit" not in overlay and "show_port_credit" not in overlay
+    assert overlay.index("!s.toast_done && !xc::pack::preparing.load()") < overlay.index("s.toast_t0 = now;")
+    assert "elapsed < 3.5" in overlay and "elapsed < 4.5" in overlay
     release = overlay[overlay.index("loading_texture.exchange(0)"):overlay.index("void Overlay::set_picker(")]
     assert release.index("it->ds)!=id") < release.index("wait_idle()") < release.index("RemoveTexture(")
     assert release.index("RemoveTexture(") < release.index("destroy_image(") < release.index("textures.erase(")
