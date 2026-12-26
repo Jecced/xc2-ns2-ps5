@@ -69,7 +69,21 @@ constexpr uint64_t addressMask=bit_mask(0,39);
 constexpr uint64_t authMask=~(addressMask|bit_mask(55,1));
 uint64_t sign_code(uint64_t lr,uint64_t sp,const ARMPACKey& key) {
     if(lr&~addressMask) std::abort();
-    return lr|(pauth_computepac_architected(lr,sp,key,false)&authMask);
+    // 同一进程内密钥不可变，每个线程只缓存完整输入对应的期望值。
+    // 仅复用已有的计算，认证仍逐次比较完整签名，不缓存认证结果。
+    struct Entry {
+        const ARMPACKey* scope=nullptr;
+        uint64_t address=0,modifier=0,expected=0;
+    };
+    constexpr unsigned count=4096;
+    static thread_local Entry table[count]{};
+    const uint64_t slot=(lr>>2) ^ (sp>>4)*0x9e3779b1u;
+    auto& e=table[(slot^(slot>>16))&(count-1)];
+    if(e.scope==&key && e.address==lr && e.modifier==sp)
+        return e.expected;
+    const auto expected=lr|(pauth_computepac_architected(lr,sp,key,false)&authMask);
+    e=Entry{&key,lr,sp,expected};
+    return expected;
 }
 uint64_t verify_code(uint64_t lr,uint64_t sp,const ARMPACKey& key) {
     const auto original=lr&addressMask;

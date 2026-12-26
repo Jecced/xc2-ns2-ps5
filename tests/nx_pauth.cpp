@@ -82,10 +82,23 @@ int main() {
         }
         assert(i==0);
     }
+    // 多轮复用和替换后，不同过程、栈帧和签名域的返回值仍与初次计算完全相同。
+    for(unsigned i=0;i<8192;i++) {
+        const auto frame=sp-16*(i%64),address=lr+4*i;
+        const auto a=xc_pacia(address,frame),b=xc_pacibsp(address,frame);
+        assert(xc_autia(a,frame)==address && xc_autibsp(b,frame)==address);
+        assert(xc_pacia(address,frame)==a && xc_pacibsp(address,frame)==b);
+    }
+    assert(xc_autibsp(saved[0],sp)==lr && xc_pacia(lr,sp)==signed_a);
+    rejects([&]{xc_retab(saved[0]^(1ULL<<48),sp);});
     using Clock=std::chrono::steady_clock;
     constexpr unsigned pairs=100000;
     auto start=Clock::now();
     for(unsigned i=0;i<pairs;i++) xc_retab(xc_pacibsp(lr+4*i,sp),sp);
     double ns=std::chrono::duration<double,std::nano>(Clock::now()-start).count()/pairs;
     std::printf("pairs=%u ns_per_pair=%.1f\n",pairs,ns);
+    start=Clock::now();
+    for(unsigned i=0;i<pairs;i++) xc_retab(xc_pacibsp(lr+4*(i%48),sp),sp);
+    ns=std::chrono::duration<double,std::nano>(Clock::now()-start).count()/pairs;
+    std::printf("reused_pairs=%u ns_per_pair=%.1f\n",pairs,ns);
 }
