@@ -74,3 +74,6 @@ for name in ("source.bin", "programs.bin", "spirv/results.tsv", "spirv.preload.p
 print("四项损坏检查通过")
 PY
 ./test "$input" "$run/cache" warm
+if [[ ${XC_SHADER_RECOVERY:-0} == 1 ]]; then
+    python3 -B "$here/tests/shader_recovery.py" "$run/test" "$input" "$cache"
+fi

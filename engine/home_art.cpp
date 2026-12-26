@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 仅从玩家自己的 3.0.1 归档读取无字标题美术，输出到个人目录。
 #include "home_art.hpp"
+#include "cache_lifecycle.hpp"
+#include <cstdlib>
 #include "package.hpp"
 #include "tegra_tiling.h"
 #include "astc2bc7.h"
@@ -98,8 +100,8 @@ Image crop(const Image& src,int dx,int dy,int left,int top,int width,int height)
     return out;
 }
 bool save(const std::string& path,const void* bytes,size_t size) {
-    auto tmp=path+".part-"+std::to_string(getpid());
-    int fd=open(tmp.c_str(),O_WRONLY|O_CREAT|O_EXCL,0600);
+    auto tmp=path+".part.XXXXXX";
+    int fd=mkstemp(tmp.data());
     if(fd<0) return false;
     size_t i=0;
     while(i<size) {
@@ -134,20 +136,25 @@ bool valid(const std::string& path,size_t size,uint32_t crc) {
 }
 }
 bool ready(const std::string& dir,const Id& id) {
+    if(!cache::Directory(dir)) return false;
     Record r{};
     int fd=open((dir+"/art-v1.bin").c_str(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
     if(fd<0) return false;
     struct stat st{};
     bool ok=!fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_size==sizeof r && pack::fetch(fd,0,&r,sizeof r);
     close(fd);
-    return ok && r.schema==1 && r.id==id && r.png_size>32 && r.png_size<(2u<<20) &&
+    ok=ok && r.schema==1 && r.id==id && r.png_size>32 && r.png_size<(2u<<20) &&
         valid(dir+"/icon0.png",r.png_size,r.png_crc) &&
         valid(dir+"/pic0.dds",dds_size,r.dds_crc) && valid(dir+"/pic1.dds",dds_size,r.dds_crc);
+    if(ok) cache::discard_temporary(dir,[](std::string_view name) {
+        return name=="icon0.png" || name=="pic0.dds" || name=="pic1.dds" || name=="art-v1.bin";
+    });
+    return ok;
 }
 bool build(const std::string& dir,const Id& id,std::atomic<unsigned>& progress,const std::atomic<unsigned>& stop) {
     struct stat st{};
     if(stop || (mkdir(dir.c_str(),0700) && errno!=EEXIST) ||
-       lstat(dir.c_str(),&st) || !S_ISDIR(st.st_mode)) return false;
+       lstat(dir.c_str(),&st) || !S_ISDIR(st.st_mode) || !cache::Directory(dir)) return false;
     Image image;
     if(!read_art(image) || stop) return false;
     progress=1;

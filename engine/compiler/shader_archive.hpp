@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// 原包直编供引擎加载的三份文件。提交前一起核对，损坏的旧目录不覆盖、不复用。
+// 原包直编供引擎加载的三份文件。先独立提交和复核，再清理同源且已证实损坏的旧产物。
 #pragma once
 #include "bindings.hpp"
+#include "cache_lifecycle.hpp"
 #include "shader_jobs.hpp"
 #include "shader_sources.hpp"
 #include "package.hpp"
@@ -24,7 +25,7 @@ private:
     static_assert(sizeof(Manifest)==168);
     static bool directory(const std::string& path) {
         struct stat st{};
-        return !lstat(path.c_str(),&st) && S_ISDIR(st.st_mode);
+        return !lstat(path.c_str(),&st) && S_ISDIR(st.st_mode) && cache::Directory(path);
     }
     static bool digest(const std::string& name,off_t limit,Hash& out) {
         int fd=open(name.c_str(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
@@ -94,8 +95,8 @@ private:
             return true;
         }
     };
-public:
-    static bool ready(const std::string& path,const Id& id) {
+    static bool inspect(const std::string& path,const Id& id,bool& damaged) {
+        damaged=false;
         if(!directory(path)) return false;
         int fd=open((path+"/source.bin").c_str(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
         if(fd<0) return false;
@@ -104,28 +105,54 @@ public:
         const bool ok=!fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_size==sizeof value &&
             pack::fetch(fd,0,&value,sizeof value) && value.version==expected.version && value.archive==id;
         close(fd);
-        return ok && describe(path,id,expected) && value==expected;
+        if(!ok || !describe(path,id,expected)) return false;
+        damaged=value!=expected;
+        return !damaged;
+    }
+    void retire(const std::string& root,const cache::ShaderSlots& slots,
+                const std::vector<unsigned>& damaged) noexcept try {
+        if(!slots.complete || (slots.partial.empty() && damaged.empty())) return;
+        cache::Directory lock(root);
+        if(!lock.exclusive()) return;
+        const auto now=std::time(nullptr);
+        for(unsigned n:damaged) {
+            const auto path=cache::ShaderSlots::path(root,n);
+            if(path!=selected && lock.same(root) && cache::discard_shader(root,"shader-nup-"+std::to_string(n),false,now))
+                ++retired;
+        }
+        for(const auto& name:slots.partial)
+            if(lock.same(root) && cache::discard_shader(root,name,true,now)) ++retired;
+    } catch(...) {} // 回收失败不能阻止已有缓存启动。
+public:
+    static bool ready(const std::string& path,const Id& id) {
+        bool damaged=false;
+        return inspect(path,id,damaged);
     }
     std::string selected;
-    unsigned compiled=0;
+    unsigned compiled=0,retired=0;
     bool reused=false;
     bool prepare(const std::string& root,std::atomic<unsigned>& progress,const std::atomic<unsigned>& stop) {
         if(!pack::active() || !directory(root) || !selected.empty() || stop) return false;
         const auto& id=pack::catalog().archive_id;
-        std::string vacant;
-        for(unsigned n=0;n<16;++n) {
-            auto dest=root+"/shader-nup-"+std::to_string(n);
-            struct stat st{};
-            if(lstat(dest.c_str(),&st)) {
-                if(errno==ENOENT && vacant.empty()) vacant=dest;
-            } else if(ready(dest,id)) {
+        // 保留现有编号，即使前 16 个位置全部被占用也能找到已有结果或空位。
+        const cache::ShaderSlots slots(root);
+        std::vector<unsigned> damaged;
+        for(unsigned n:slots.occupied) {
+            if(stop) return false;
+            const auto dest=cache::ShaderSlots::path(root,n);
+            bool corrupt=false;
+            if(inspect(dest,id,corrupt)) {
+                if(stop) return false;
                 selected=dest;
                 progress=100;
                 reused=true;
+                retire(root,slots,damaged);
                 return true;
             }
+            if(corrupt) damaged.push_back(n);
         }
-        if(vacant.empty() || stop) return false;
+        if(stop) return false;
+        const auto vacant=cache::ShaderSlots::path(root,slots.gap);
         Builder build;
         std::vector<shaders::Program> programs;
         shaders::Stats stats;
@@ -137,6 +164,7 @@ public:
                return shaders::write_programs(tmp+"/programs.bin",programs) && seal(tmp,id) && !stop;
            }) || !ready(vacant,id)) return false;
         selected=vacant;
+        if(!stop) retire(root,slots,damaged);
         progress=100;
         return true;
     }

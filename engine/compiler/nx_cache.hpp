@@ -4,8 +4,19 @@
 #include "nx_archive.hpp"
 #include "nx_inputs.hpp"
 #include "nx_build_id.hpp"
+#include "cache_lifecycle.hpp"
 namespace xc::compiler {
 class NativeCache {
+    static void retire(const std::string& root) {
+        cache::discard_temporary(root,[](std::string_view name){
+            if(!name.ends_with(".nxobj")) return false;
+            name.remove_suffix(6);
+            unsigned index;
+            if(name.starts_with("part-")) return cache::number(name.substr(5),index) && index<releaseUnits;
+            for(const auto& item:boot::profiles) if(name==item.name) return true;
+            return false;
+        });
+    }
     static bool load_one(const std::string& path,NativeProducts& products) {
         int fd=open(path.c_str(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
         if(fd<0) return false;
@@ -39,7 +50,7 @@ public:
         if(!objects.empty() || !same_modules(raw)) throw std::runtime_error("invalid program input");
         struct stat st{};
         if(directory.empty() || (mkdir(directory.c_str(),0700) && errno!=EEXIST) ||
-            lstat(directory.c_str(),&st) || !S_ISDIR(st.st_mode))
+            lstat(directory.c_str(),&st) || !S_ISDIR(st.st_mode) || !cache::Directory(directory))
             throw std::runtime_error("cannot open native cache directory");
         // 后续 CPU 工作只访问已验证的内存映像和独立对象文件。
         if(inputsReady && !stop) inputsReady->store(true);
@@ -48,6 +59,7 @@ public:
             if(read(directory,products)) {
                 hits=count;
                 direct=true;
+                retire(directory);
                 objects=std::move(products.objects);
                 return;
             }
@@ -62,6 +74,7 @@ public:
             hits=unsigned(stats.hits+stats.reusedTables);
             if(products.digest()==releaseObjects) {
                 repaired=fresh;
+                retire(directory);
                 objects=std::move(products.objects);
                 return;
             }

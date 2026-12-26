@@ -69,7 +69,7 @@ public:
         path=target;
         if(!vacant()) return false;
         // PS5 的宿主未导出 mkdtemp。mkdir 原子抢占空目录，绝不复用残留内容。
-        for(unsigned i=0;i<64;++i) {
+        for(unsigned i=0;i<4096;++i) {
             auto name=path+".part."+std::to_string(i);
             if(!mkdir(name.c_str(),0700)) {tmp=name;break;}
             if(errno!=EEXIST) return false;
