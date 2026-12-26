@@ -11,6 +11,9 @@
 extern "C" uint64_t xc_pacibsp(uint64_t,uint64_t);
 extern "C" uint64_t xc_autibsp(uint64_t,uint64_t);
 extern "C" void xc_retab(uint64_t,uint64_t);
+extern "C" uint64_t xc_pacia(uint64_t,uint64_t);
+extern "C" uint64_t xc_autia(uint64_t,uint64_t);
+extern "C" uint64_t xc_pacga(uint64_t,uint64_t);
 
 template<class Fn> static void rejects(Fn fn) {
     auto pid=fork();
@@ -37,6 +40,23 @@ int main() {
     rejects([&]{xc_autibsp(saved[0]^(1ULL<<55),sp);});
     rejects([&]{xc_retab(xc_pacibsp(lr+1,sp),sp);});
     rejects([&]{xc_pacibsp(1ULL<<39,sp);});
+    const auto signed_a=xc_pacia(lr,sp);
+    assert(xc_autia(signed_a,sp)==lr);
+    rejects([&]{xc_autia(signed_a^(1ULL<<56),sp);});
+    rejects([&]{xc_pacia(1ULL<<39,sp);});
+    bool separate=false;
+    for(unsigned i=0;i<4;i++) {
+        const auto a=xc_pacia(lr+i*4,sp);
+        if(a!=xc_pacibsp(lr+i*4,sp)) {
+            rejects([&]{xc_autibsp(a,sp);});
+            separate=true;
+            break;
+        }
+    }
+    assert(separate);
+    auto tag=xc_pacga(UINT64_MAX,sp);
+    assert(!(tag&UINT32_MAX) && tag==xc_pacga(UINT64_MAX,sp));
+    std::thread([&]{assert(tag==xc_pacga(UINT64_MAX,sp) && xc_autia(signed_a,sp)==lr);}).join();
     // 用两个独立的栈帧检查错用 SP 的情况，避免单个截断认证码偶然相同。
     for(unsigned i=0;i<2;i++) {
         const auto frame=sp-32*i;
