@@ -138,6 +138,39 @@ int main() {
     Settings s{Method::mihawk, Mode::adaptive, full};
     assert(fg_output_period(119.88) == fg_output_period(59.94));
     assert(fg_output_period(60) == 16666667);
+    // 自适应补帧决策必须随原本的视图走，渲染队列的等待不能再拆下一张短步。
+    for (auto method : {Method::mihawk,Method::lsfg}) {
+        Pacer p;
+        auto settings=s;
+        settings.method=method;
+        assert(p.configure(settings));
+        Decision d{};
+        uint64_t stamp=1;
+        auto run=[&](uint64_t ns,unsigned span,bool pair,bool cut=false,unsigned queued=0) {
+            stamp+=ns;
+            assert(p.begin({stamp,full,queued,false,cut,false,span},d));
+            assert(d.generate==pair);
+            assert(p.finish(true,d.generate));
+        };
+        run(16683333,2,false);
+        run(27200000,1,false);
+        run(12000000,2,true);
+        run(16683333,2,false,true);
+        run(16683333,2,false,false,2);
+        run(50000000,2,false);
+        run(16683333,1,false);
+        assert(p.stats().gen==1 && p.stats().deferred==1);
+        run(16683333,2,false,false,2);
+        run(16683333,1,true);
+        run(16683333,1,false);
+        run(16683333,2,false,false,2);
+        run(16683333,1,false,false,2);
+        run(16683333,1,false);
+        settings.mode=Mode::double_rate;
+        assert(p.configure(settings));
+        run(33333333,1,false);
+        run(33333333,1,true);
+    }
     // 每五张真实帧恰好跨六个周期。较长的第一张应分摊两次刷新，此后不追补短帧。
     for (auto method : {Method::mihawk,Method::lsfg}) {
         Pacer cadence;

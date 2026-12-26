@@ -21,34 +21,40 @@ def sync(name, s, once, developer=False):
     s = once(s, """    if (timeout_ns == 0) return false;
     want_flush(serial);""", """    if (timeout_ns == 0) return false;
     if (g->completed.load() >= serial) return true;""")
-    if not developer: return s
-    s = once(s, '    NXFT("present.call");', """    NXFT("present.call");
-    const auto measured_slot=xc::ps5::consume_slot(window,index);""")
-    s = once(s, "            present_on_render_thread(window, index);", """            xc::ps5::RenderSlotScope scope(measured_slot);
-            present_on_render_thread(window, index);""")
-    return once(s, """    Ref<Window> keep = Ref<Window>::share(window);
+    # 在提交调用处带上对应画面的节拍。重复展示没有新的视图，不能沿用该值。
+    s = '#include "motion_plan.hpp"\n' + s
+    slot = '\n    const auto measured_slot=xc::ps5::consume_slot(window,index);' if developer else ''
+    scope = '            xc::ps5::MotionScope motion(span);\n'
+    if developer: scope += '            xc::ps5::RenderSlotScope scope(measured_slot);\n'
+    capture = ', measured_slot' if developer else ''
+    key = '    NXFT("present.call");'
+    s = once(s, key, key + '\n    const auto span=xc::ps5::planned_span.exchange(0,std::memory_order_relaxed);' + slot)
+    key = '            present_on_render_thread(window, index);'
+    s = once(s, key, scope + key)
+    key = """    Ref<Window> keep = Ref<Window>::share(window);
     {
         std::lock_guard<std::mutex> lk(g->qmu);
         g->queue.push_back([keep, index] {
-            auto release = on_exit""", """    Ref<Window> keep = Ref<Window>::share(window);
-    {
-        std::lock_guard<std::mutex> lk(g->qmu);
-        g->queue.push_back([keep, index, measured_slot] {
-            xc::ps5::RenderSlotScope scope(measured_slot);
-            auto release = on_exit""")
+            auto release = on_exit"""
+    return once(s, key, key.replace('[keep, index]', '[keep, index, span' + capture + ']')
+                          .replace('            auto release', scope + '            auto release'))
 
 
 def motion(s, once):
     """3.0.1 只在实际由显示队列限速的游玩帧校正主循环使用的步长。"""
     key = "        nxrt::fn_register(main_base + 0xba1320, host_vsync_period_301);"
-    return '#include "motion_clock.hpp"\n' + once(s, key, key + """
+    return '#include "motion_clock.hpp"\n#include "motion_plan.hpp"\n' + once(s, key, key + """
         if (fps==60 && main_base==0x7100000000ULL) {
             nxrt::hook_add_inline(main_base+0xbe517c,[](::Ctx* c,uint64_t,void*) {
                 // 不改全局时间、其他线程和按键。未交接、菜单及剧情先丢弃上一段误差。
                 const bool active=xc::ps5::boundary.release && !xc::ps5::game_paused &&
                                   !xc::ps5::in_event && !xc::ps5::ui_paused;
                 auto& dt=c->v[0].f[0];
-                dt=xc::ps5::motion_clock.advance(dt,active);
+                const auto filtered=xc::ps5::motion_clock.advance(dt,active);
+                const auto period=active ? xc::ps5::motion_period.load(std::memory_order_relaxed) : 0;
+                auto& plan=xc::ps5::motion_plan;
+                dt=plan.advance(dt,filtered,period);
+                xc::ps5::planned_span.store(plan.current,std::memory_order_relaxed);
             });
         }""")
 

@@ -23,6 +23,7 @@ struct Sample {
     Size source;
     unsigned queued{};
     bool paired{}, cut{}, repeated{};
+    unsigned span{}; // 0 沿用送显时间，1 或 2 表示本次视图跨过的刷新周期数。
 };
 struct Decision {
     bool capture{}, reset{}, generate{};
@@ -38,13 +39,13 @@ class Pacer {
     FgAdaptive clock{};
     Size source{};
     Decision pending{};
-    bool active{}, repeat{}, history{};
+    bool active{}, repeat{}, history{}, planned_pair{}, retry{};
     Counts counts{};
 public:
     const Counts& stats() const { return counts; }
     void invalidate() {
         fg_adaptive_reset(&clock);
-        history = false;
+        history = planned_pair = retry = false;
     }
     bool configure(Settings next) {
         if (active || (next.method != Method::off && !next.workspace.valid())) return false;
@@ -59,6 +60,7 @@ public:
         active = true;
         repeat = f.repeated;
         pending = {};
+        planned_pair = false;
         if (repeat || !f.source.valid() || !f.ns || settings.method == Method::off) {
             invalidate();
         } else {
@@ -69,6 +71,10 @@ public:
             pending.reset = !history || plan == FG_BYPASS;
             if (pending.reset) ++counts.resets;
             bool need = settings.mode == Mode::double_rate || plan == FG_INSERT;
+            if (settings.mode == Mode::adaptive && (f.span == 1 || f.span == 2) && !pending.reset) {
+                planned_pair = f.span == 2;
+                need = planned_pair || retry;
+            }
             if (need && !pending.reset) {
                 if (fg_adaptive_busy(f.queued, f.paired, settings.low_latency)) {
                     ++counts.deferred;
@@ -92,6 +98,8 @@ public:
             ++counts.deferred;
             fg_adaptive_defer(&clock);
         }
+        // 上一对未能提交时最多顺延一帧。复用现有忙碌判断，不等待下一张交换链图像。
+        retry = planned_pair && !generated;
         history = real && pending.capture;
         if (!history) invalidate();
         return true;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../engine/motion_clock.hpp"
+#include "../engine/motion_plan.hpp"
 #include <cassert>
 #include <cmath>
 #include <limits>
@@ -69,5 +70,76 @@ int main() {
     }
     assert(std::isnan(c.advance(std::numeric_limits<float>::quiet_NaN(),true)));
     assert(std::abs(c.advance(float(p),true)-p)<1e-7);
-    std::puts("镜头时钟通过匀速、速率变化、累计时间、暂停和异常值检查");
+    // 匀速时每张图应该前进接近一个刷新周期，补帧两侧的真实视图前进两个。
+    using namespace xc::ps5;
+    MotionPlan plan;
+    constexpr int64_t refresh=16683333;
+    constexpr double tick=refresh*1e-9;
+    for (double fps : {60.,59.94,57.,55.,53.}) {
+        for (double wobble : {0.,.005}) {
+            c.reset();
+            plan.reset();
+            unsigned history[2]{},pairs=0;
+            raw=applied=0;
+            for (int i=0;i<12000;i++) {
+                float t=float(1./fps+(i%2?wobble:-wobble));
+                float dt=plan.advance(t,c.advance(t,true),refresh);
+                assert(dt>=.016f && dt<=.03275f);
+                assert(plan.current==history[i&1]);
+                history[i&1]=dt>.03f?2:1;
+                if(plan.current==2) ++pairs;
+                raw+=t;
+                applied+=dt;
+                assert(std::abs(raw-applied)<tick+.002);
+            }
+            assert(std::abs(applied-raw)<tick+.002);
+            assert(std::abs((12000+pairs)*tick-raw)<3*tick || (fps==60 && !pairs));
+            if(fps>=59.94) assert(pairs==0);
+        }
+    }
+    // 在负载边界来回波动时不要反复改变调度。高负载时只沿用滤波和原有自适应送显。
+    plan.reset();
+    for (int i=0;i<300;++i) plan.advance(.0196f,.0196f,refresh);
+    assert(plan.saturated && !plan.current);
+    for (int i=0;i<300;++i) {
+        float t=plan.advance(i&1?.0238f:.0138f,.0188f,refresh);
+        assert(plan.saturated && !plan.current);
+        if(i>100) assert(std::abs(t-.0188f)<1e-6);
+    }
+    for (int i=0;i<300;++i) plan.advance(.0175f,.0175f,refresh);
+    assert(!plan.saturated && plan.current);
+    for (int i=0;i<300;++i) {
+        plan.advance(i&1?.0238f:.0138f,.0188f,refresh);
+        assert(!plan.saturated && plan.current);
+    }
+    // 连续运行多次轻重负载切换，跨分支的时间尾差也不能累计。
+    for(int length : {48,100,161,320}) {
+        plan.reset();
+        c.reset();
+        double debt=0;
+        for(int i=0;i<120000;++i) {
+            float t=(i/length%2?.0201f:.0178f)+(i%2?.004f:-.004f);
+            float dt=plan.advance(t,c.advance(t,true),refresh);
+            debt+=double(t)-dt;
+            assert(std::abs(debt)<tick*1.25);
+        }
+    }
+    for (auto hz : {0,8333333,20000000,33333333}) {
+        assert(plan.advance(.023f,.018f,hz)==.018f && !plan.current);
+    }
+    for (float v : {0.f,-.02f,.001f,1.f/30,.034f,.5f,std::numeric_limits<float>::quiet_NaN()}) {
+        for(int i=0;i<4;i++) plan.advance(.022f,.020f,refresh);
+        assert(plan.current);
+        assert(plan.advance(v,.021f,refresh)==.021f && !plan.current);
+        for(int i=0;i<80;i++) plan.advance(.031f,.031f,refresh);
+        assert(plan.advance(.031f,.031f,refresh)==.031f && !plan.current);
+        plan.reset();
+    }
+    {
+        MotionScope first(2);
+        { MotionScope inner(1); assert(rendering_span==1); }
+        assert(rendering_span==2);
+    }
+    assert(!rendering_span);
+    std::puts("镜头时钟通过匀速、速率变化、补帧对齐、累计时间、暂停和异常值检查");
 }

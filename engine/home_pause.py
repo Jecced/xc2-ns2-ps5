@@ -136,6 +136,9 @@ void arm_frame_boundary(uint64_t main_base) {''')
         return once(s, '        bool field=false;', '''        if (home_wait()) {
             xc::ps5::boundary={};
             xc::ps5::motion_clock.reset();
+            xc::ps5::motion_plan.reset();
+            xc::ps5::planned_span=0;
+            xc::ps5::motion_period=0;
         }
         if (!pace_game) return 0;
         bool field=false;''')

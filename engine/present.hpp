@@ -4,6 +4,7 @@
 #include "package.hpp"
 #include "render_budget.hpp"
 #include "movie_budget.hpp"
+#include "motion_plan.hpp"
 #include "filter.hpp"
 #include "nxrt/platform.h"
 #include "nxrt/config.h"
@@ -75,6 +76,7 @@ public:
     }
     void reset(VkDevice dev) {
         fifo_stamp=0;
+        motion_period=0;
         fifo_ready=false;
         want_scene=false;
         monitor.clear_history();
@@ -263,6 +265,9 @@ public:
             } else pair_slot[i]=false;
         }
         monitor.queued=queued;
+        // 已暂停、重复、刚切换视图或尚未具备生成条件时，沿用普通调度。
+        const unsigned span=fifo_ready && active.mode==Mode::adaptive && !cut && camera.valid &&
+                            !in_event.load() ? rendering_span : 0;
         auto before=stats();
         pending=true;
         auto reserve=[&] {
@@ -277,7 +282,7 @@ public:
             signal=r.targets[index].render_done;
             return true;
         };
-        if (!filter.capture(cb,r.cur_slot,image,size,{start,source,queued,paired,cut,repeat},
+        if (!filter.capture(cb,r.cur_slot,image,size,{start,source,queued,paired,cut,repeat,span},
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,clean,
                 [](void* p){return (*static_cast<decltype(reserve)*>(p))();},&reserve,
                 clean ? scene_view : VK_NULL_HANDLE,r.fg_sampled ? r.targets[r.cur_image].view : VK_NULL_HANDLE)) {
@@ -312,7 +317,11 @@ public:
     }
     void end() {
         if (xc::pack::preparing.load()) return;
-        fifo_stamp.store(fifo_ready && base && !repeat ? now() : 0,std::memory_order_relaxed);
+        const bool synced=fifo_ready && base && !repeat;
+        fifo_stamp.store(synced ? now() : 0,std::memory_order_relaxed);
+        const bool adaptive_view=synced && pending && camera.valid && !in_event.load() &&
+                                 active.mode==Mode::adaptive && active.method!=Method::off;
+        motion_period.store(adaptive_view ? fg_output_period(monitor.hz) : 0,std::memory_order_relaxed);
         if (pending) {
             finish(base,sent,pair_wait);
             pending=false;
