@@ -11,7 +11,8 @@
 #include <system_error>
 namespace xc::compiler {
 inline constexpr unsigned maxNativeWorkers=7;
-inline constexpr unsigned titleWorkers=maxNativeWorkers;
+// 主机有八个常驻堆，给另外两个并行的着色器任务留出余量。
+inline constexpr unsigned titleWorkers=6;
 
 // 只在创建空队列时降并发。已经交给编译器的工作不能静默重试。
 template<class Open>
