@@ -14,7 +14,7 @@ inline void track_commit(unsigned mib) {
     if (mib>vamm_peak_mib.load(std::memory_order_relaxed))
         vamm_peak_mib.store(mib,std::memory_order_relaxed);
 }
-// 实机在 6568 MiB 时曾申请失败。给大批量加载留出余量，未使用过的预热上下文也能回收。
+// 实机在 6568 MiB 时曾申请失败。切走 FSR 后回收闲置上下文，给大批量加载留出余量。
 struct IdleFsr {
     bool released=false;
     unsigned inactive=0,last_failures=0;

@@ -287,18 +287,10 @@ bool scan(Node& dir, std::string& msg) {
             }
             blit_out(f, n.sdk[3].img, out, ro);""")
         s = '#include "scene.hpp"\n#include "temporal.hpp"\nextern "C" void fsr3_destroy();\n' + s
-        s = '#include <volk.h>\nextern "C" void xc_fsr_reserve(VkDevice, VkPhysicalDevice, VkExtent2D);\n' + s
         s = 'extern "C" bool xc_fsr_active();\nextern "C" void xc_fsr_retry();\n' + s
         s = once(s, "    Upscaler u = s.upscaler;", """
     static const bool probe = config_get_bool("ps5", "temporal_probe", false);
     if (probe) xc::ps5::probe_temporal();
-    static bool first = true;
-    if (first) {
-        first = false;
-        if (xc::ps5::temporal_mode.load() != 2 && in_img.width == 2560 && in_img.height == 1440 &&
-            out_img.width == 2560 && out_img.height == 1440 && config_get_bool("ps5", "fsr_warm", false))
-            xc_fsr_reserve(device().device(), device().physical(), in_img);
-    }
     const bool cut = xc::ps5::temporal_cut.exchange(false);
     const bool selected = xc::ps5::temporal_dirty.exchange(false);
     if (selected) xc_fsr_retry();

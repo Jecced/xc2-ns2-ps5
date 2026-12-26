@@ -13,6 +13,8 @@ def check(work, dev):
     rt = port / "xc2/third_party/fefw-recomp/runtime/src"
     # 已撤下的旧实验在两种构建中都不能进入高频路径。上游普通等待和帧边界继续生效。
     for path, keep, removed in [
+        (rt/"gfx/nvn/api_dlss_replay.cpp", "if (selected) xc_fsr_retry();", ("fsr_warm", "xc_fsr_reserve")),
+        (port/"ffx/fsr3.cpp", "fsr3_dispatch(", ("xc_fsr_reserve", "reserve ready")),
         (rt/"kernel/kernel_sync.cpp", "t0 + wt.spin", ("field_spin", "main_cv_us", "wait_ticks(")),
         (rt/"kernel/thread.cpp", "occ_tag_main(*t)", ("field_main_id",)),
         (title/"fps/xc2_frame_rate.cpp", 'config_get_int("xc2","render_margin_us",1200)',

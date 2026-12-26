@@ -84,19 +84,5 @@ static bool failed, creation_failed;
 extern "C" bool xc_fsr_active() { return have_ctx; }
 // 仅显式切换后重试创建。运行时异常仍保持停用。
 extern "C" void xc_fsr_retry() { creation_failed = false; }
-// 在场景资源占满显存前建好上下文。仅准备固定尺寸资源，不提交命令或写入历史。
-extern "C" void xc_fsr_reserve(VkDevice dev, VkPhysicalDevice phys, VkExtent2D size) {
-    if (have_ctx) return;
-    Fsr3Dispatch d{};
-    d.dev = dev;
-    d.phys = phys;
-    d.output.width = d.color.width = size.width;
-    d.output.height = d.color.height = size.height;
-    try {
-        if (make_context(&d)) LOG("[fsr3] reserve ready");
-    } catch (...) {
-        LOG("[fsr3] reserve failed");
-    }
-}
 """ + entry)
 (out / "fsr3.cpp").write_text(source, encoding="utf-8")
