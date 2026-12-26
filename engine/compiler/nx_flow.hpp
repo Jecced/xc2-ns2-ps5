@@ -7,6 +7,7 @@ inline constexpr char returnHelpers[]=R"(
 extern "C" uint64_t xc_pacibsp(uint64_t,uint64_t);
 extern "C" uint64_t xc_autibsp(uint64_t,uint64_t);
 extern "C" void xc_retab(uint64_t,uint64_t);
+extern "C" bool xc_local_event(bool);
 )";
 inline string hex_digits(uint64_t a) {
     char buf[16];
@@ -61,7 +62,12 @@ struct Flow {
             return "{ jt = "+reg(rn)+"; goto L_dispatch; }";
         }
         if(w==0xd503201f) return ";";
-        if(w==0xd503205f || w==0xd503203f) return "nx_spin_hint("+to_string(w==0xd503205f)+");";
+        if(w==0xd503203f) return "nx_spin_hint(0);";
+        if(w==0xd50320bf) return "xc_local_event(true);";
+        if(w==0xd503205f) return "if (!xc_local_event(false)) nx_spin_hint(1);";
+        // 静态编译的代码只执行链接器登记的目标。对映射的来宾存储刷新对应缓存行。
+        if((w&0xffffffe0u)==0xd50b7e20 || (w&0xffffffe0u)==0xd50b7520)
+            return "__builtin_ia32_clflush((const void*)"+reg(rt)+");";
         if((w&0xffe0001f)==0xd4000001) return "guest_svc(c, 0x"+hex_digits((w>>5)&65535)+");";
         if((w&0xffe0001f)==0xd4200000) return "guest_trap(\"brk\", "+literal(pc)+");";
         switch(w&0xffffffe0u) {

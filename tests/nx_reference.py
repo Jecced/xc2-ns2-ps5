@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""仅供私有目录内生成对照。旧版无法表示认证语义，用汇编器核对过的三个指令补充期望值。"""
+"""仅供私有目录内生成对照。使用汇编器核对的独立期望值补充旧版缺少的语义。"""
 from pathlib import Path
 import sys
 
@@ -9,6 +9,15 @@ auth = {
     0xd50323ff: "c->x[30] = xc_autibsp(c->x[30], c->x[31]);",
     0xd65f0fff: "return xc_retab(c->x[30], c->x[31]);",
 }
+
+
+events = {
+    0xd50320bf: "xc_local_event(true);",
+    0xd503205f: "if (!xc_local_event(false)) nx_spin_hint(1);",
+    0xd50b7e2a: "__builtin_ia32_clflush((const void*)c->x[10]);",
+    0xd50b752a: "__builtin_ia32_clflush((const void*)c->x[10]);",
+}
+extended = auth | events
 
 
 def build():
@@ -23,8 +32,8 @@ def build():
     original = program.Lifter.lift
 
     def checked(self, word, pc):
-        if word in auth:
-            return auth[word]
+        if word in extended:
+            return extended[word]
         return original(self, word, pc)
 
     program.Lifter.lift = checked

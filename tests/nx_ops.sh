@@ -29,13 +29,18 @@ stmts = subprocess.check_output(["./ops"], input=rows, text=True).splitlines()
 assert len(words) == len(stmts) and all(stmts)
 assert subprocess.check_output(["./ops"], input="1000 10000\n1004 2000000\n", text=True) == "\n\n"
 with open("vectors.cpp", "x", encoding="utf-8", newline="\n") as f:
+    f.write('extern "C" bool xc_local_event(bool);\n')
     for i, stmt in enumerate(stmts):
         f.write(f'extern "C" void op_{i}(Ctx* c) {{ {stmt} }}\n')
 PY
 clang++-18 -std=c++20 -mcx16 -O1 -fwrapv -fsanitize=undefined -fno-sanitize-recover=all -I"$nx/include" \
-    -I. "$here/tests/nx_vectors.cpp" -o vectors
+    -I. "$here/tests/nx_vectors.cpp" "$here/engine/compiler/nx_event.cpp" -pthread -o vectors
+"$sdk/bin/prospero-clang++" -std=c++20 -O2 -c "$here/engine/compiler/nx_event.cpp" -o event.o
 ./vectors
 "$previous/check" "$previous/headers.cpp" vectors.cpp vectors-ps5.o
+ld.lld-18 -r vectors-ps5.o event.o -o joined.o
+llvm-nm-18 --undefined-only joined.o > external.txt
+if grep -w xc_local_event external.txt; then exit 6; fi
 if [[ -n ${XC_EXEFS:-} ]]; then
     python3 -B "$here/tests/nx_ops.py" "$run/ops" "$nx" "$XC_EXEFS" "$@"
 fi

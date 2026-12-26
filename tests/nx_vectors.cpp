@@ -2,6 +2,7 @@
 #include <nxrecomp/cxx.h>
 #include "vectors.cpp"
 #include <cassert>
+#include <thread>
 static unsigned failures;
 static uint64_t trap_address=0;
 extern "C" void guest_trap(const char* reason,uint64_t pc) {
@@ -191,4 +192,18 @@ int main() {
     c->v[8].s32[2]=1; c->v[8].s32[3]=-1;
     op_108(c);
     assert(c->v[20].s64[0]==INT64_MIN && c->v[20].s64[1]==INT64_MAX);
+    c->x[10]=base;
+    data[2]=17;
+    op_109(c); op_110(c);
+    assert(data[2]==17 && c->x[10]==base);
+    static unsigned hints[2]{};
+    nx_spin_hook=[](int kind){assert(kind==0 || kind==1);++hints[kind];};
+    op_111(c); op_111(c);
+    std::thread([]{Ctx other{};op_112(&other);}).join();
+    assert(hints[1]==1);
+    op_113(c); op_112(c);
+    assert(hints[0]==1 && hints[1]==1);
+    op_112(c);
+    assert(hints[1]==2);
+    nx_spin_hook=nullptr;
 }

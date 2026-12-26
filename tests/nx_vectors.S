@@ -110,3 +110,8 @@ cmle v17.4s, v8.4s, #0
 fcvtas v18.4s, v1.4s
 uqxtn v19.4h, v8.4s
 saddw2 v20.2d, v10.2d, v8.4s
+dc civac, x10
+ic ivau, x10
+sevl
+wfe
+yield
