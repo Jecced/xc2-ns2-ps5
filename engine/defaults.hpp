@@ -2,6 +2,7 @@
 #pragma once
 #include "nxrt/config.h"
 #include "resolution.hpp"
+#include "menu_defaults.hpp"
 #include "temporal.hpp"
 #include "target.hpp"
 namespace xc::ps5 {
@@ -11,6 +12,7 @@ inline void apply_defaults(bool native=false) {
     auto fallback=[](const char* group,const char* key,const char* value) {
         if (!config_has(group,key)) config_set(group,key,value);
     };
+    if (native) for (auto item:menu_defaults) fallback(item.section,item.key,item.value);
     fallback("xc2","fps","60");
     select_temporal(int(config_get_int("ps5","temporal_mode",1)),
                     int(config_get_int("ps5","anti_ghost",2)));
@@ -35,20 +37,13 @@ inline void apply_defaults(bool native=false) {
     fallback("nvn","present_interval_hz",config_get_int("xc2","fps",60)==60?"60":"30");
     // 独立原包版即使缺安装模板也采用同一套首启参数。已有设置（包括自动分辨率）优先。
     if (native) {
-        fallback("system","language","auto");
         fallback("fs","require_nup","true");
         fallback("am","operation_mode","docked");
         fallback("am","resolution","1920x1080");
         fallback("gfx","present_mode","fifo");
-        fallback("xc2","nav_overlay","false");
-        fallback("nvn","present_ahead","1");
-        fallback("nvn","acquire_wait","true");
-        fallback("nvn","snapshot_instances","true");
         fallback("nvn","gpl","false");
-        fallback("nvn","prewarm_boot","true");
         fallback("nvn","async_pipeline_threads","1");
         fallback("nvn","tex_prep_mb","32");
-        fallback("ps5","fps_hud_pos","0");
         fallback("media","video_decoder","library");
         fallback("media","movie_timer_poke","1");
         fallback("media","movie_pts_wallclock","0");

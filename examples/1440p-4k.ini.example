@@ -20,6 +20,9 @@ res_class = 2
 native_w = 2560
 native_h = 1440
 nav_overlay = false
+nav_mode = 1
+party_switch = false
+dual_aegis = false
 
 [nvn]
 present_ahead = 1
@@ -36,15 +39,26 @@ pause_on_home = true
 first_use_parts = true
 fps_hud_pos = 0
 show_frametime = true
-debug_log = false
+compact_hud = true
+debug_log = true
 detailed_log = false
 temporal_mode = 1
 anti_ghost = 2
 vibration = 100
+button_layout = 2
 framegen = 0
 adaptive = true
 low_latency = true
 split_hud = true
+landmark_hint = false
+nav_banner = false
+
+[upscale]
+mode = fsr1
+sharpness = 0.8
+
+[audio]
+volume = 1.0
 
 [media]
 video_decoder = library

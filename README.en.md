@@ -21,7 +21,7 @@ Use an environment that already supports folder applications. Check your archive
 1. Place one complete 3.0.1 enhanced-edition NUP directly in `/data/xc2-ns2-ps5/`. Spaces, Chinese filenames and any capitalization of `.nup` work. The runtime only searches this directory. If several files match, it checks `input.nup` first.
 2. Keep the console running while the two preparation bars advance. Allow several minutes and leave free storage for local caches. Later starts reuse verified results, even if you rename the same file. When upgrading from an earlier test build, the runtime automatically replaces outdated shaders that could turn surfaces black. Leave the cache in place.
 3. The installer uses an original placeholder. On first run, the runtime tries to prepare the home icon and background from your copy and requests a refresh. It preserves custom images. If the X2 placeholder persists, close the game and register the same folder again with your application manager. Keep the installation in place. The game can start even when the home refresh service is unavailable.
-4. Defaults are 2560×1440 rendering, 3840×2160 output, TAAU with medium ghosting reduction and a 60 FPS target. Frame generation, performance overlay, navigation and built-in assists start off. Setup and settings use Simplified Chinese for Chinese system languages and English otherwise.
+4. Defaults are 2560×1440 rendering, 3840×2160 output, TAAU with medium ghosting reduction and a 60 FPS target. Frame generation, the performance overlay, navigation and built-in assists start off. Standard performance logs are on and detailed logs are off. Setup and settings use Simplified Chinese for Chinese system languages and English otherwise.
 
 Default saves live in `/data/xc2-ns2-ps5/save/`. Player settings live in `/data/xc2-ns2-ps5/xc2ns2.ini`. If you selected another save directory, back it up separately. The complete read index alone is about 7.9 MiB. Compiled objects, shaders, audio, artwork and read caches use additional space. New scenes can still create pipelines on demand.
 
@@ -30,7 +30,7 @@ Default saves live in `/data/xc2-ns2-ps5/save/`. Player settings live in `/data/
 | Task | Control |
 | --- | --- |
 | Open settings and pause | **Click and hold the touchpad for about 0.65 seconds.** A short click opens the map. Options opens the game's own menu. |
-| Navigate settings | L1 / R1 switch tabs. Use the D-pad or left stick, × to confirm and ○ to go back. Choose your gameplay layout under Controller. |
+| Navigate settings | L1 / R1 switch tabs. Use the D-pad or left stick, × to confirm and ○ to go back. Gameplay uses Nintendo button positions with PS icons by default (○ confirm, × back). Change these under Controller. |
 | Toggle quest guidance | R1 + touchpad or L1 + touchpad. Quick Settings → Quest guidance also offers the marker and route modes. |
 | Check frame rate | Quick Settings → Performance overlay separates rendered, generated and output FPS. Frame generation has adaptive and low-latency options. |
 | Change graphics | Graphics → Anti-Aliasing & Upscaling offers TAAU, FSR 3.1 or Off. Restart the application to change render resolution. |

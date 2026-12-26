@@ -80,11 +80,14 @@ def template_check(path):
     require("/" not in text and "\\" not in text and ".nup" not in text.lower(), "安装模板含私人路径")
     ini.read_string(text)
     require(not ini.defaults() and set(ini.sections()) == {"system", "fs", "am", "gfx", "xc2",
-            "nvn", "ps5", "media", "threads"}, "安装模板出现额外配置节或缺项")
+            "nvn", "ps5", "media", "threads", "upscale", "audio"}, "安装模板出现额外配置节或缺项")
     require(dict(ini["fs"]) == {"require_nup": "true"} and ini["system"].get("language") == "auto",
             "安装模板必须自动选区且不能指定存档或游戏路径")
-    require(all(ini["ps5"].get(k) == v for k, v in (("debug_log", "false"), ("detailed_log", "false"),
-            ("framegen", "0"), ("fps_hud_pos", "0"))), "安装模板混入个人调试或帧生成选项")
+    require(all(ini["ps5"].get(k) == v for k, v in (("debug_log", "true"), ("detailed_log", "false"),
+            ("framegen", "0"), ("fps_hud_pos", "0"), ("compact_hud", "true"), ("button_layout", "2"))),
+            "安装模板的日志、按键或帧生成默认值有误")
+    require(dict(ini["upscale"]) == {"mode": "fsr1", "sharpness": "0.8"} and
+            dict(ini["audio"]) == {"volume": "1.0"}, "默认锐度或音量有误")
     for section in ini.sections():
         for key in ini[section]:
             require(key != "show_boot_credit", "模板不得控制作者声明")

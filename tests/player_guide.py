@@ -29,6 +29,8 @@ config.read(root / TEMPLATE, encoding="utf-8")
 for section, key, value in (("xc2","native_w","2560"), ("xc2","native_h","1440"), ("xc2","fps","60"),
                             ("xc2","nav_overlay","false"), ("ps5","temporal_mode","1"), ("ps5","anti_ghost","2"),
                             ("ps5","framegen","0"), ("ps5","fps_hud_pos","0"), ("ps5","pause_on_home","true"),
+                            ("ps5","button_layout","2"), ("ps5","debug_log","true"), ("ps5","detailed_log","false"),
+                            ("upscale","mode","fsr1"), ("upscale","sharpness","0.8"), ("audio","volume","1.0"),
                             ("gfx","window_width","3840"), ("gfx","window_height","2160")):
     assert config[section][key] == value, (section, key)
 print("已核对中英文安装步骤、目录、常用按键、版本号、默认配置及本地链接")
