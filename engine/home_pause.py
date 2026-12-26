@@ -133,7 +133,10 @@ void arm_frame_boundary(uint64_t main_base) {''')
         # 老配置可关掉限帧交接，但不能借此关掉设置暂停。
         s = once(s, '    if (!nxrt::config_get_bool("xc2", "frame_boundary", true)) return;',
                     '    static const bool pace_game=nxrt::config_get_bool("xc2", "frame_boundary", true);')
-        return once(s, '        bool field=false;', '''        if (home_wait()) xc::ps5::boundary={};
+        return once(s, '        bool field=false;', '''        if (home_wait()) {
+            xc::ps5::boundary={};
+            xc::ps5::motion_clock.reset();
+        }
         if (!pace_game) return 0;
         bool field=false;''')
     if name == "time.cpp" and path.parent.name == "kernel":

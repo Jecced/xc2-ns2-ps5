@@ -385,6 +385,7 @@ bool scan(Node& dir, std::string& msg) {
     if (v.amp_high>=st.vib[1-hand][1].load()) xc::ps5::high_hz=v.freq_high;
 """ + anchor)
     elif name == "xc2_frame_rate.cpp":
+        s = pacing.motion(s, once)
         s = '#include "detail_log.hpp"\n#include "render_budget.hpp"\n#include "scene.hpp"\n#include "xc2_game_state.h"\n' + s
         # 只在逐帧交接期间延长跟随窗口，减小五帧均值受在途帧抖动和单侧截断的影响。
         s = once(s, "limiter->recent_mean_ms(5, 250.0)",

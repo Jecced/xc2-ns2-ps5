@@ -13,7 +13,9 @@ expected = build(source)
 assert expected.count("sites.assist.emplace") == 3
 assert expected.count("sites.middle.insert") == 6
 assert expected.count("sites.entry.insert") == 82
-assert expected.count("sites.before.insert") == 108
+assert expected.count("sites.before.insert") == 109
+assert expected.count("sites.before.insert(0x7100be517cULL);") == 1
+assert "0x7100be517cULL" in expected.split("case 1:")[0]
 with tempfile.TemporaryDirectory() as tmp:
     directory = Path(tmp)
     for file in source.glob("sites-*.txt"):

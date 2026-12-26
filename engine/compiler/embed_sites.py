@@ -62,6 +62,8 @@ def build(source):
                 raise ValueError("回调地址无效")
             rows.append(f"        sites.{fields[kind]}.insert(0x{addr:x}ULL);")
         if name == "main":
+            # 3.0.1 主循环取回步长后、提交给更新器之前。其他计时和音视频不经过该点。
+            rows.append("        sites.before.insert(0x7100be517cULL);")
             rows.extend(caption_rules())
             for pos, expected in EXPECTED.items():
                 values = ",".join(str(v) for v in bytes.fromhex(expected))

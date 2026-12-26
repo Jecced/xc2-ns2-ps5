@@ -38,6 +38,21 @@ def sync(name, s, once, developer=False):
             auto release = on_exit""")
 
 
+def motion(s, once):
+    """3.0.1 只在实际由显示队列限速的游玩帧校正主循环使用的步长。"""
+    key = "        nxrt::fn_register(main_base + 0xba1320, host_vsync_period_301);"
+    return '#include "motion_clock.hpp"\n' + once(s, key, key + """
+        if (fps==60 && main_base==0x7100000000ULL) {
+            nxrt::hook_add_inline(main_base+0xbe517c,[](::Ctx* c,uint64_t,void*) {
+                // 不改全局时间、其他线程和按键。未交接、菜单及剧情先丢弃上一段误差。
+                const bool active=xc::ps5::boundary.release && !xc::ps5::game_paused &&
+                                  !xc::ps5::in_event && !xc::ps5::ui_paused;
+                auto& dt=c->v[0].f[0];
+                dt=xc::ps5::motion_clock.advance(dt,active);
+            });
+        }""")
+
+
 def turns(name, s, once):
     """隔离运行的按键测试才发布时钟，正式版不插入任何采样入口。"""
     if name == 'xc2_live_input.cpp':

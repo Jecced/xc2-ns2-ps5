@@ -5,5 +5,5 @@
 #include "nx_inputs.hpp"
 namespace xc::compiler {
 inline constexpr unsigned releaseUnits=97;
-inline constexpr auto releaseObjects=digest_from_hex("56d9aa1c8c3281546132a34dba67e295366a20e3ab1147bb475d4bc626b51622");
+inline constexpr auto releaseObjects=digest_from_hex("37776af30200f9b00380b989a5182b938ff219b88cac128a17d221baa4607b08");
 }
