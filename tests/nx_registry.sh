@@ -19,6 +19,7 @@ clang++-18 "${flags[@]}" -fsanitize=undefined -fno-sanitize-recover=all "$here/t
 ./gen "$source" .
 python3 -B - "$ref" "$dir" <<'PY'
 from pathlib import Path
+import ast
 import re
 import subprocess
 import sys
@@ -26,9 +27,15 @@ import sys
 ref, compiler = map(Path, sys.argv[1:])
 pattern = re.compile(r"\{\s*0x([0-9a-f]+)ULL,\s*([fu]_[0-9a-f]+)\s*\}")
 counts = [0, 0]
+symbols = 0
 for index, name in enumerate("main sdk subsdk0 rtld subsdk1 subsdk2 subsdk3".split()):
     actual = Path(name + ".cpp")
-    expected = pattern.findall((ref / name / f"module_{name}.cpp").read_text(encoding="utf-8"))
+    reference = (ref / name / f"module_{name}.cpp").read_text(encoding="utf-8")
+    expected = pattern.findall(reference)
+    entries = re.findall(r'  \{ ("(?:\\.|[^"\\])*"), 0x([0-9a-f]+)ULL, ([01]) \},', reference)
+    observed = Path(name + ".symbols").read_text(encoding="utf-8").splitlines()
+    assert entries and observed == [f"{value} {defined} {ast.literal_eval(label)}" for label, value, defined in entries]
+    symbols += len(entries)
     assert expected and pattern.findall(actual.read_text(encoding="utf-8")) == expected
     obj = Path(name + ".o")
     subprocess.run([compiler / "check", compiler / "headers.cpp", actual, obj], check=True)
@@ -36,6 +43,7 @@ for index, name in enumerate("main sdk subsdk0 rtld subsdk1 subsdk2 subsdk3".spl
     external = {line.split()[0] for line in names.splitlines() if line.split()[1] == "U"}
     assert external == {key for _, key in expected}
     defined = {line.split()[0] for line in names.splitlines() if line.split()[1] == "D"}
+    assert {line.split()[0] for line in names.splitlines() if line.split()[1] == "R"} == {f"xc_native_abi_{index}"}
     tables = {f"xc_native_fns_{index}"}
     if any(key.startswith("u_") for _, key in expected):
         tables.add(f"xc_native_resume_{index}")
@@ -43,5 +51,5 @@ for index, name in enumerate("main sdk subsdk0 rtld subsdk1 subsdk2 subsdk3".spl
     for _, key in expected:
         counts[key.startswith("u_")] += 1
 assert counts == [110631, 1967], counts
-print("registration entries", counts[0], "resume", counts[1])
+print("registration entries", counts[0], "resume", counts[1], "symbols", symbols)
 PY

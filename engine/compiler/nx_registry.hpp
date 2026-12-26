@@ -7,13 +7,16 @@
 #include <stdexcept>
 namespace xc::compiler::nx {
 using AddressMap=std::map<uint64_t,uint64_t>;
+inline constexpr unsigned registryAbi=3;
+static_assert(NXRECOMP_ABI_VERSION==registryAbi);
 inline string registry(unsigned index,uint64_t size,const AddressMap& ranges,const AddressMap& pads) {
     if(index>=std::size(boot::profiles) || !size || size>128*1024*1024 || (size&3) ||
        ranges.empty() || ranges.size()>65536 || pads.size()>65536)
         throw std::invalid_argument("invalid module index or extent");
     const uint64_t base=boot::profiles[index].base;
     const auto suffix=to_string(index);
-    string code,functions="extern \"C\" const FnEntry xc_native_fns_"+suffix+"[]={\n";
+    string code="extern \"C\" const uint32_t xc_native_abi_"+suffix+"="+to_string(registryAbi)+";\n";
+    string functions="extern \"C\" const FnEntry xc_native_fns_"+suffix+"[]={\n";
     for(auto [lo,hi]:ranges) {
         if(lo>=hi || hi>size || ((lo|hi)&3)) throw std::invalid_argument("invalid function range");
         auto id=hex_digits(base+lo);
