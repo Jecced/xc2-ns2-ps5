@@ -7,10 +7,12 @@ def apply(name,s,once):
         return s
     s='#include "overlap.hpp"\n#include "detail_log.hpp"\n'+s
     if name=="api_device.cpp":
+        s=once(s,"namespace be::gpu { bool mirror_capture_on(); }",
+               "namespace be::gpu { bool mirror_capture_on(); void xc_join_present(); }")
         key="    if (slot_serial && wait_on) be::gpu::wait_serial(slot_serial, UINT64_MAX);"
         return once(s,key,key+"""
     xc::flow::wait_us.store(uint32_t(std::chrono::duration_cast<std::chrono::microseconds>(
-        GuestNvnProf::clk::now()-t0).count()),std::memory_order_relaxed);""")
+        GuestNvnProf::clk::now()-t0).count()),std::memory_order_relaxed);\n    be::gpu::xc_join_present();""")
     if name=="nvn_replay.cpp":
         s='#include "scene.hpp"\n'+plan(s,once)
         return once(s,"    ++g_split_since;", """    if (xc::flow::current) ++xc::flow::current->draws;
@@ -33,7 +35,7 @@ def apply(name,s,once):
                     (unsigned long long)w.first,(unsigned long long)w.last,unsigned(w.extent),
                     unsigned(w.replay/w.n),unsigned(w.gpu/w.n),unsigned(w.draws/w.n),w.cuts,w.early,w.saved,w.barriers);
             }""")
-    return split_storage(s,once)
+    return overlap_present(split_storage(s,once),once)
 
 def split_storage(s,once):
     s='#include <stdexcept>\n'+s
@@ -85,3 +87,23 @@ def plan(s,once):
     if(explicit_n<0 && (g_split_since<400 || !cap || xc::ps5::in_event.load(std::memory_order_relaxed))) return;
     const int64_t n=explicit_n>=0 ? explicit_n :
         xc::flow::cutAfter(xc::flow::latest,*xc::flow::current,xc::flow::now()-xc::flow::published,cap);""")
+
+def overlap_present(s,once):
+    s=once(s,'void present(Window* window, int index) {',"""
+void xc_join_present() {
+    if (!g || on_render_thread() || !xc::flow::lead.take()) return;
+    nxrt::HitchTimer ht(nxrt::kHpGameBackpressure);
+    std::unique_lock<std::mutex> lk(g->pmu);
+    g->pcv.wait(lk, [] { return g->presents_pending<=1 || g->dev->device_lost(); });
+}
+
+void present(Window* window, int index) {""")
+    # 提前要求刷新本帧命令，无需等到图像请求入队。绝不把 GPU 完成值改成已录制值。
+    key='        NXFT("present.backpressure");'
+    s=once(s,key,"""        static const bool late=nxrt::config_get_bool("nvn","xc_late_present",true);
+        const bool overlap=late && ahead==1 && !xc::ps5::in_event.load(std::memory_order_relaxed)
+            && !xc::ps5::ui_paused.load(std::memory_order_relaxed);
+        if(overlap) want_flush(g->reserved.load());
+"""+key)
+    return once(s,"        g->pcv.wait(lk, [] { return g->presents_pending < ahead; });","""        if(!xc::flow::lead.reserve(ahead,g->presents_pending,overlap))
+            g->pcv.wait(lk, [] { return g->presents_pending < ahead; });""")

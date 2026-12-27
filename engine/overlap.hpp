@@ -74,3 +74,17 @@ inline unsigned cutAfter(const Window& w,const Sample& s,uint64_t age,int cap) {
     return twice ? (s.cuts ? draws/3 : draws/4) : draws*2/5;
 }
 }
+
+namespace xc::flow {
+// 只延后呈现队列的限流。游戏写入前的槽位保护仍在 acquire 内完成。
+struct Lead {
+    bool owed{};
+    bool reserve(int ahead,int pending,bool eligible) {
+        if (ahead!=1 || pending!=1 || owed || !eligible) return false;
+        owed=true;
+        return true;
+    }
+    bool take() { bool due=owed; owed=false; return due; }
+};
+inline thread_local Lead lead;
+}

@@ -15,7 +15,8 @@ static void samples() {
 }
 static void parts();
 static void plan();
-int main() { samples(); parts(); plan(); }
+static void check_lead();
+int main() { samples(); parts(); plan(); check_lead(); }
 
 static void parts() {
     Parts<int> slots[72];
@@ -49,4 +50,11 @@ static void plan() {
     s.cuts=0;
     assert(cutAfter(w,s,0,2)==2000);
     ++s.extent; assert(!cutAfter(w,s,0,2));
+}
+
+static void check_lead() {
+    Lead l;
+    assert(!l.reserve(0,1,true) && !l.reserve(1,1,false) && !l.reserve(1,2,true));
+    assert(l.reserve(1,1,true) && !l.reserve(1,1,true));
+    assert(l.take() && !l.take() && l.reserve(1,1,true));
 }
