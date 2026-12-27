@@ -33,10 +33,26 @@ inline Window history,latest;
 inline Sample* current{};
 inline std::atomic<uint32_t> wait_us{};
 inline uint64_t published{};
+// 以一个原子快照跨线程发布同一档的时间戳、分辨率和 GPU 耗时，过期后自动回退。
+struct Budget {
+    std::atomic<uint64_t> data{};
+    void update(uint64_t extent,uint64_t us,uint32_t ms) {
+        const auto h=uint32_t(extent);
+        if (!h || h>4096 || (extent>>32)*9!=uint64_t(h)*16) return;
+        data.store((uint64_t(ms)<<32)|(uint64_t(h)<<16)|(us>65535?65535:us),std::memory_order_relaxed);
+    }
+    unsigned cost(unsigned h,uint32_t ms) const {
+        const auto v=data.load(std::memory_order_relaxed);
+        if (uint16_t(v>>16)!=h || ms-uint32_t(v>>32)>=1500) return 0;
+        return uint16_t(v);
+    }
+};
+inline Budget budget;
 inline bool collect(const Sample& s,uint64_t us) {
     if (!history.take(s,us)) return false;
     latest=history;
     published=now();
+    budget.update(latest.extent,latest.gpu/latest.n,uint32_t(published/1000));
     return true;
 }
 }
@@ -121,5 +137,20 @@ inline uint64_t activeTicks(const uint64_t* ticks,unsigned count) {
 }
 inline bool scoped(bool enabled,unsigned n,bool tracked,bool unsafe) {
     return enabled && tracked && !unsafe && n && n<=4;
+}
+}
+
+namespace xc::flow {
+// 玩家设置的上限不变。GPU 已有充分余量而游戏线程也几乎不等时，继续降档只会损失清晰度。
+inline int down(double fps,unsigned gpu,unsigned wait) {
+    const int step=fps<42 ? 3 : fps<50 ? 2 : 1;
+    if (!gpu) return step;
+    if (gpu<9500 && wait<700) return 0;
+    if (gpu>=17000 && fps<53 && step<2) return 2;
+    return gpu<13200 && wait<2000 ? 1 : step;
+}
+inline bool room(unsigned gpu,int h,int next) {
+    // 按像素开销上界保留余量，过期或无测量则走原来的稳定帧窗口。
+    return !gpu || uint64_t(gpu)*next*next <= 16000ull*h*h;
 }
 }

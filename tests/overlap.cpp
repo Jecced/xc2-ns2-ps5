@@ -18,7 +18,8 @@ static void plan();
 static void check_lead();
 static void runs();
 static void barrier();
-int main() { samples(); parts(); plan(); check_lead(); runs(); barrier(); }
+static void costs();
+int main() { samples(); parts(); plan(); check_lead(); runs(); barrier(); costs(); }
 
 static void parts() {
     Parts<int> slots[72];
@@ -78,4 +79,17 @@ static void barrier() {
     data[3]=9; assert(!activeTicks(data,2));
     assert(scoped(true,4,true,false) && !scoped(true,5,true,false));
     assert(!scoped(true,1,false,false) && !scoped(true,1,true,true));
+}
+
+static void costs() {
+    assert(down(35,0,0)==3 && down(36,8700,200)==0);
+    assert(down(49,10500,100)==1 && down(51,18000,0)==2);
+    assert(room(0,720,828) && !room(15000,720,828) && room(8000,720,828));
+    Budget local;
+    local.update(721,6000,1000);
+    assert(!local.cost(721,1001));
+    local.update((uint64_t(1280)<<32)|720,12222,0xfffffff0);
+    assert(local.cost(720,5)==12222 && !local.cost(828,5) && !local.cost(720,1800));
+    local.update((uint64_t(2560)<<32)|1440,80000,50);
+    assert(local.cost(1440,51)==65535);
 }

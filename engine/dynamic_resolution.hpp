@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "overlap.hpp"
 #include <atomic>
 #include <cstdint>
 
@@ -14,8 +15,9 @@ struct DynamicResolution {
     int level=top,stable{},slow{},settle{},backoff{};
     uint64_t start{},last{};
     unsigned frames{};
+    uint64_t waiting{};
     void clear_window() {
-        start=last=frames=0;
+        waiting=start=last=frames=0;
         stable=slow=0;
     }
     void frame(uint64_t now,bool playable,uint64_t extent) {
@@ -33,21 +35,26 @@ struct DynamicResolution {
         }
         last=now;
         ++frames;
+        waiting+=flow::wait_us.load(std::memory_order_relaxed);
         const auto dt=now-start;
         if (dt<480000000) return;
         const double fps=frames*1e9/dt;
-        start=now; frames=0;
+        const unsigned avgWait=unsigned(waiting/frames);
+        const unsigned gpu=flow::budget.cost(h,uint32_t(flow::now()/1000));
+        start=now; frames=0; waiting=0;
         if (settle) { --settle; return; }
         if (backoff) --backoff;
         if (fps<58.5) {
             stable=0;
             if (!level || (++slow<2 && fps>=51)) return;
-            const int step=fps<42 ? 3 : fps<50 ? 2 : 1;
+            const int step=flow::down(fps,gpu,avgWait);
+            if (!step) { slow=0; return; }
             level=level>step ? level-step : 0;
             if (backoff) backoff=48;
         } else {
             slow=0;
             if (fps<59.5 || level==top) { stable=0; return; }
+            if (!flow::room(gpu,h,heights[level+1])) { stable=0; return; }
             if (++stable<9 || backoff>0) return;
             ++level;
             // 刚升档又掉帧时，延长下次试探时间。
