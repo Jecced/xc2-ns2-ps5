@@ -244,6 +244,7 @@ bool scan(Node& dir, std::string& msg) {
         s = section(s, "    // The keyboard/mouse prompt style also needs", "    if (c && (feature_on ||",
                     "    // 导航、即时切队和键鼠提示共用一次窗口检查。\n")
         s = once(s, "if (c && (feature_on ||", "if (c && (xc2::nav::enabled() || feature_on ||")
+        s = navigation.menu_probe(s, once)
     elif name == "xc2_nav_overlay.cpp":
         # 只挡导航，保留同一回调里的世界参数更新、语音字幕、队伍和按键提示。
         s = once(s, '#include "xc2_nav_overlay.h"', '#include "xc2_nav_overlay.h"\n#include "xc2_party_switch.h"')

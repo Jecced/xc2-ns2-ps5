@@ -1,6 +1,44 @@
 """让首次进场和从菜单返回使用相同的导航绘制路径。"""
 
 
+def menu_probe(s, once):
+    # 限定到菜单探测，避免影响真正的切队操作。每次宿主发起的独立调用都按音频桥的约定进入。
+    start = s.index("bool ui_window_alive(")
+    end = s.index("void update_lb_hud(", start)
+    probe = s[start:end]
+    probe = once(probe, """    c->x[0] = kind;
+    nxrt::dispatch_call(c, g_main_base + 0x3e1300ull);  // getUiWindowId(kind)
+    const uint32_t win_id = static_cast<uint32_t>(c->x[0]);""", """    // 查询、打开和关闭是三个并列的宿主调用，不能继承中断现场或上次调用的返回状态。
+    const auto query = [&](uint64_t offset, uint64_t arg0, uint64_t arg1 = 0) {
+        ::Ctx local = *c;
+        local.x[0] = arg0;
+        local.x[1] = arg1;
+        local.x[30] = 0;
+        local.x[31] = scratch_buf;
+        nxrt::dispatch_call(&local, g_main_base + offset);
+        return local.x[0];
+    };
+    const uint32_t win_id = static_cast<uint32_t>(query(0x3e1300ull, kind));""")
+    probe = once(probe, """    c->x[0] = handle_buf;
+    c->x[1] = win_id;
+    nxrt::dispatch_call(c, g_main_base + 0x7891c0ull);""",
+                 "    query(0x7891c0ull, handle_buf, win_id);")
+    probe = once(probe, """    c->x[0] = handle_buf;
+    nxrt::dispatch_call(c, g_main_base + 0x7892a0ull);""",
+                 "    query(0x7892a0ull, handle_buf);")
+    probe = once(probe, "bool ui_window_alive(::Ctx* c,", "bool ui_window_alive(const ::Ctx* c,")
+    probe = once(probe, "    const ::Ctx saved = *c;\n    c->x[31] = scratch;\n", "")
+    probe = once(probe, "    *c = saved;", """    if (!g_probe_reported) {
+        NXLOG_I("nav", "menu probe completed open=%d", int(open));
+        g_probe_reported = true;
+    }""")
+    s = s[:start] + probe + s[end:]
+    anchor = "std::atomic<bool> g_game_menu_open{false};"
+    s = once(s, anchor, anchor + "\nbool g_probe_reported = false;  // 仅游戏线程读写")
+    return once(s, "    const bool ready = feature_on && is_cycle_state_ready(false);",
+                "    else { g_probe_reported = false; }\n    const bool ready = feature_on && is_cycle_state_ready(false);")
+
+
 def apply(s, once, section):
     s = '#include "detail_log.hpp"\n#include "imgui.h"\n#include "scene.hpp"\n' + s
     s = section(s, "void toggle() {", "void cycle_color() {", "")
@@ -16,6 +54,7 @@ def apply(s, once, section):
 
     s = once(s, "bool enabled() {", """void set_enabled(bool on) {
     g_mode.store(on ? ::xc::ps5::nav_mode.load() : 0, std::memory_order_relaxed);
+    NXLOG_I(kTag, "guidance enabled=%d mode=%d", int(on), g_mode.load());
 }
 
 bool enabled() {""")

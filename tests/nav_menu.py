@@ -22,7 +22,7 @@ def between(s, first, stop):
     return s[start:s.index(stop, start)]
 
 
-probe = between(party, "void update_game_menu_state(", "void update_lb_hud(")
+probe = between(party, "bool ui_window_alive(", "void update_lb_hud(")
 condition = between(party, "if (c && (xc2::nav::enabled()", " {")
 gate = between(nav, "    static uint32_t last_draw_map =", "    const uint64_t mb =")
 assert nav.index("apply_world_lod_overrides(mb_base") < nav.index(gate) < nav.index("draw_beacon(c, pr.sx")
@@ -46,20 +46,55 @@ program = r"""
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#include "menu_pad.hpp"
 #define NXLOG_I(...) ((void)0)
 #define XC_DETAIL_I(...) ((void)0)
 struct Ctx { uint64_t x[32]{}; };
 int mode=2, windows=0, probes=0, markers=0, toasts=0;
-bool feature_on=false, keyboard=false;
+bool feature_on=false, keyboard=false, g_probe_reported=false;
 std::atomic<bool> g_game_menu_open{false}, g_restore_pending{false};
 struct { bool valid; } g_pre_battle;
 namespace xc2::party { bool main_menu_open() { return g_game_menu_open; } }
 namespace xc2::nav { bool enabled() { return mode>0; } }
 namespace xc2::prompts { bool keyboard_style_active() { return keyboard; } }
-uint64_t request_buffer_below_sp(Ctx*) { ++probes; return 42; }
-bool ui_window_alive(Ctx*,uint64_t,unsigned kind) {
-    assert(kind==0x5f || kind==0x60);
-    return windows & (kind==0x5f?1:2);
+alignas(16) uint64_t scratch_data[6]{};
+const uint64_t scratch_addr=reinterpret_cast<uint64_t>(scratch_data);
+constexpr uint64_t g_main_base=0x7100000000ull;
+bool mapped=true;
+int opened=0,closed=0,looked_up=0;
+uint64_t request_buffer_below_sp(Ctx*) { ++probes; return mapped?scratch_addr:0; }
+void read_guest(uint64_t at,uint64_t& value) {
+    assert(at==scratch_addr+8);
+    value=scratch_data[1];
+}
+namespace nxrt {
+// 只模拟游戏函数边界。每次调用都会改动临时寄存器，后一次查询必须有独立的入口状态。
+void dispatch_call(Ctx* c,uint64_t fn) {
+    assert(c->x[30]==0 && c->x[31]==scratch_addr);
+    assert(c->x[12]==0x1234);
+    c->x[30]=0x112230;
+    c->x[12]=55;
+    switch (fn-g_main_base) {
+    case 0x3e1300: {
+        ++looked_up;
+        const auto kind=c->x[0];
+        assert(kind==0x5f || kind==0x60);
+        c->x[0]=(windows & (kind==0x5f?1:2))?kind:(kind==0x5f?0:~0u);
+        break;
+    }
+    case 0x7891c0:
+        assert(c->x[0]==scratch_addr && (c->x[1]==0x5f || c->x[1]==0x60));
+        assert(opened==closed && !scratch_data[1]);
+        ++opened;
+        scratch_data[1]=0x200;
+        break;
+    case 0x7892a0:
+        assert(c->x[0]==scratch_addr && opened==closed+1);
+        ++closed;
+        break;
+    default: assert(false);
+    }
+}
 }
 struct Vec3 { float x,y,z; };
 bool g_trace=false;
@@ -149,6 +184,9 @@ void draw(bool hide_now=false,float distance=72) {
 }
 int main() {
     Ctx c{};
+    c.x[12]=0x1234;
+    c.x[30]=0x7100100010ull;
+    const auto original=c;
     vp[15]=game_vp[15]=1;
     vp[12]=game_vp[12]=4;
     draw();
@@ -214,12 +252,39 @@ int main() {
     feature_on=true; tick(&c); feature_on=false;
     g_restore_pending=true; tick(&c);
     assert(probes==3);
+    g_restore_pending=false;
+    using namespace xc::ps5;
+    constexpr PadKeys keys{1,2,4,8,16,32};
+    for (auto shoulder:{keys.l,keys.r}) {
+        MenuPad pad;
+        for (unsigned i=0;i<1000;++i) {
+            const auto time=i*1000;
+            auto press=pad.poll(keys,keys.minus|shoulder,0,time,true,false);
+            assert(press.navigation && !press.open && !press.game);
+            mode=mode?0:1;
+            int before=looked_up;
+            for (windows=0;windows<4;++windows) {
+                tick(&c);
+                assert(!std::memcmp(&c,&original,sizeof c));
+                assert(opened==closed);
+                if(mode) assert(g_game_menu_open==bool(windows));
+            }
+            assert(looked_up-before==(mode?6:0));
+            assert(!pad.poll(keys,keys.minus|shoulder,0,time+730,true,false).navigation);
+            assert(!pad.poll(keys,0,0,time+800,true,false).game);
+        }
+    }
+    mode=1; mapped=false;
+    const auto before=looked_up;
+    tick(&c);
+    assert(before==looked_up && !std::memcmp(&c,&original,sizeof c));
 }
 """
 developer=(Path(sys.argv[1]) / "port/.xc-mode").read_text(encoding="utf-8").strip()=="1"
 program=program.replace("EXPECTED_LOOKUPS", "2" if developer else "1")
 with TemporaryDirectory() as d:
-    subprocess.run(["c++", "-std=c++20", "-x", "c++", "-", "-o", "check"], cwd=d,
+    subprocess.run(["c++", "-std=c++20", "-I", str(Path(__file__).resolve().parents[1]/"engine"),
+                    "-x", "c++", "-", "-o", "check"], cwd=d,
                    input=program, text=True, encoding="utf-8", check=True)
     subprocess.run(["./check"], cwd=d, check=True)
-print("导航检查通过，覆盖首次进场、屏外菱形、镜头回退、演出、菜单恢复、地标和顶部提示开关")
+print("导航检查通过，覆盖两种快捷键共 2000 次切换、独立窗口调用、首次进场、屏外菱形、镜头回退、演出、菜单恢复、地标和顶部提示开关")
