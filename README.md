@@ -23,36 +23,6 @@ PS5 直接读取**增强版 3.0.1 原包**，首次启动自动编译，无需�
 708afa022b3a7bd71bfa9f4a274984d1bab8f989e9c5d37d76b58a14a5a6ed8f
 ```
 
-<details>
-<summary>自动校验命令（Windows / Linux / macOS）</summary>
-
-在原包目录打开终端，将 `input.nup` 换成实际文件名。
-
-**Windows PowerShell** · 返回 `True` 表示匹配。
-
-```powershell
-$file = Get-Item -LiteralPath './input.nup' -ErrorAction Stop
-$expected = '708afa022b3a7bd71bfa9f4a274984d1bab8f989e9c5d37d76b58a14a5a6ed8f'
-$sha = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256 -ErrorAction Stop).Hash
-($file.Length -eq 30320803377) -and ($sha -eq $expected)
-```
-
-**Linux / macOS** · 显示 `OK` 表示匹配。
-
-```bash
-file='./input.nup'
-expected='708afa022b3a7bd71bfa9f4a274984d1bab8f989e9c5d37d76b58a14a5a6ed8f'
-if command -v sha256sum >/dev/null 2>&1; then
-    printf '%s  %s\n' "$expected" "$file" | sha256sum -c -
-else
-    printf '%s  %s\n' "$expected" "$file" | shasum -a 256 -c -
-fi
-```
-
-同版本重新打包也可能改变 SHA-256。若结果不同，请先核对版本和文件完整性。
-
-</details>
-
 ## 安装与更新
 
 1. 解压 `*-install.zip`，将 `PPSA89202` 整个文件夹复制到 `/data/homebrew/`，用目录应用管理器登记。
