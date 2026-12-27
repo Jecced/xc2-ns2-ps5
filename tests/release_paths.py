@@ -16,6 +16,9 @@ def check(work, dev):
     assert '::mkdir("/data/xc2-ns2-ps5"' not in stub
     runtime = (rt/"core/runtime.cpp").read_text(encoding="utf-8")
     assert runtime.index("config_load_file(xc::storage::config(") < runtime.index("xc::storage::save_path(") < runtime.index("xc::saves::library.boot(")
+    bloom = (rt/"gfx/nvn/nvn_replay_pbr_hdr.cpp").read_text(encoding="utf-8")
+    assert "xc::sky::probe.cut ? 0.f : extras::pbr_vanilla_bloom_scale()" in bloom
+    assert bloom.index("xc::sky::probe.extract(") < bloom.index("xc::sky::probe.applied()")
     # 开发和正式构建都从源头去掉了启动浮字，没有计时器、单独提交或配置残留。
     overlay = (base/"xc3n2_overlay_ps5.cpp").read_text(encoding="utf-8")
     for marker in ("draw_boot_toast", "toast_started", "toast_done", "toast_t0", "toast_alpha",

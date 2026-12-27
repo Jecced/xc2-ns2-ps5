@@ -404,6 +404,12 @@ void draw_ps5_menu(const FrameInfo& f) {
             if (ImGui::Checkbox(tr("详细调试日志","Detailed debug logs"),&detail) &&
                 save("ps5","detailed_log",detail?"true":"false",true)) detailed_log=detail;
             ImGui::TextDisabled("%s",tr("详细日志重启后生效。","Restart to apply detailed logging."));
+            if(ImGui::Button(tr("天空白光对照（12 秒）","Sky glare test (12 s)"),{358*ui_scale,0})) {
+                xc::sky::request.store(xc::sky::now_ms(),std::memory_order_relaxed);
+                visible.store(false,std::memory_order_release);
+            }
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s",tr("保持镜头不动。原画、关闭泛光、原画各 4 秒。","Hold still. Normal, bloom off, normal. 4 s each."));
             group_title(tr("声音与语言","Audio and language"));
             int volume=audio_vol;
             if (percent(tr("主音量","Master volume"),&volume)) {

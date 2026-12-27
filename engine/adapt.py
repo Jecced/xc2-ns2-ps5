@@ -79,7 +79,29 @@ def adapt(path, s, developer=False):
     elif name == "nvn_gpu_pool.cpp":
         s = cache.memory_log(s, once)
     elif name == "nvn_replay_pbr_hdr.cpp":
-        s = '#include "tone_cache.hpp"\n' + s
+        s = '#include "sky_probe.hpp"\n#include "tone_cache.hpp"\n' + s
+        # 只在玩家主动诊断时比较原生泛光，保留原始场景、自动曝光及其余合成。
+        s = once(s, '    const float vbloom_scale = extras::pbr_vanilla_bloom_scale();', '''
+    if(is_vbloom_extract) {
+        if(xc::sky::request.load(std::memory_order_relaxed)) {
+            xc::sky::probe.extract(xc::sky::now_ms(),[&](unsigned sec,bool cut,unsigned matches,unsigned count) {
+                NXLOG_I(kTag, "xc2.sky: sec=%u cut=%d applied=%u extracts=%u shader=%s ubo=%d exp=%.5g threshold=%.5g rt1=%.5g",
+                        sec,int(cut),matches,count,fs->hash.c_str(),int(xc_sample_ok),
+                        double(xc_sample[3]),double(xc_sample[0]),double(xc_sample[2]));
+            });
+        } else xc::sky::probe.cut=false;
+    }
+    const float vbloom_scale = xc::sky::probe.cut ? 0.f : extras::pbr_vanilla_bloom_scale();''')
+        s = once(s, '    if (is_vbloom_extract) {\n        // Capture', '''    float xc_sample[4]{};
+    bool xc_sample_ok=false;
+    if (is_vbloom_extract) {
+        // Capture''')
+        copy = '                std::memcpy(c3_18, static_cast<const uint8_t*>(hp) + 18u * 16u, sizeof c3_18);'
+        s = once(s, copy, copy + '\n                std::memcpy(xc_sample,c3_18,sizeof xc_sample); xc_sample_ok=true;')
+        s = once(s, 'void replay_vanilla_bloom_finish_draw() {\n    if (g_vanilla_bloom_draw_scale >= 0.0f) {',
+                 '''void replay_vanilla_bloom_finish_draw() {
+    if (g_vanilla_bloom_draw_scale >= 0.0f) {
+        xc::sky::probe.applied();''')
         s = once(s, """    const bool is_generic_tm = fs && ncolor > 0 && target && extras::hdr_is_tonemap(fs->spirv, fs->hash);
     const bool is_xc2_tm = fs && ncolor > 0 && target && extras::hdr_is_xc2_tonemap(fs->spirv, fs->hash);""", """    if (!fs || !ncolor || !target) return;
     static xc::ps5::ToneCache tone_cache;

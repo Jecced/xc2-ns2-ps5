@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <fstream>
 #include "../engine/save_library.hpp"
+#include "../engine/sky_probe.hpp"
 #include "../engine/menu_pad.hpp"
 #include "../engine/home_pause.hpp"
 #include "../engine/setup_text.hpp"
@@ -107,7 +108,7 @@ int main(int argc,char** argv) {
     io.ConfigNavCursorVisibleAlways=true;
     auto* font=io.Fonts->AddFontFromFileTTF(argv[1],18);
     assert(font);
-    for (char32_t ch : U"格尔特蒙特返航港·ΔY推荐传送地标游戏已暂停")
+    for (char32_t ch : U"格尔特蒙特返航港·ΔY推荐传送地标游戏已暂停删除当前进度确认取消天空白光对照泛光")
         if (ch) assert(font->IsGlyphInFont(ch));
     xc::ps5::route_available=true;
     OverlayTest s;
@@ -511,6 +512,12 @@ int main(int argc,char** argv) {
         }
     }
     assert(xc::ps5::menu_draws.load()>100 && xc::ps5::menu_changes.load()>=5);
+    tap(prev);tap(prev);assert(s.page==4);
+    auto old_settings=ini;
+    assert(!xc::sky::request.load());
+    focus(s.tr("天空白光对照（12 秒）","Sky glare test (12 s)"));
+    tap(press);
+    assert(!s.visible && xc::sky::request.load() && old_settings==ini);
     xc::ps5::home.change(false,[]{return uint64_t(5000);});
     std::filesystem::remove_all(sandbox);
     ImGui::DestroyContext();

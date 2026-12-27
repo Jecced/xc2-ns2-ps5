@@ -4,12 +4,36 @@
 #include "../engine/cue_sync.hpp"
 #include "../engine/render_budget.hpp"
 #include "../engine/tone_cache.hpp"
+#include "../engine/sky_probe.hpp"
 #include <cassert>
 #include <cstdio>
 #include <initializer_list>
 using namespace xc;
 
 int main() {
+    {
+        xc::sky::Probe probe;
+        unsigned logs=0;
+        auto report=[&](unsigned sec,bool cut,unsigned matches,unsigned count) {
+            ++logs;
+            assert(cut==(sec>=4 && sec<8));
+            if(sec==12) assert(count==120 && matches==40);
+        };
+        probe.extract(100,report);
+        assert(!logs && !probe.cut);
+        xc::sky::request=500;
+        for(unsigned t=0;t<=12000;t+=100) {
+            probe.extract(500+t,report);
+            assert(probe.cut==(t>=4000 && t<8000));
+            if(probe.cut) probe.applied();
+        }
+        assert(!xc::sky::request && logs==13);
+        xc::sky::request=15000;
+        probe.extract(20000,report);
+        assert(probe.cut);
+        probe.extract(97000,[](auto...){});
+        assert(!xc::sky::request && !probe.cut);
+    }
     ps5::CueSync cue;
     for (unsigned flags=0; flags<512; ++flags) {
         cue.begin(true);
