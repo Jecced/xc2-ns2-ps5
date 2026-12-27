@@ -6,7 +6,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from turn_report import HEADER, ROW, measure, paired_steps, samples
+from turn_report import HEADER, ROW, measure, paired_steps, per_output, samples
 
 
 def sequence(angles):
@@ -40,6 +40,11 @@ with tempfile.TemporaryDirectory() as tmp:
     assert paired_steps(pair, rows[1][1], 1e6)["late"] == 0
     assert paired_steps([pair[0], tagged(rows[2], 1, True)], 0, 1e6)["late"] == 0
     assert not paired_steps([tagged(rows[0], 2, True), tagged(rows[1], 1, False)], 0, 1e6)["late"]
+    matched = [tagged(r, 2 if i%2 else 1, bool(i%2)) for i, r in enumerate(rows)]
+    assert all(abs(v-1) < 1e-5 for v in per_output(matched, 0, 1e6))
+    # 相同的转角和补帧总数，只要后移一帧，分摊后的最小和最大角度都会错误。
+    low, *_, high = per_output(pair, 0, 1e6)
+    assert abs(low-.5) < 1e-5 and abs(high-2) < 1e-5
     for invalid in [rows[:2] + rows[3:], rows[:2] + [(*rows[2][:5], 11, *rows[2][6:])] + rows[3:]]:
         try:
             measure(invalid, 0, 1e6)

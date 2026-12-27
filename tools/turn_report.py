@@ -36,21 +36,34 @@ def yaw(row):
     return math.degrees(math.atan2(x, z))
 
 
-def measure(rows, lo, hi):
-    data = {}
-    generated = 0
+def turn_steps(rows, lo, hi):
     for a, b in zip(rows, rows[1:]):
         if not (lo <= a[1] < b[1] < hi and a[0]+1 == b[0] and a[3] == b[3] and abs(b[3]) >= 30000):
             continue
         x, y = yaw(a), yaw(b)
         if x is None or y is None:
             continue
-        data[b[0]] = math.remainder(x-y, 360)
-        generated += bool(b[5] & 4)
+        yield b[0], math.remainder(x-y, 360), bool(b[5] & 4)
+
+
+def measure(rows, lo, hi):
+    data = {}
+    generated = 0
+    for frame, angle, sent in turn_steps(rows, lo, hi):
+        data[frame] = angle
+        generated += sent
     diffs = [abs(v-data[i-1]) for i, v in data.items() if i-1 in data]
     if not diffs:
         raise ValueError("窗口内没有连续的满幅水平转动")
     return len(data), generated, statistics.mean(data.values()), statistics.pstdev(data.values()), statistics.mean(diffs)
+
+
+def per_output(rows, lo, hi):
+    """按实际提交张数分摊两次真实视图间的转角。不能据此推断插帧图像的光流质量。"""
+    angles = sorted(abs(angle)/(1+sent) for _, angle, sent in turn_steps(rows, lo, hi))
+    if not angles:
+        raise ValueError("缺少连续的转动样本")
+    return tuple(angles[round((len(angles)-1)*q)] for q in (0, .05, .5, .95, 1))
 
 
 def paired_steps(rows, lo, hi):
@@ -93,6 +106,8 @@ def report(directory, start, stop):
     rows = samples(directory / "turn.bin")
     n, gen, avg, sd, delta = measure(rows, lo, hi)
     print(f"连续转角 {n} 次，伴随生成帧 {gen} 次。每步均值 {avg:.4f}°，标准差 {sd:.4f}°，相邻步幅平均差 {delta:.4f}°")
+    print("按实际提交数折算的绝对转角（最小、P5、中位、P95、最大）",
+          " ".join(f"{angle:.4f}°" for angle in per_output(rows, lo, hi)))
     p = paired_steps(rows, lo, hi)
     if p["single"] or p["pairs"]:
         print("计划补帧 {pairs}，漏补 {missed}，多补 {extra}，其中错后一帧 {late}。"
