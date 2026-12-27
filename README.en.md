@@ -31,13 +31,13 @@ Default saves live in `/data/homebrew/PPSA89202/user/save/`. Personal settings l
 | Task | Control |
 | --- | --- |
 | Open settings and pause | **Click and hold the touchpad for about 0.65 seconds.** A short click opens the map. Options opens the game's own menu. |
-| Navigate settings | L1 / R1 switch tabs. Use the D-pad or left stick to move up or down. Left or right changes a choice immediately. Press × to open a list or confirm, ○ to cancel or go back. Gameplay uses Nintendo button positions with PS icons by default (○ confirm, × back). Change these under Controller. |
+| Navigate settings | L1 / R1 switch tabs at the top. For two or three choices, move left or right and press × to confirm. For longer lists, change values with left or right or press × to open the list. Press ○ to go back. Gameplay defaults to ○ confirm and × back. |
 | Toggle quest guidance | R1 + touchpad or L1 + touchpad. Quick Settings → Quest guidance also offers the marker and route modes. |
 | Check frame rate | Quick Settings → Performance overlay separates rendered, generated and output FPS. Frame generation has adaptive and low-latency options. |
 | Change graphics | Graphics → Anti-Aliasing & Upscaling offers TAAU, FSR 3.1 or Off. Restart the application to change render resolution. |
 | Adjust rewards | Assists offers separate multipliers up to 16× for EXP, money, Blade Trust, Weapon Points and common item pickups. Restarting resets them to 1×. Earned rewards stay in your save. |
 | Language and diagnostics | System controls game language and logging. The panel marks settings that need a restart. |
-| Manage saves | Press L1 once from Quick Settings to open Saves. Save in game before choosing Back up now. Restore takes effect on the next launch after backing up current progress. A new save cancels the request. Options stay unchanged. Local backups default to `user/save.xc2-history/`. |
+| Manage saves | Press L1 once from Quick Settings to open Saves. Restoring or deleting your current save takes effect on next launch after an automatic backup. Cancel the request or save again to keep current progress. **Deleting an individual backup is immediate and permanent.** Backups default to `user/save.xc2-history/`. |
 | Restore defaults | Under System, choose Restore defaults. Cancel has focus first. Move right to Restore and press ×. Frame generation and built-in cheats turn off. Saves, caches, external mods and earned rewards stay intact. |
 
 Wait for the pause indicator when opening settings. The guidance shortcuts leave the game running. Frame generation is optional. MihawkGen requires a matching `network.fgw` and LSFG requires your own authorized `lsfg_spirv.cache` in the same directory as the NUP. Neither is distributed here or generated from your game. No Windows DLL is required.
