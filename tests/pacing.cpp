@@ -5,12 +5,53 @@
 #include "../engine/render_budget.hpp"
 #include "../engine/tone_cache.hpp"
 #include "../engine/sky_probe.hpp"
+#include "../engine/scene_load.hpp"
 #include <cassert>
 #include <cstdio>
 #include <initializer_list>
 using namespace xc;
 
 int main() {
+    {
+        using xc::sky::replace_load;
+        xc::sky::SceneLoad scene,untouched;
+        assert(!scene.first_attachment(1,true));
+        scene.extracted(1);
+        scene.written(1);
+        assert(!scene.first_attachment(1,true));
+        assert(scene.first_attachment(2,true));
+        assert(!scene.first_attachment(2,true) && !untouched.first_attachment(2,true));
+        scene.extracted(2);
+        scene.written(3);
+        assert(!scene.first_attachment(3,true));
+        scene.extracted(3);
+        assert(!scene.first_attachment(4,false) && !scene.first_attachment(4,true));
+        scene.extracted(4);
+        assert(!scene.first_attachment(6,true));
+        for(unsigned h:{720u,900u,1080u,1440u,1800u,2160u}) {
+            const auto w=h*16/9;
+            for(unsigned flags=0;flags<16;++flags)
+                assert(replace_load(flags&1,flags&2,flags&4,flags&8,w,h,w,h)==(flags==15));
+            assert(!replace_load(true,true,true,true,w,h,w/2,h));
+            assert(!replace_load(true,true,true,true,w,h,w,h/2));
+        }
+        // 每帧两个同目标加法阶段，穿插多次命令提交以及泛光开关。
+        float scene_y=0.f;
+        for(unsigned f=0;f<1200;++f) {
+            if(scene.first_attachment(f,true)) scene_y=0.f;
+            scene_y+=0.125f;
+            scene.written(f);
+            assert(!scene.first_attachment(f,true));
+            scene_y+=0.25f;
+            assert(scene_y==0.375f);
+            scene.extracted(f);
+            if(f<400 || f>=800) {
+                assert(!scene.first_attachment(f,true));
+                scene_y+=1.f;
+                scene.written(f);
+            }
+        }
+    }
     {
         xc::sky::Window w;
         w.tick(100,114,42);

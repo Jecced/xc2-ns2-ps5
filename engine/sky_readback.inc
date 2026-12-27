@@ -5,12 +5,27 @@ struct SkyReadback {
     gfx::Buffer buffer;
     std::atomic<bool> busy[slots]{};
     unsigned cursor{};
+    unsigned scene_id{},clears{},loads{},frames{};
     xc::sky::Window window;
     struct Tag {
         unsigned frame{},ms{};
         const char* stage{};
         char hash[17]{};
+        unsigned slot{};
     } pass;
+
+    void note_scene(Texture* t,unsigned w,unsigned h) {
+        if(scene_id!=t->id || ++frames%600==0) {
+            NXLOG_I(kTag,"xc2.sky.scene: source=%u %ux%u cleared=%u kept=%u",t->id,w,h,clears,loads);
+            scene_id=t->id;
+        }
+    }
+    void scene_begin(Texture* t,unsigned slot,bool zero) {
+        if(zero) ++clears; else ++loads;
+        if(clears+loads<=3 || (xc::sky::request.load(std::memory_order_relaxed) && window.in_phase<=2))
+            NXLOG_I(kTag,"xc2.sky.begin: t=%u slot=%u colors=%u zero=%d cleared=%u kept=%u",
+                    t->id,slot,P.ncolor,int(zero),clears,loads);
+    }
 
     static bool supported(VkFormat fmt) {
         return fmt==VK_FORMAT_R16G16B16A16_SFLOAT || fmt==VK_FORMAT_R16_SFLOAT ||
@@ -94,13 +109,14 @@ struct SkyReadback {
         if(!pass.stage) return;
         const auto tag=pass;
         pass={};
-        if(P.ncolor==1 && P.color[0].level==0 && P.color[0].layer==0)
-            sample(P.color[0].tex,tag,-1);
+        if(tag.slot<P.ncolor && P.color[tag.slot].level==0 && P.color[tag.slot].layer==0)
+            sample(P.color[tag.slot].tex,tag,-1);
     }
     void shutdown() {
         if(buffer) {device().destroy_buffer(buffer);buffer=gfx::Buffer();}
         pass={};
         window={};
+        scene_id=clears=loads=frames=0;
     }
 };
 SkyReadback g_xc_sky;

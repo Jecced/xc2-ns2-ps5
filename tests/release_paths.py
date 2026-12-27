@@ -19,6 +19,12 @@ def check(work, dev):
     bloom = (rt/"gfx/nvn/nvn_replay_pbr_hdr.cpp").read_text(encoding="utf-8")
     assert "xc::sky::probe.cut ? 0.f : extras::pbr_vanilla_bloom_scale()" in bloom
     assert bloom.index("xc::sky::probe.extract(") < bloom.index("xc::sky::probe.applied()")
+    replay = (rt/"gfx/nvn/nvn_replay.cpp").read_text(encoding="utf-8")
+    assert replay.index("tex_begin_scene_color(t)") < replay.index("tex_mark_gpu_written(t);")
+    assert replay.index("xc::sky::replace_load(") < replay.index("vkCmdBeginRendering(F->cb, &ri)")
+    assert "xc_scene_source(*pl,*S.stage[kFragment])" in replay
+    gpu = (rt/"gfx/nvn/nvn_gpu_texture.cpp").read_text(encoding="utf-8")
+    assert "g->xc_scene.written(" in gpu and "g->xc_scene.extracted(" in gpu
     # 开发和正式构建都从源头去掉了启动浮字，没有计时器、单独提交或配置残留。
     overlay = (base/"xc3n2_overlay_ps5.cpp").read_text(encoding="utf-8")
     for marker in ("draw_boot_toast", "toast_started", "toast_done", "toast_t0", "toast_alpha",

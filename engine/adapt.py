@@ -73,7 +73,7 @@ def adapt(path, s, developer=False):
     elif name in ("nvn_texprep.h", "nvn_texprep.cpp", "nvn_replay.cpp"):
         s = streaming.adapt(name, s, once)
         if name == "nvn_replay.cpp":
-            s = '#include "sky_probe.hpp"\n' + s
+            s = '#include "sky_probe.hpp"\n#include "scene_load.hpp"\n' + s
             anchor = 'bool end_pass(bool to_pass = false) {'
             s = once(s,anchor,'#include "sky_readback.inc"\n\n'+anchor)
             anchor = '    vkCmdEndRendering(F->cb);\n    P.open = false;\n    P.targets_clean = false;'
@@ -89,12 +89,57 @@ def adapt(path, s, developer=False):
     if(xc::sky::request.load(std::memory_order_relaxed)) xc_sky_tag=xc_sky_draw(*pl);
 ''' + anchor)
             anchor = '    replay_vanilla_bloom_finish_draw();'
-            s = once(s,anchor,'''    if(xc_sky_tag.stage) g_xc_sky.pass=xc_sky_tag;
+            s = once(s,anchor,'''    if(P.ncolor==1 && P.color_fmt[0]==VK_FORMAT_R16G16B16A16_SFLOAT &&
+       S.stage[kFragment] && S.color.blend_enable_mask==0) xc_scene_source(*pl,*S.stage[kFragment]);
+    if(xc_sky_tag.stage) g_xc_sky.pass=xc_sky_tag;
+''' + anchor)
+            anchor = '    VkRenderingAttachmentInfo colors[8] = {};'
+            s = once(s,anchor,'    bool xc_new_scene[8]{};\n'+anchor)
+            anchor = '        const bool fresh = tex_layout(t) == VK_IMAGE_LAYOUT_UNDEFINED;'
+            s = once(s,anchor,anchor+'''
+        if(tex_vk_format(t)==VK_FORMAT_B10G11R11_UFLOAT_PACK32)
+            xc_new_scene[i]=tex_begin_scene_color(t);''')
+            anchor = '    vkCmdBeginRendering(F->cb, &ri);'
+            s = once(s,anchor,'''    for(uint32_t i=0;i<P.ncolor;++i) {
+        if(!xc_new_scene[i]) continue;
+        const auto& a=P.color[i];
+        const auto size=tex_image_extent(a.tex,0);
+        const bool ordinary=colors[i].imageView && !a.level && !a.layer && a.layers==1 &&
+            P.samples==1 && colors[i].imageLayout==VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        const bool zero=xc::sky::replace_load(true,colors[i].loadOp==VK_ATTACHMENT_LOAD_OP_LOAD,
+            P.color_fmt[i]==VK_FORMAT_B10G11R11_UFLOAT_PACK32,ordinary,
+            size.width,size.height,extent.width,extent.height);
+        if(zero) {
+            colors[i].loadOp=VK_ATTACHMENT_LOAD_OP_CLEAR;
+            colors[i].clearValue={};
+        }
+        g_xc_sky.scene_begin(a.tex,i,zero);
+    }
 ''' + anchor)
             anchor = '    if (g_rt_rb_buf) { device().destroy_buffer(g_rt_rb_buf);'
             s = once(s,anchor,'    g_xc_sky.shutdown();\n'+anchor)
+    elif name == "nvn_gpu_internal.h":
+        anchor = 'void tex_mark_gpu_written(Texture* t);'
+        s = once(s,anchor,anchor+'\nvoid tex_note_scene_color(Texture* t);\nbool tex_begin_scene_color(Texture* t);')
     elif name == "nvn_gpu_texture.cpp":
         s = streaming.render_retry(s, once)
+        s = '#include "scene_load.hpp"\n' + s
+        s = once(s,'struct TexGpu {','struct TexGpu {\n    xc::sky::SceneLoad xc_scene;')
+        anchor = 'void tex_mark_gpu_written(Texture* t) {'
+        s = once(s,anchor,'''void tex_note_scene_color(Texture* t) {
+    if(auto* g=tex_or_null(t))
+        g->xc_scene.extracted(counters().presents.load(std::memory_order_relaxed));
+}
+bool tex_begin_scene_color(Texture* t) {
+    auto* g=tex_or_null(t);
+    return g && g->xc_scene.seen && g->xc_scene.first_attachment(
+        counters().presents.load(std::memory_order_relaxed),
+        g->gpu_written && !t->cpu_dirty.load(std::memory_order_relaxed));
+}
+''' + anchor)
+        anchor = '    ++g->h_gpu_writes;'
+        s = once(s,anchor,'''    if(g->xc_scene.seen) g->xc_scene.written(counters().presents.load(std::memory_order_relaxed));
+''' + anchor)
     elif name == "nvn_objects.cpp":
         s = cache.pool(s, once)
     elif name == "nvn_gpu_pool.cpp":
