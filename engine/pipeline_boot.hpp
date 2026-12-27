@@ -17,7 +17,7 @@ struct Budget {
             last=p.done();
             changed=elapsed_ms;
         }
-        return !p.complete() && elapsed_ms<75000 && elapsed_ms-changed<12000;
+        return !p.complete() && elapsed_ms-changed<90000;
     }
 };
 bool begin();

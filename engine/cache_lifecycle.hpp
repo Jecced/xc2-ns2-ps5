@@ -156,7 +156,7 @@ inline bool discard_shader(const std::string& root,const std::string& name,bool 
         if(n=="source.bin") {has_source=true;continue;}
         if(n=="spirv.preload.pack") has_pack=true;
         else if(n!="programs.bin" && n!="shader_parts.bin.xc2-v1" &&
-                n!="pipeline_cache.bin.xc2-v1" && n!="pipeline_keys.bin.xc2-v1") return false;
+                n!="pipeline_forecast.bin.xc2-v1" && n!="pipeline_cache.bin.xc2-v1" && n!="pipeline_keys.bin.xc2-v1") return false;
         files.push_back(path+"/"+n);
     }
     if(interrupted ? !(has_table && has_pack) : !has_source) return false;

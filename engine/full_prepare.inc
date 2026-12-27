@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-int xc_start_parts(const std::string&,uint64_t,bool,uint64_t);
-bool xc_save_parts(const std::string&);
+int xc_start_parts(const std::string&,uint64_t,bool,uint64_t,xc::ps5::resume::Parts* = nullptr);
+bool xc_save_parts(const std::string&,xc::ps5::resume::Parts = {});
 void xc_drop_layouts();
 void xc_release_parts();
 bool xc_prepare_compute(const ShaderInfo*,const ProgLayout&);
@@ -83,10 +83,14 @@ void xc_prepare_all(xc::ps5::full::Work& work) {
     std::ifstream source(dir+"/source.bin",std::ios::binary);
     const auto previous=schema(source,prepare_key(groups));
     const auto key=variant_schema(previous);
-    const int reuse=xc_start_parts(path,key,false,previous);
+    xc::ps5::resume::Parts cursor{};
+    const int reuse=xc_start_parts(path,key,false,previous,&cursor);
     if(reuse<0) NXLOG_W("package","shader parts skipped: cache unavailable or disabled");
     const bool supplement=reuse==2;
-    if(reuse!=0 && !supplement) return;
+    if(reuse!=0 && !supplement && reuse!=3) return;
+    work.done=cursor.done;
+    work.resumed=cursor.done;
+    if(cursor.done) NXLOG_I("package","shader parts resume_cursor=%u",cursor.done);
     std::vector<xc::ps5::full::Program> programs;
     if(!xc::ps5::full::read(dir,programs)) {
         NXLOG_W("package","shader parts invalid manifest");
@@ -96,11 +100,11 @@ void xc_prepare_all(xc::ps5::full::Work& work) {
     work.compiling=true;
     NXLOG_I("package","shader parts reuse=0 groups=%u singles=%u modules=%u jobs=%u supplement=%d",groups,singles,modules,jobs,int(supplement));
     std::atomic<unsigned> failed{};
-    unsigned pre=0,fs=0,cs=0,extra=0;
+    unsigned pre=cursor.pre,fs=cursor.fs,cs=cursor.cs,extra=cursor.extra;
     {
         xc::ps5::full::Workers workers;
         NXLOG_I("package","shader workers=%u singles_workers=%u persistent=1",workers.size(),std::min(2u,workers.size()));
-        for(unsigned base=0;base<jobs && !work.cancel && !failed;base=batch_end(base)) {
+        for(unsigned base=cursor.done;base<jobs && !work.cancel && !failed;base=batch_end(base)) {
             const unsigned end=batch_end(base);
             std::atomic<unsigned> next{base};
             PartBatch parts;
@@ -129,6 +133,10 @@ void xc_prepare_all(xc::ps5::full::Work& work) {
             }
             shader_cache().xc_drop_boot_stubs();
             if(work.trim && (end<=singles || end%2048==0)) work.trim();
+            if(!supplement && !failed && !work.cancel && end<jobs && (end<=singles || end%2048==0)) {
+                if(!xc_save_parts(path,{end,pre,fs,cs,extra}))
+                    NXLOG_W("package","shader parts checkpoint unavailable done=%u",end);
+            }
             if(end<=singles || end%512==0 || end==jobs || failed) {
                 NXLOG_I("package","shader batch done=%u/%u failed=%u pre=%u fs=%u cs=%u ms=%.0f",
                     work.done.load(),jobs,failed.load(),pre,fs,cs,ms_since(start));

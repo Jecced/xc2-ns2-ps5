@@ -21,9 +21,10 @@ int main(int argc,char** argv) {
     assert(!budget.wait({0,0,0},0));
     assert(budget.wait({925,0,0},30));
     assert(budget.wait({925,924,0},11000));
-    assert(!budget.wait({925,924,0},23000));
+    assert(budget.wait({925,924,0},23000));
+    assert(!budget.wait({925,924,0},101000));
     assert(!xc::ps5::prime::Budget{}.wait({925,924,1},11010));
-    assert(!xc::ps5::prime::Budget{}.wait({925,924,0},75000));
+    assert(xc::ps5::prime::Budget{}.wait({925,924,0},75000));
     assert(!xc::ps5::prime::Budget{}.wait({925,925,0},31000));
     std::vector<Record> records;
     std::unordered_set<uint64_t> seen;

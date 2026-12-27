@@ -23,7 +23,7 @@ constexpr unsigned batch_end(unsigned base) {
 }
 struct Work {
     std::atomic<bool> cancel{},finished{},compiling{},supplement{};
-    std::atomic<unsigned> done{},pred_total{},pred_done{},pred_failed{};
+    std::atomic<unsigned> done{},resumed{},pred_total{},pred_done{},pred_failed{};
     std::atomic<bool> predicting{};
     void (*trim)()=nullptr;
 };

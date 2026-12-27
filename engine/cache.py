@@ -87,7 +87,7 @@ void pipeline_shutdown() {
 }
 
 ''' + anchor)
-    s = '#include <nmmintrin.h>\n#include "pipeline.hpp"\n' + s
+    s = '#include <nmmintrin.h>\n#include "pipeline.hpp"\n#include "pipeline_resume.hpp"\n' + s
     # 只选择本进程的查找桶，命中后仍逐字节比较整份状态。磁盘键格式不变。
     s = section(s, "// Word by word:", "\n}\n", """
 uint64_t GraphicsKey::hash() const {
@@ -168,13 +168,14 @@ xc::ps5::PipelineKey xc_key;''')
         xc::ps5::cache_status="写入失败";
         return;
     }
+    xc::ps5::resume::ledger.write(path);
     g_cache_big.store(n>=(64u<<20));
     xc::ps5::snapshot_ready=true;
     xc::ps5::cache_status="已保存";""")
 
 
 def first_use(s, once):
-    s = '#include "full_prepare.hpp"\n#include "nxrt/log.h"\n#include "first_use.hpp"\n#include "scene.hpp"\n' + s
+    s = '#include "pipeline_resume.hpp"\n#include "full_prepare.hpp"\n#include "nxrt/log.h"\n#include "first_use.hpp"\n#include "scene.hpp"\n' + s
     s = once(s, 'void gpl_shutdown() {', '#include "full_prepare.inc"\nvoid gpl_shutdown() {')
     s = once(s, '    g_enabled = config_get_bool("nvn", "gpl", true) && device().features().graphics_pipeline_library;', '''
     const bool full=config_get_bool("nvn","gpl",true);
@@ -331,7 +332,7 @@ def key_writer(s, once):
 
 def prewarm(s, once):
     s = '#include "pipeline.hpp"\n#include "pipeline_seed.hpp"\n#include "native_session.hpp"\n' + s
-    s = '#include "pipeline_boot.hpp"\n#include "pipeline_predict.hpp"\n#include "full_prepare.hpp"\n' + s + '''
+    s = '#include "pipeline_resume.hpp"\n#include "pipeline_boot.hpp"\n#include "pipeline_predict.hpp"\n#include "full_prepare.hpp"\n' + s + '''
 namespace nxrt::nvn::be::gpu {
 #include "pipeline_forecast.inc"
 }

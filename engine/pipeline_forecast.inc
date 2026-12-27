@@ -14,6 +14,20 @@ void xc_prepare_predictions(xc::ps5::full::Work& work) {
        !nxrt::config_get_bool("nvn","prewarm",true) || !nxrt::config_get_bool("nvn","prewarm_boot",true)) return;
     const auto& dir=*session->shaderDirectory;
     if(std::filesystem::path(shader_cache().dir()).parent_path()!=dir) return;
+    auto& ledger=xc::ps5::resume::ledger;
+    std::ifstream source(dir+"/source.bin",std::ios::binary);
+    auto id=full::schema(source,"forecast-v1");
+    if(!id) return;
+    auto revision=xc::ps5::resume::mix(id,xc::ps5::seed::states,sizeof xc::ps5::seed::states);
+    for(const auto& r:xc::ps5::seed::recipes)
+        revision=xc::ps5::resume::mix(revision,&r,offsetof(xc::ps5::seed::Recipe,state)+sizeof r.state);
+    const bool ready=ledger.open(dir,id,revision,xc::ps5::snapshot_ready.load());
+    xc_forecast_keys.clear();
+    if(ledger.rows.size()>2) xc_forecast_keys.insert(ledger.rows.begin()+2,ledger.rows.end());
+    if(ready) {
+        NXLOG_I("package","pipeline forecast reuse=1 built=%zu",xc_forecast_keys.size());
+        return;
+    }
     const auto start=std::chrono::steady_clock::now();
     std::vector<full::Program> programs;
     if(!full::read(dir,programs)) return;
@@ -43,6 +57,20 @@ void xc_prepare_predictions(xc::ps5::full::Work& work) {
     }
     shader_cache().xc_drop_boot_stubs();
     if(work.cancel || queue.empty()) return;
+    auto record=[](const Candidate& item) {
+        Rec r{};
+        std::memcpy(r.h,item.stages.data(),sizeof r.h);
+        std::memcpy(r.rest,&xc::ps5::seed::states[item.state],sizeof r.rest);
+        return r;
+    };
+    const auto total=queue.size();
+    std::erase_if(queue,[&](const Candidate& item){return xc_forecast_keys.count(digest_of(record(item)));});
+    NXLOG_I("package","pipeline forecast reuse=0 total=%zu resumed=%zu remaining=%zu",total,total-queue.size(),queue.size());
+    if(queue.empty()) {
+        ledger.prepare(xc_forecast_keys,true);
+        ledger.write(dir+"/pipeline_cache.bin.xc2-v1");
+        return;
+    }
     xc_forecast_cold=true;
     work.pred_total=unsigned(queue.size());
     work.predicting=true;
@@ -58,10 +86,7 @@ void xc_prepare_predictions(xc::ps5::full::Work& work) {
                 unsigned i=next++;
                 if(i>=end) return;
                 try {
-                    const auto& item=queue[i];
-                    Rec r{};
-                    std::memcpy(r.h,item.stages.data(),sizeof r.h);
-                    std::memcpy(r.rest,&xc::ps5::seed::states[item.state],sizeof r.rest);
+                    auto r=record(queue[i]);
                     GraphicsKey k{};
                     const ProgLayout* pl=nullptr;
                     if(stub_key(r,k,pl) && pl && pl->layout) {
@@ -82,6 +107,10 @@ void xc_prepare_predictions(xc::ps5::full::Work& work) {
         shader_cache().xc_drop_boot_stubs();
         for(auto hash:finished) if(hash) xc_forecast_keys.insert(hash);
         if(work.trim && (end%1024==0 || end==queue.size())) work.trim();
+        if(end%2048==0 || end==queue.size() || work.cancel) {
+            ledger.prepare(xc_forecast_keys,!work.cancel && !work.pred_failed && work.pred_done==queue.size());
+            pipeline_cache_save();
+        }
         if(end%1024==0 || end==queue.size()) {
             NXLOG_I("package","pipeline forecast done=%u/%u failed=%u elapsed_ms=%.0f",work.pred_done.load(),
                 work.pred_total.load(),work.pred_failed.load(),
@@ -89,5 +118,4 @@ void xc_prepare_predictions(xc::ps5::full::Work& work) {
             nxrt::log_flush();
         }
     }
-    pipeline_cache_save();
 }
