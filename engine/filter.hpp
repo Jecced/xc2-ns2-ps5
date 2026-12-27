@@ -115,7 +115,9 @@ public:
         };
         if (!sample.repeated) {
             VkImage in=surfaces[index].image;
-            transfer(scene?scene:color,scene?VK_IMAGE_LAYOUT_GENERAL:layout,in,sampled,sampled,extent,work);
+            // 跟随场景的血条、等级和任务标记必须和角色使用同一对画面。
+            // 干净场景只用来识别需要按原分辨率贴回的固定界面。
+            transfer(color,layout,in,sampled,sampled,extent,work);
             current^=1;
         }
         // 上一帧算完但没有空闲交换链图像时也要保护输出写入。
@@ -125,6 +127,15 @@ public:
         if (made && scene) {
             constexpr auto general=VK_IMAGE_LAYOUT_GENERAL;
             constexpr auto empty=VK_IMAGE_LAYOUT_UNDEFINED;
+            // 两种后端读取历史图的布局不同，合成阶段统一为 GENERAL。
+            auto history=[&](VkImageLayout from,VkImageLayout to) {
+                if (from==to) return;
+                VkImageMemoryBarrier both[]={barrier(surfaces[0].image,from,to),
+                                              barrier(surfaces[1].image,from,to)};
+                vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                                     0,0,nullptr,0,nullptr,2,both);
+            };
+            history(sampled,general);
             // 原尺寸逐像素采样。仅接受同一帧、同尺寸的可采样 SDR 视图。
             if (merged && slot<3 && extent==display && scene_view && color_view) {
                 VkImageMemoryBarrier inputs[]={barrier(color,layout,general),
@@ -133,10 +144,8 @@ public:
                                      0,0,nullptr,0,nullptr,3,inputs);
                 composite.direct(cb,slot,display,scene_view,color_view);
                 transition(cb,color,general,layout);
-                return true;
-            }
-            transfer(color,layout,surfaces[3].image,empty,general,extent,display);
-            if (merged) {
+            } else if (merged) {
+                transfer(color,layout,surfaces[3].image,empty,general,extent,display);
                 // 两张原尺寸输入保留细字边缘。只放大生成的场景，最后按输出像素合成。
                 transfer(scene,general,surfaces[4].image,empty,general,extent,display);
                 // 放大与界面合成只写一遍输出图，省去整屏中间放大。
@@ -144,11 +153,11 @@ public:
                 transition(cb,surfaces[5].image,empty,general);
                 composite.apply(cb,index,display);
             } else {
-                transition(cb,surfaces[index].image,sampled,general);
+                transfer(scene,general,surfaces[3].image,empty,general,extent,work);
                 transition(cb,surfaces[2].image,general,general);
                 composite.apply(cb,index,work);
-                transition(cb,surfaces[index].image,general,sampled);
             }
+            history(general,sampled);
         }
         return made;
     }

@@ -19,12 +19,11 @@ public:
         si.addressModeU=si.addressModeV=si.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         device=d.dev;
         sampler=*d.CreateSampler(si);
-        VkDescriptorSetLayoutBinding bindings[4]{};
-        for (unsigned i=0;i<3;i++)
+        VkDescriptorSetLayoutBinding bindings[6]{};
+        for (unsigned i=0;i<6;i++)
             bindings[i]={i,i==2 ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
                          1,VK_SHADER_STAGE_COMPUTE_BIT,nullptr};
-        bindings[3]={3,VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,1,VK_SHADER_STAGE_COMPUTE_BIT,nullptr};
-        VkDescriptorSetLayoutCreateInfo li{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,nullptr,0,4,bindings};
+        VkDescriptorSetLayoutCreateInfo li{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,nullptr,0,6,bindings};
         VkDescriptorSetLayout sl{};
         check(vkCreateDescriptorSetLayout(d.dev,&li,nullptr,&sl));
         d.layouts.push_back(sl);
@@ -46,28 +45,25 @@ public:
         check(vkCreateComputePipelines(d.dev,VK_NULL_HANDLE,1,&ci,nullptr,&shader));
         d.pipelines.push_back(shader);
         const uint32_t count=scaled ? 5 : 2;
-        VkDescriptorPoolSize ps[]{{VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,count},{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,3*count}};
+        VkDescriptorPoolSize ps[]{{VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,count},{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,5*count}};
         VkDescriptorPoolCreateInfo pool{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,nullptr,0,count,2,ps};
         check(vkCreateDescriptorPool(d.dev,&pool,nullptr,&d.pool));
         VkDescriptorSetLayout layouts[]{sl,sl,sl,sl,sl};
         VkDescriptorSetAllocateInfo alloc{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,nullptr,d.pool,count,layouts};
         check(vkAllocateDescriptorSets(d.dev,&alloc,sets));
         for(unsigned j=0;j<count;j++) {
-            unsigned indices[]{scaled?4u:j,3,scaled?5u:2u};
-            VkDescriptorImageInfo info[4]{};
-            VkWriteDescriptorSet writes[4]{};
-            for(unsigned i=0;i<3;i++) {
+            // 等尺寸时第 3 张为干净场景，当前输入本身就是全分辨率画面。
+            unsigned indices[]{scaled?4u:3u,scaled?3u:j,scaled?5u:2u,scaled?2u:3u,0,1};
+            VkDescriptorImageInfo info[6]{};
+            VkWriteDescriptorSet writes[6]{};
+            for(unsigned i=0;i<6;i++) {
                 info[i].imageView=im[indices[i]].view;
-                if (i<2) info[i].sampler=sampler;
+                if (i!=2) info[i].sampler=sampler;
                 info[i].imageLayout=VK_IMAGE_LAYOUT_GENERAL;
                 writes[i]={VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,nullptr,sets[j],i,0,1,
                            bindings[i].descriptorType,info+i};
             }
-            // 等尺寸时着色器不采样，绑定只读图像以避免输出别名。
-            info[3]={sampler,im[scaled?2:3].view,VK_IMAGE_LAYOUT_GENERAL};
-            writes[3]={VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,nullptr,sets[j],3,0,1,
-                       VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,info+3};
-            vkUpdateDescriptorSets(d.dev,4,writes,0,nullptr);
+            vkUpdateDescriptorSets(d.dev,6,writes,0,nullptr);
         }
     }
     void direct(VkCommandBuffer cb,unsigned slot,Size extent,VkImageView scene,VkImageView full) {

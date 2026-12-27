@@ -112,6 +112,62 @@ int main(int argc, char** argv) {
         assert(xc::finish(true,false));
         assert(xc::stats().real==1 && xc::stats().gen==0);
         xc::shutdown();
+        // 无需外部模型。蓝色代表已生成的中间画面，绿色是原尺寸的界面。
+        // 固定笔画必须恢复为绿色，移动笔画的新位置必须保留中间结果。
+        for (bool scaled : {false,true}) {
+            Device arena(gpu,dev,{},{});
+            xc::Image inputs[6]{};
+            for (auto& f:inputs) {
+                auto im=arena.CreateImage(image);
+                f={*im,*CreateWrappedImageView(arena,im,image.format)};
+            }
+            xc::ps5::Composite hud;
+            hud.create(arena,inputs,scaled);
+            auto out=arena.CreateBuffer({VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,nullptr,0,w*h*4,
+                                         VK_BUFFER_USAGE_TRANSFER_DST_BIT,VK_SHARING_MODE_EXCLUSIVE});
+            VkCommandPool pool{};
+            VkCommandPoolCreateInfo pc{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+            assert(vkCreateCommandPool(dev,&pc,nullptr,&pool)==VK_SUCCESS);
+            VkCommandBufferAllocateInfo ac{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,nullptr,pool,VK_COMMAND_BUFFER_LEVEL_PRIMARY,1};
+            VkCommandBuffer cb{};
+            assert(vkAllocateCommandBuffers(dev,&ac,&cb)==VK_SUCCESS);
+            for (bool moving : {false,true}) {
+                VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+                assert(vkBeginCommandBuffer(cb,&begin)==VK_SUCCESS);
+                VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+                for (unsigned j=0;j<6;++j) {
+                    VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,nullptr,0,VK_ACCESS_TRANSFER_WRITE_BIT,
+                        VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_GENERAL,VK_QUEUE_FAMILY_IGNORED,VK_QUEUE_FAMILY_IGNORED,
+                        inputs[j].image,range};
+                    vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&b);
+                    VkClearColorValue c{{0,0,0,1}};
+                    if (j==0 || (j==1 && !moving) || (scaled && j==3)) c.float32[1]=1;
+                    if (j==2) c.float32[2]=1;
+                    vkCmdClearColorImage(cb,inputs[j].image,VK_IMAGE_LAYOUT_GENERAL,&c,1,&range);
+                }
+                auto sync=[&] {
+                    VkMemoryBarrier b{VK_STRUCTURE_TYPE_MEMORY_BARRIER,nullptr,VK_ACCESS_MEMORY_WRITE_BIT,
+                        VK_ACCESS_MEMORY_READ_BIT|VK_ACCESS_MEMORY_WRITE_BIT};
+                    vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,0,1,&b,0,nullptr,0,nullptr);
+                };
+                sync();
+                if (scaled && moving) hud.direct(cb,0,{w,h},inputs[4].view,inputs[3].view);
+                else hud.apply(cb,0,{w,h});
+                sync();
+                VkBufferImageCopy reg{0,0,0,{VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},{0,0,0},{w,h,1}};
+                vkCmdCopyImageToBuffer(cb,inputs[scaled?5:2].image,VK_IMAGE_LAYOUT_GENERAL,*out,1,&reg);
+                VkMemoryBarrier ready{VK_STRUCTURE_TYPE_MEMORY_BARRIER,nullptr,VK_ACCESS_TRANSFER_WRITE_BIT,VK_ACCESS_HOST_READ_BIT};
+                vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,0,1,&ready,0,nullptr,0,nullptr);
+                assert(vkEndCommandBuffer(cb)==VK_SUCCESS);
+                VkSubmitInfo sub{VK_STRUCTURE_TYPE_SUBMIT_INFO,nullptr,0,nullptr,nullptr,1,&cb};
+                assert(vkQueueSubmit(queue,1,&sub,VK_NULL_HANDLE)==VK_SUCCESS);
+                idle();
+                const auto* pixel=static_cast<const u8*>(out.ptr)+(w*h/2+w/2)*4;
+                assert(pixel[moving?2:1]==255 && pixel[moving?1:2]==0);
+                assert(vkResetCommandPool(dev,pool,0)==VK_SUCCESS);
+            }
+            vkDestroyCommandPool(dev,pool,nullptr);
+        }
         if (argc>=3) {
             cfg.method=lsfg ? xc::Method::lsfg : xc::Method::mihawk;
             assert(xc::configure(target,cfg,argv[2]));
