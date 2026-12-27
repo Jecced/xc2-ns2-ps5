@@ -7,7 +7,7 @@ using xc::compiler::StartupHeaps;
 
 static int steps=0;
 static int configure(int name,int value) {
-    if(!steps) assert(name==-2 && value==(8<<20));
+    if(!steps) assert(name==-2 && value==(4<<20));
     else assert(steps==1 && name==-3 && value==(2<<20));
     ++steps;
     return 1;

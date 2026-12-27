@@ -11,7 +11,8 @@ template<auto Configure>
 struct HeapTuning {
     static inline constinit pthread_once_t first=PTHREAD_ONCE_INIT;
     static inline constinit std::atomic<bool> applied{};
-    static constexpr int growMiB=8;
+    // 减少大任务与长寿命小对象共用堆段造成的空洞，保留直接映射阈值。
+    static constexpr int growMiB=4;
     static constexpr int directMiB=2;
     static void set() {
         // PS5 SDK 的 dlmalloc 2.8.6 中分别为 M_GRANULARITY 和 M_MMAP_THRESHOLD。

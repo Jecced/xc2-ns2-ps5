@@ -18,16 +18,16 @@ namespace xc::ps5::full {
 constexpr unsigned groups=10877, modules=12137, singles=60, jobs=groups+singles;
 // 独立着色器的中间代码远大于常规组合。分段释放，后续仍按原来的边界去重。
 constexpr unsigned batch_end(unsigned base) {
-    return base<singles ? std::min(base+30,singles) : std::min(jobs,(base/128+1)*128);
+    return base<singles ? std::min(base+12,singles) : std::min(jobs,(base/128+1)*128);
 }
 struct Work {
     std::atomic<bool> cancel{},finished{},compiling{};
     std::atomic<unsigned> done{};
     void (*trim)()=nullptr;
 };
-// 首轮实测独立程序约占耗时的三分之二。进度按阶段赋权，数量仍用真实完成数。
+// 独立程序限制为两路，普通图形组合继续四路。分阶段加权，保留真实完成数。
 constexpr double fraction(unsigned done) {
-    return done<=singles ? (2.*done/singles)/3. : (2.+double(std::min(done,jobs)-singles)/groups)/3.;
+    return done<=singles ? .8*done/singles : .8+.2*double(std::min(done,jobs)-singles)/groups;
 }
 struct Program {
     uint64_t vs,fs,gs;

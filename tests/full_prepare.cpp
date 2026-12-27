@@ -15,15 +15,25 @@ int main(int argc,char** argv) {
             const unsigned end=batch_end(base);
             assert(end>base && end-base<=128 && (base>=singles || end<=singles));
             std::atomic<unsigned> next{base};
+            std::atomic<unsigned> participants{};
             auto run=[&]() noexcept {
+                ++participants;
                 for(unsigned i=next++;i<end;i=next++) ++hits[i];
             };
-            pool.run(run);
+            const auto width=base<singles?2u:4u;
+            pool.run(run,width);
+            assert(participants.load()==std::min(width,pool.size()));
             assert(hits[end-1]==1);
             ++rounds;
         }
-        assert(rounds==88 && pool.size()<=limit+1);
+        assert(rounds==91 && pool.size()<=limit+1);
         for(auto hit:hits) assert(hit==1);
+        for(unsigned n=0;n<100;n++) {
+            std::atomic<unsigned> callbacks{};
+            auto job=[&]() noexcept { ++callbacks; };
+            pool.run(job,n%5);
+            assert(callbacks.load()==std::clamp(n%5,1u,pool.size()));
+        }
     }
     std::string rows="hash\tresources\n0000000000000001\tx\n0000000000000002\ty\n0000000000000003\t\n0000000000000004\tz\n";
     auto valid=[&](std::string value,std::vector<Program> v) {

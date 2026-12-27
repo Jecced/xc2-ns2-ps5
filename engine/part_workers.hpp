@@ -13,17 +13,18 @@ class Workers {
     std::mutex mutex;
     std::condition_variable start,idle;
     std::array<std::thread,3> threads;
-    unsigned count=0,pending=0,epoch=0;
+    unsigned count=0,pending=0,epoch=0,active=0;
     bool stop=false;
     void* task=nullptr;
     void (*invoke)(void*) noexcept=nullptr;
-    void loop() {
+    void loop(unsigned slot) {
         std::unique_lock lock(mutex);
         unsigned seen=0;
         for(;;) {
             start.wait(lock,[&]{return stop || seen!=epoch;});
             if(stop) break;
             seen=epoch;
+            if(slot>=active) continue;
             auto fn=invoke;
             auto* data=task;
             lock.unlock();
@@ -35,19 +36,21 @@ class Workers {
 public:
     explicit Workers(unsigned limit=3) {
         while(count<std::min<unsigned>(limit,threads.size())) {
-            try { threads[count]=std::thread([this]{loop();}); }
+            try { threads[count]=std::thread([this,slot=count]{loop(slot);}); }
             catch(...) { break; }
             ++count;
         }
     }
     template<class Run>
-    void run(Run& fn) {
+    void run(Run& fn,unsigned parallelism=4) {
         static_assert(noexcept(fn()));
         {
             std::lock_guard lock(mutex);
             task=&fn;
             invoke=[](void* data) noexcept { (*static_cast<Run*>(data))(); };
-            pending=count;
+            // 固定选前几个线程，避免大任务轮流在全部线程堆里留下峰值。
+            active=std::min(count,std::max(parallelism,1u)-1);
+            pending=active;
             ++epoch;
         }
         start.notify_all();

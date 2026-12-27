@@ -81,7 +81,7 @@ void xc_prepare_all(xc::ps5::full::Work& work) {
     unsigned pre=0,fs=0,cs=0;
     {
         xc::ps5::full::Workers workers;
-        NXLOG_I("package","shader workers=%u persistent=1",workers.size());
+        NXLOG_I("package","shader workers=%u singles_workers=%u persistent=1",workers.size(),std::min(2u,workers.size()));
         for(unsigned base=0;base<jobs && !work.cancel && !failed;base=batch_end(base)) {
             const unsigned end=batch_end(base);
             std::atomic<unsigned> next{base};
@@ -97,7 +97,7 @@ void xc_prepare_all(xc::ps5::full::Work& work) {
                     ++work.done;
                 }
             };
-            workers.run(run);
+            workers.run(run,base<singles?2:4);
             pre+=parts.vertex.load();
             fs+=parts.fragment.load();
             cs+=parts.compute.load();
