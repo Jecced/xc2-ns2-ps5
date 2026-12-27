@@ -292,7 +292,10 @@ public:
 #ifdef XC_DEVTOOLS
             const auto request=now();
 #endif
-            VkResult v=vkAcquireNextImageKHR(r.vk(),r.swapchain,0,a,VK_NULL_HANDLE,&index);
+            // 只有已经按两个刷新周期推进的视图才等空闲图像。此时尚未持有提交锁。
+            // 最多请求一个刷新周期，不循环等待。失败时仍然提交真实图像。
+            const uint64_t timeout=span==2 ? uint64_t(fg_output_period(monitor.hz)) : 0;
+            VkResult v=vkAcquireNextImageKHR(r.vk(),r.swapchain,timeout,a,VK_NULL_HANDLE,&index);
 #ifdef XC_DEVTOOLS
             turn_detail|=uint32_t((now()-request)/1000)<<8;
             if (v==VK_NOT_READY || v==VK_TIMEOUT) turn_detail|=4;
