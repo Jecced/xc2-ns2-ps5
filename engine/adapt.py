@@ -18,6 +18,7 @@ import assists
 import navigation
 import physical
 import streaming
+import render_memory
 import pacing
 import movie
 import movie_adec
@@ -62,6 +63,8 @@ def adapt(path, s, developer=False):
         s = physical.transaction(s, once)
     elif name in ("nvn_gpu.cpp", "api_device.cpp"):
         s = pacing.sync(name, s, once, developer)
+        if name == "nvn_gpu.cpp":
+            s = render_memory.slots(s, once)
     elif name in ("nvn_texprep.h", "nvn_texprep.cpp", "nvn_replay.cpp"):
         s = streaming.adapt(name, s, once)
     elif name == "nvn_gpu_texture.cpp":

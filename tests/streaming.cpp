@@ -2,12 +2,20 @@
 #include "../engine/upload_budget.hpp"
 #include "../engine/gpu_wait.hpp"
 #include "../engine/submit_policy.hpp"
+#include "../engine/submission_memory.hpp"
 #include "../engine/first_use.hpp"
 #include <cassert>
 #include <deque>
 #include <array>
 using namespace xc::ps5;
 int main() {
+    static_assert(UploadMemory::base*72==(144ull<<20));
+    static_assert(UploadMemory::chunk*UploadMemory::idle==(64ull<<20));
+    static_assert(UploadMemory::fits(0,UploadMemory::base));
+    static_assert(!UploadMemory::fits(0,UploadMemory::base+1));
+    static_assert(UploadMemory::fits(UploadMemory::base-16,16));
+    static_assert(!UploadMemory::fits(UploadMemory::base-16,17));
+    static_assert(!UploadMemory::fits(1,UINT64_MAX) && !UploadMemory::fits(UINT64_MAX,1));
     SubmitPolicy q;
     q.automatic=true;
     assert(q.dispatch(1,true,false));
