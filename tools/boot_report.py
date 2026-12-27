@@ -41,6 +41,23 @@ def observations(events):
                         r"(\d+) queued .*?(\d+) built ahead \((\d+) failed\), (\d+) taken by draws\b", line)
         if warm:
             info["warm"] = tuple(map(int, warm.groups()))
+        for name, pattern in (
+            ("parts_build", r"package: shader parts finished=(\d+) saved=(\d+) cancelled=(\d+) failed=(\d+) elapsed_ms=(\d+)"),
+            ("forecast", r"package: pipeline forecast done=(\d+)/(\d+) failed=(\d+) elapsed_ms=(\d+)"),
+            ("forecast_hit", r"package: pipeline forecast reuse=1 built=(\d+)"),
+            ("parts_hit", r"package: shader parts reuse=1 bytes=(\d+)"),
+            ("exact", r"package: pipeline boot built=(\d+) failed=(\d+) jobs=(\d+) background=(\d+) elapsed_ms=(\d+)"),
+            ("queue", r"package: pipeline boot cold=(\d+) jobs=(\d+)"),
+        ):
+            if rec := re.match(pattern, line):
+                info[name] = tuple(map(int, rec.groups()))
+        sample = re.match(r"nvn\.prewarm: coverage scene=\d+ kind=\d+ first=(\d+) exact=(\d+) "
+                          r"ready=(\d+) predicted=(\d+) new=(\d+)", line)
+        if sample:
+            n, exact, ready, pred, new = map(int, sample.groups())
+            if n != exact+pred+new or ready > exact:
+                raise ValueError("首次绘制计数不一致")
+            info["coverage"] = tuple(a+b for a, b in zip(info.get("coverage", (0,)*5), (n, exact, ready, pred, new)))
         parts = re.match(r"nvn\.gpl: libraries so far: (\d+) pipelines linked .*?"
                          r"parts built ahead (\d+) .*?(\d+) link failures\b", line)
         if parts:
@@ -92,29 +109,45 @@ def decode(text):
     draws, _ = one(r"nvn\.replay: first frame with 16\+ draws\b", "游戏绘制")
     first, image = one(
         r"nvn\.dlss: .*first evaluation, (.+?): colour \S+ (\d+x\d+) .*? -> output \S+ (\d+x\d+)\b", "首次 3D 合成")
-    times = [start, mount, plan, begin, min(cpu, gpu), max(cpu, gpu), finish, ready, library,
+    # 新版在加载页中启动后端，旧版在加载页结束后才登记着色器目录。
+    order = [ready, library, finish] if ready < finish else [finish, ready, library]
+    times = [start, mount, plan, begin, min(cpu, gpu), max(cpu, gpu), *order,
              *(t for t, _ in modules), draws, first]
     if times != sorted(times) or abs(finish-begin-int(setup[1])/1000) > .05:
         raise ValueError("时间戳或阶段耗时不一致")
     pending, reused = map(int, indexes.groups())
     hits, direct, repaired, read, prepare, link, bind = map(int, objects.groups())
     reuse, compiled, shader_ms = map(int, shaders.groups())
+    info = observations(events)
     tag = "部分复用"
     if not repaired:
         if (hits, direct, reuse, compiled, pending, reused, int(steps[1])) == (0, 0, 0, 12137, 10, 0, 7):
             tag = "全新生成"
-        elif (hits, direct, reuse, compiled, pending, reused, int(steps[1])) == (104, 1, 1, 0, 0, 10, 2):
+        elif (hits, direct, reuse, compiled, pending, reused) == (104, 1, 1, 0, 0, 10) and int(steps[1]) in (2, 3):
             tag = "完整复用"
+        elif (hits, direct, reuse, compiled, pending, reused) == (0, 0, 0, 12137, 0, 10) and "forecast" in info:
+            tag = "首次编译（复用索引）"
     return dict(tag=tag, inputs=(folder[1], *image.groups()), hits=hits, compiled=compiled,
                 cpu=(read+prepare+link+bind)/1000, shaders=shader_ms/1000, setup=int(setup[1])/1000,
-                draws=draws, first=first, observations=observations(events))
+                draws=draws, first=first, observations=info)
 
 
 def compare(cold, warm):
-    if cold["tag"] != "全新生成" or warm["tag"] != "完整复用":
+    if cold["tag"] not in ("全新生成", "首次编译（复用索引）") or warm["tag"] != "完整复用":
         raise ValueError(f'要求依次提供全新和复用日志，当前为 {cold["tag"]}、{warm["tag"]}')
     if cold["inputs"] != warm["inputs"]:
         raise ValueError("两次着色器目录版本、合成模式或分辨率不同")
+    a, b = cold["observations"], warm["observations"]
+    if "forecast" in a or "forecast_hit" in b:
+        n, total, failed, forecast_ms = a.get("forecast", (0, 0, 0, 0))
+        built, errors, jobs, background, exact_ms = a.get("exact", (0, 0, 0, 0, 0))
+        if (not n or n != total or failed or not built or built != jobs or errors or background
+                or a.get("parts_build", ())[:4] != (1, 1, 0, 0)
+                or b.get("forecast_hit") != (n,) or not b.get("parts_hit")
+                or b.get("queue", (1,))[0] or "forecast" in b):
+            raise ValueError("管线未完整编译或第二次未命中，不能按完整复用对比")
+        print(f'首次编译部件 {a["parts_build"][4]/1000:.3f} 秒，预测组合 {n} 项 {forecast_ms/1000:.3f} 秒，'
+              f'实测清单 {jobs} 项 {exact_ms/1000:.3f} 秒。第二次已命中部件和组合缓存。')
     print("计时起点为引擎日志零点。单位为秒，不含系统启动应用、读档与后续游玩。")
     print("程序与着色器可能并行。初始化总计按加载页实际耗时统计。")
     print("  ".join(cold["inputs"][1:]))
@@ -149,6 +182,9 @@ def compare(cold, warm):
             print(f"  末次主机堆映射 {mapped} MiB，峰值 {peak} MiB，libc 回退 {fallback} 次")
         if "range_min" in info:
             print(f'  最小可用连续区间读数 {info["range_min"]} MiB，不代表全部剩余内存')
+        if "coverage" in info:
+            n, exact, ready, pred, new = info["coverage"]
+            print(f"  新请求 {n}，实测清单 {exact}，其中直接可取 {ready}，预测匹配 {pred}，新增 {new}")
         if "warm" in info:
             loaded, queued, built, failed, taken = info["warm"]
             print(f"  完整管线读取 {loaded}，排队 {queued}，提前构建 {built}，失败 {failed}，绘制取用 {taken}")

@@ -167,6 +167,23 @@ class Report(unittest.TestCase):
                 compare(cold, warm)
             self.assertIn(f"淡出 20 帧，320.193 毫秒，{label}", out.getvalue())
 
+    def test_forecast(self):
+        cold = boot(True).replace("pending=10 reused=0", "pending=0 reused=10")
+        cold += "\n[ 21.1 I x] package: shader parts finished=1 saved=1 cancelled=0 failed=0 elapsed_ms=120"
+        cold += "\n[ 21.2 I x] package: pipeline forecast done=12/12 failed=0 elapsed_ms=160"
+        cold += "\n[ 21.3 I x] package: pipeline boot built=3 failed=0 jobs=3 background=0 elapsed_ms=3"
+        warm = boot(False).replace("steps=2", "steps=3")
+        warm += "\n[ 21.1 I x] package: shader parts reuse=1 bytes=1024"
+        warm += "\n[ 21.2 I x] package: pipeline forecast reuse=1 built=12"
+        warm += "\n[ 21.3 I x] package: pipeline boot cold=0 jobs=3"
+        warm += "\n[ 21.4 I x] nvn.prewarm: coverage scene=1 kind=2 first=3 exact=1 ready=1 predicted=1 new=1"
+        with contextlib.redirect_stdout(io.StringIO()):
+            compare(decode(cold), decode(warm))
+        with self.assertRaises(ValueError):
+            compare(decode(cold), decode(warm.replace("built=12", "built=11")))
+        with self.assertRaises(ValueError):
+            decode(warm.replace("new=1", "new=2"))
+
     def test_incomparable(self):
         for a, b in [("2560", "1280"), ("3840", "1920"), ("taau", "fsr"), ("nup-1", "nup-2")]:
             with self.subTest(a=a), self.assertRaises(ValueError):
