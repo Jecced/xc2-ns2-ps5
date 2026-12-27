@@ -17,10 +17,10 @@ struct Probe {
     bool cut=false;
     template<class Report>
     void extract(uint64_t current,Report report) {
-        const auto token=request.load(std::memory_order_relaxed);
-        if(!token) {cut=false;return;}
-        if(token!=start) {
-            start=token;
+        const auto requested_ms=request.load(std::memory_order_relaxed);
+        if(!requested_ms) {cut=false;return;}
+        if(requested_ms!=start) {
+            start=requested_ms;
             second=12;
             matched=extracts=0;
         }
@@ -33,7 +33,7 @@ struct Probe {
             report(second,cut,matched,extracts);
         }
         if(next==12) {
-            auto expected=token;
+            auto expected=requested_ms;
             request.compare_exchange_strong(expected,0,std::memory_order_relaxed);
         } else ++extracts;
     }
