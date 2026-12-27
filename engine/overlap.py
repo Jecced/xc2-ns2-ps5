@@ -16,7 +16,7 @@ def apply(name,s,once):
     xc::flow::wait_us.store(uint32_t(std::chrono::duration_cast<std::chrono::microseconds>(
         GuestNvnProf::clk::now()-t0).count()),std::memory_order_relaxed);\n    be::gpu::xc_join_present();""")
     if name=="nvn_replay.cpp":
-        s='#include "scene.hpp"\n'+tracked(fast_draw(plan(s,once),once),once)
+        s='#include "scene.hpp"\n'+fast_draw(plan(s,once),once)
         return once(s,"    ++g_split_since;", """    if (xc::flow::current) ++xc::flow::current->draws;
     ++g_split_since;""")
     s='#include "metrics.hpp"\n'+s
@@ -37,7 +37,7 @@ def apply(name,s,once):
                     (unsigned long long)w.first,(unsigned long long)w.last,unsigned(w.extent),
                     unsigned(w.replay/w.n),unsigned(w.gpu/w.n),unsigned(w.draws/w.n),w.cuts,w.early,w.saved,w.barriers);
             }""")
-    return query_parts(overlap_present(split_storage(s,once),once),once)
+    return overlap_present(split_storage(s,once),once)
 
 def split_storage(s,once):
     s='#include <stdexcept>\n'+s
@@ -140,63 +140,6 @@ def fast_draw(s,once):
     xc_fs=S.stage[kFragment];
     xc_last=g_pipe;
     xc_index=xc_kind;""")
-
-def query_parts(s,once):
-    for a,b in [
-        ("uint64_t ts[2] = {0, 0};","uint64_t ts[6]{};"),
-        ("const uint32_t idx = static_cast<uint32_t>(&s - g->slots) * 2;",
-         "const uint32_t idx = static_cast<uint32_t>(&s - g->slots) * 6;"),
-        ("g->qpool, idx, 2, sizeof ts", "g->qpool, idx, 2+2*s.xc_parts.used, sizeof ts"),
-        ("const double ns = static_cast<double>(ts[1] - ts[0])", "const double ns = double(xc::flow::activeTicks(ts,1+s.xc_parts.used))"),
-        ("const uint32_t qi = static_cast<uint32_t>(&s - g->slots) * 2;", "const uint32_t qi = static_cast<uint32_t>(&s - g->slots) * 6;"),
-        ("g->qpool, qi, 2);", "g->qpool, qi, 6);"),
-        ("g->qpool, qi + 1);", "g->qpool, qi + s.xc_parts.used*2 + 1);"),
-        ("qi.queryCount = kSlots * 2;", "qi.queryCount = kSlots * 6;"),
-        ("    if(!cb) return false;\n    if(vkEndCommandBuffer(old)", """    if(!cb) return false;
-    if(g->qpool) {
-        const uint32_t qi=uint32_t(s-g->slots)*6+2*s->xc_parts.used;
-        vkCmdWriteTimestamp(old,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,g->qpool,qi+1);
-        vkCmdWriteTimestamp(cb,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,g->qpool,qi+2);
-    }
-    if(vkEndCommandBuffer(old)""")]:
-        s=once(s,a,b)
-    return s
-
-
-def tracked(s,once):
-    # 保留阶段与读写掩码。布局未知、反馈、别名或超出小表时仍用整块屏障。
-    key="            vkCmdPipelineBarrier2(F->cb, &di);\n            g_pending.clear();"
-    s=once(s,key,"""            static const bool fine=nxrt::config_get_bool("nvn","xc_scoped",true);
-            VkImageMemoryBarrier2 images[4];
-            unsigned count=0;
-            if(xc::flow::scoped(fine,unsigned(g_pending.size()),g_tracked,g_pass_unsafe)) {
-                for(const auto& w:g_pending) {
-                    auto* t=w.tex.get();
-                    if(!t || w.layout!=VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL ||
-                       tex_layout(t)!=w.layout || tex_aspect(t)!=VK_IMAGE_ASPECT_COLOR_BIT) break;
-                    const auto img=tex_image(t);
-                    if(!img) break;
-                    bool duplicate=false;
-                    for(unsigned i=0;i<count;i++) duplicate|=images[i].image==img;
-                    if(duplicate) break;
-                    auto& b=images[count++];
-                    b={VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
-                    b.srcStageMask=mb.srcStageMask; b.dstStageMask=mb.dstStageMask;
-                    b.srcAccessMask=mb.srcAccessMask; b.dstAccessMask=mb.dstAccessMask;
-                    b.oldLayout=b.newLayout=w.layout;
-                    b.srcQueueFamilyIndex=b.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
-                    b.image=img;
-                    b.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,VK_REMAINING_MIP_LEVELS,0,VK_REMAINING_ARRAY_LAYERS};
-                }
-                if(count && count==g_pending.size()) {
-                    di.memoryBarrierCount=0; di.pMemoryBarriers=nullptr;
-                    di.imageMemoryBarrierCount=count; di.pImageMemoryBarriers=images;
-                    if(xc::flow::current) ++xc::flow::current->barriers;
-                }
-            }
-"""+key)
-    return once(s,"    end_pass();\n    memory_barrier(F->cb);   // the section's writes",
-                "    if(!end_pass()) memory_barrier(F->cb);   // the section's writes")
 
 def scheduling(name,s,once):
     s='#include "overlap.hpp"\n'+s
