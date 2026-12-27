@@ -75,9 +75,10 @@ def adapt(path, s, developer=False):
         if name == "nvn_replay.cpp":
             s = '#include "sky_probe.hpp"\n#include "scene_load.hpp"\n' + s
             anchor = 'bool end_pass(bool to_pass = false) {'
-            s = once(s,anchor,'#include "sky_readback.inc"\n\n'+anchor)
+            s = once(s,anchor,'#include "sky_readback.inc"\n#include "scene_copy.inc"\n\n'+anchor)
             anchor = '    vkCmdEndRendering(F->cb);\n    P.open = false;\n    P.targets_clean = false;'
             s = once(s,anchor,anchor+'''
+    if(g_xc_scene_copy.pending) g_xc_scene_copy.capture();
     if(g_xc_sky.pass.stage) {
         g_pass_unsafe=true;
         g_xc_sky.finish();
@@ -106,18 +107,17 @@ def adapt(path, s, developer=False):
         const auto size=tex_image_extent(a.tex,0);
         const bool ordinary=colors[i].imageView && !a.level && !a.layer && a.layers==1 &&
             P.samples==1 && colors[i].imageLayout==VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        const bool zero=xc::sky::replace_load(true,colors[i].loadOp==VK_ATTACHMENT_LOAD_OP_LOAD,
+        const bool eligible=xc::sky::can_restore(xc_new_scene[i],colors[i].loadOp==VK_ATTACHMENT_LOAD_OP_LOAD,
             P.color_fmt[i]==VK_FORMAT_B10G11R11_UFLOAT_PACK32,ordinary,
             size.width,size.height,extent.width,extent.height);
-        if(zero) {
-            colors[i].loadOp=VK_ATTACHMENT_LOAD_OP_CLEAR;
-            colors[i].clearValue={};
-        }
-        g_xc_sky.scene_begin(a.tex,i,zero);
+        const bool restored=eligible && g_xc_scene_copy.restore(a.tex);
+        g_xc_sky.scene_begin(a.tex,i,restored);
     }
 ''' + anchor)
             anchor = '    if (g_rt_rb_buf) { device().destroy_buffer(g_rt_rb_buf);'
-            s = once(s,anchor,'    g_xc_sky.shutdown();\n'+anchor)
+            s = once(s,anchor,'    g_xc_scene_copy.shutdown();\n    g_xc_sky.shutdown();\n'+anchor)
+            anchor = 'void replay_abort_submit() {'
+            s = once(s,anchor,anchor+'\n    g_xc_scene_copy.cancel();')
     elif name == "nvn_gpu_internal.h":
         anchor = 'void tex_mark_gpu_written(Texture* t);'
         s = once(s,anchor,anchor+'\nvoid tex_note_scene_color(Texture* t);\nbool tex_begin_scene_color(Texture* t);')

@@ -21,9 +21,24 @@ struct SceneLoad {
     }
 };
 
-inline bool replace_load(bool first,bool load,bool packed,bool ordinary,
+inline bool can_restore(bool first,bool load,bool packed,bool ordinary,
                          uint32_t width,uint32_t height,uint32_t area_w,uint32_t area_h) {
     return first && load && packed && ordinary && width && height &&
            width==area_w && height==area_h;
 }
+
+// 只允许紧邻的真实帧消费一次，不让转场或尺寸变化复用旧画面。
+struct CleanFrame {
+    uint64_t frame{},scene{};
+    uint32_t width{},height{};
+    bool ready{};
+    void saved(uint64_t f,uint64_t epoch,uint32_t w,uint32_t h) {
+        *this={f,epoch,w,h,true};
+    }
+    bool consume(uint64_t f,uint64_t epoch,uint32_t w,uint32_t h) {
+        if(!ready || f==frame) return false;
+        ready=false;
+        return f>frame && f-frame==1 && scene==epoch && width==w && height==h;
+    }
+};
 }

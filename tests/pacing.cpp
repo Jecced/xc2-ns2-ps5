@@ -13,7 +13,7 @@ using namespace xc;
 
 int main() {
     {
-        using xc::sky::replace_load;
+        using xc::sky::can_restore;
         xc::sky::SceneLoad scene,untouched;
         assert(!scene.first_attachment(1,true));
         scene.extracted(1);
@@ -31,23 +31,39 @@ int main() {
         for(unsigned h:{720u,900u,1080u,1440u,1800u,2160u}) {
             const auto w=h*16/9;
             for(unsigned flags=0;flags<16;++flags)
-                assert(replace_load(flags&1,flags&2,flags&4,flags&8,w,h,w,h)==(flags==15));
-            assert(!replace_load(true,true,true,true,w,h,w/2,h));
-            assert(!replace_load(true,true,true,true,w,h,w,h/2));
+                assert(can_restore(flags&1,flags&2,flags&4,flags&8,w,h,w,h)==(flags==15));
+            assert(!can_restore(true,true,true,true,w,h,w/2,h));
+            assert(!can_restore(true,true,true,true,w,h,w,h/2));
         }
-        // 每帧两个同目标加法阶段，穿插多次命令提交以及泛光开关。
-        float scene_y=0.f;
+        xc::sky::CleanFrame base;
+        base.saved(7,3,1280,720);
+        assert(!base.consume(7,3,1280,720) && base.consume(8,3,1280,720));
+        assert(!base.consume(8,3,1280,720));
+        base.saved(8,3,1280,720);
+        assert(!base.consume(9,4,1280,720));
+        base.saved(9,4,1280,720);
+        assert(!base.consume(10,4,2560,1440));
+        base.saved(10,4,2560,1440);
+        assert(!base.consume(12,4,2560,1440));
+        // 模拟局部重绘：人物与地表交替更新，未覆盖像素保留各自的底色，
+        // 泛光只能影响本次合成。旧版逐帧清零会让另一半像素变黑。
+        float color[2]={0.125f,0.375f},clean[2]{};
         for(unsigned f=0;f<1200;++f) {
-            if(scene.first_attachment(f,true)) scene_y=0.f;
-            scene_y+=0.125f;
+            if(scene.first_attachment(f,true)) {
+                assert(base.consume(f,8,2560,1440));
+                color[0]=clean[0];color[1]=clean[1];
+            }
+            if(f%2) color[0]=0.125f;
+            else color[1]=0.375f;
             scene.written(f);
             assert(!scene.first_attachment(f,true));
-            scene_y+=0.25f;
-            assert(scene_y==0.375f);
+            assert(color[0]==0.125f && color[1]==0.375f);
+            clean[0]=color[0];clean[1]=color[1];
+            base.saved(f,8,2560,1440);
             scene.extracted(f);
             if(f<400 || f>=800) {
                 assert(!scene.first_attachment(f,true));
-                scene_y+=1.f;
+                color[0]+=1.f;color[1]+=1.f;
                 scene.written(f);
             }
         }

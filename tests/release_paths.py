@@ -21,7 +21,10 @@ def check(work, dev):
     assert bloom.index("xc::sky::probe.extract(") < bloom.index("xc::sky::probe.applied()")
     replay = (rt/"gfx/nvn/nvn_replay.cpp").read_text(encoding="utf-8")
     assert replay.index("tex_begin_scene_color(t)") < replay.index("tex_mark_gpu_written(t);")
-    assert replay.index("xc::sky::replace_load(") < replay.index("vkCmdBeginRendering(F->cb, &ri)")
+    assert replay.index("xc::sky::can_restore(") < replay.index("g_xc_scene_copy.restore(") < replay.index("vkCmdBeginRendering(F->cb, &ri)")
+    assert replay.index("vkCmdEndRendering(F->cb);") < replay.index("g_xc_scene_copy.capture();")
+    assert "g_xc_scene_copy.cancel();" in replay and "g_xc_scene_copy.shutdown();" in replay
+    assert "colors[i].loadOp=VK_ATTACHMENT_LOAD_OP_CLEAR;" not in replay
     assert "xc_scene_source(*pl,*S.stage[kFragment])" in replay
     gpu = (rt/"gfx/nvn/nvn_gpu_texture.cpp").read_text(encoding="utf-8")
     assert "g->xc_scene.written(" in gpu and "g->xc_scene.extracted(" in gpu

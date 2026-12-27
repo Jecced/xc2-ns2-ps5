@@ -19,6 +19,7 @@ void xc_scene_source(const ProgLayout& pl,const ShaderInfo& fs) {
     const auto a=tex_image_extent(src[0],0), b=tex_image_extent(src[1],0);
     if(a.width!=b.width || a.height!=b.height || a.width<320 || a.height<180) return;
     tex_note_scene_color(src[0]);
+    g_xc_scene_copy.queue(src[0]);
     g_xc_sky.note_scene(src[0],a.width,a.height);
 }
 

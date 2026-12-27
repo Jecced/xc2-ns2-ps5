@@ -5,7 +5,7 @@ struct SkyReadback {
     gfx::Buffer buffer;
     std::atomic<bool> busy[slots]{};
     unsigned cursor{};
-    unsigned scene_id{},clears{},loads{},frames{};
+    unsigned scene_id{},restores{},loads{},frames{};
     xc::sky::Window window;
     struct Tag {
         unsigned frame{},ms{};
@@ -16,15 +16,15 @@ struct SkyReadback {
 
     void note_scene(Texture* t,unsigned w,unsigned h) {
         if(scene_id!=t->id || ++frames%600==0) {
-            NXLOG_I(kTag,"xc2.sky.scene: source=%u %ux%u cleared=%u kept=%u",t->id,w,h,clears,loads);
+            NXLOG_I(kTag,"xc2.sky.scene: source=%u %ux%u restored=%u kept=%u",t->id,w,h,restores,loads);
             scene_id=t->id;
         }
     }
-    void scene_begin(Texture* t,unsigned slot,bool zero) {
-        if(zero) ++clears; else ++loads;
-        if(clears+loads<=3 || (xc::sky::request.load(std::memory_order_relaxed) && window.in_phase<=2))
-            NXLOG_I(kTag,"xc2.sky.begin: t=%u slot=%u colors=%u zero=%d cleared=%u kept=%u",
-                    t->id,slot,P.ncolor,int(zero),clears,loads);
+    void scene_begin(Texture* t,unsigned slot,bool restored) {
+        if(restored) ++restores; else ++loads;
+        if(restores+loads<=3 || (xc::sky::request.load(std::memory_order_relaxed) && window.in_phase<=2))
+            NXLOG_I(kTag,"xc2.sky.begin: t=%u slot=%u colors=%u base=%d restored=%u kept=%u",
+                    t->id,slot,P.ncolor,int(restored),restores,loads);
     }
 
     static bool supported(VkFormat fmt) {
@@ -116,7 +116,7 @@ struct SkyReadback {
         if(buffer) {device().destroy_buffer(buffer);buffer=gfx::Buffer();}
         pass={};
         window={};
-        scene_id=clears=loads=frames=0;
+        scene_id=restores=loads=frames=0;
     }
 };
 SkyReadback g_xc_sky;
