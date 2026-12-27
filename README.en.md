@@ -18,13 +18,13 @@ Use an environment that already supports folder applications. Check your archive
 
 ## First launch
 
-1. Place one complete 3.0.1 enhanced-edition NUP directly in `/data/xc2-ns2-ps5/`. Spaces, Chinese filenames and any capitalization of `.nup` work. The runtime only searches this directory. If several files match, it checks `input.nup` first.
+1. Place one complete 3.0.1 enhanced-edition NUP next to `eboot.bin` in `/data/homebrew/PPSA89202/`. Keep its original name. If upgrading, leave `/data/xc2-ns2-ps5/` in place. The first launch moves the NUP and caches, then uses verified copies of your saves, backups and settings. The originals of your saves and settings stay in the old directory.
 2. Keep the console running while the two preparation bars advance. Allow several minutes and leave free storage for local caches. Later starts reuse verified results, even if you rename the same file. When upgrading from an earlier test build, the runtime automatically replaces outdated shaders that could turn surfaces black. Leave the cache in place.
 3. **The icon and background are the first step on initial launch.** A cloudscape appears while the console reads the square icon from your NUP and combines the title artwork and English logo into a 4K cover. The cover fades in as soon as it is ready. Progress stays in the lower right while the console prepares game code, shaders and caches. Later launches reuse the cover. If the images are damaged, the runtime tries to rebuild them and keeps the cloudscape if that fails. The screen fades to black over about 0.32 seconds before the game starts.
 4. New installations start with an original X2 placeholder. The runtime requests a home screen refresh when the artwork is ready. If the placeholder persists after exiting, register the same directory again with your application manager. Updates preserve existing home artwork and custom icons. The loading screen works independently of the system refresh.
 5. Defaults are 2560×1440 rendering, 3840×2160 output, TAAU with medium ghosting reduction and a 60 FPS target. Frame generation, the performance overlay, navigation and built-in assists start off. Standard performance logs are on and detailed logs are off. Setup and settings use Simplified Chinese for Chinese system languages and English otherwise.
 
-Default saves live in `/data/xc2-ns2-ps5/save/`. Player settings live in `/data/xc2-ns2-ps5/xc2ns2.ini`. If you selected another save directory, back it up separately. The complete read index alone is about 7.9 MiB. Compiled objects, shaders, audio, artwork and read caches use additional space. New scenes can still create pipelines on demand.
+Default saves live in `/data/homebrew/PPSA89202/user/save/`. Personal settings live in `user/xc2ns2.ini`. The top-level INI is an installation template. **Back up the entire `user/` directory and the NUP before uninstalling.** Custom save locations stay in use and need a separate backup.
 
 ## Controls
 
@@ -37,7 +37,7 @@ Default saves live in `/data/xc2-ns2-ps5/save/`. Player settings live in `/data/
 | Change graphics | Graphics → Anti-Aliasing & Upscaling offers TAAU, FSR 3.1 or Off. Restart the application to change render resolution. |
 | Adjust rewards | Assists offers separate multipliers up to 16× for EXP, money, Blade Trust, Weapon Points and common item pickups. Restarting resets them to 1×. Earned rewards stay in your save. |
 | Language and diagnostics | System controls game language and logging. The panel marks settings that need a restart. |
-| Manage saves | Press L1 once from Quick Settings to open Saves. Save in game before choosing Back up now. Restore takes effect on the next launch after backing up current progress. A new save cancels the request. Options stay unchanged. Local backups default to `/data/xc2-ns2-ps5/save.xc2-history/`. |
+| Manage saves | Press L1 once from Quick Settings to open Saves. Save in game before choosing Back up now. Restore takes effect on the next launch after backing up current progress. A new save cancels the request. Options stay unchanged. Local backups default to `user/save.xc2-history/`. |
 | Restore defaults | Under System, choose Restore defaults. Cancel has focus first. Move right to Restore and press ×. Frame generation and built-in cheats turn off. Saves, caches, external mods and earned rewards stay intact. |
 
 Wait for the pause indicator when opening settings. The guidance shortcuts leave the game running. Frame generation is optional. MihawkGen requires a matching `network.fgw` and LSFG requires your own authorized `lsfg_spirv.cache` in the same directory as the NUP. Neither is distributed here or generated from your game. No Windows DLL is required.
@@ -45,7 +45,7 @@ Wait for the pause indicator when opening settings. The guidance shortcuts leave
 ## Troubleshooting
 
 - **Game missing** — Check the edition, version, download completion, folder depth and extension. The standard edition, extracted directories and unfinished downloads are unsupported.
-- **Repeated slow startup** — Check free space and write permissions. Keep `nup-runtime-v1` and `input.nup.*` even if your NUP has a different name. Preserve your saves.
+- **Repeated slow startup** — Check free space and write permissions. Keep `cache/nup-runtime-v1/` and `cache/input.nup.*` even if your NUP has a different name.
 - **Low frame rate** — Compare rendered FPS with final output. Dense scenes, first-use pipeline creation and higher resolutions add work. If models flicker, turn off the one-frame submission option and restart. Changing graphics or frame generation may briefly interrupt rendering.
 - **Issue reports** — Include the runtime version, system software, graphics settings, scene and steps. Share only short redacted excerpts from `logs/`. Keep your game, saves, commercial components, caches and device identifiers private. Back up saves before using assists. Awarded items and currency can persist.
 

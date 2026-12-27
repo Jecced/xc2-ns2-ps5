@@ -4,7 +4,7 @@
 
 ## 简体中文
 
-本次发布为源码测试版。自备《异度之刃 2 增强版》3.0.1 单文件 NUP，放到 `/data/xc2-ns2-ps5/`，保留原名。只在支持该目录应用的主机上使用。程序、着色器、索引和桌面图由主机首次启动时准备。
+本次发布为源码测试版。自备《异度之刃 2 增强版》3.0.1 单文件 NUP，放到 `/data/homebrew/PPSA89202/`，保留原名。升级时合并更新包，保留旧目录供首次启动自动迁移。卸载前请另存 `user/`、自定义存档和原包。
 
 - 默认 1440p 内部渲染、4K 输出，目标 60 FPS。支持 TAAU、FSR 3.1、可选自适应帧生成和性能显示。
 - 长按触摸板打开设置并暂停，L1 / R1 切页。按任一肩键配合触摸板可以开关任务导航。中文和英文设置页按系统语言选择。
@@ -17,7 +17,7 @@
 
 ## English
 
-This is a source beta. Supply your own complete Xenoblade Chronicles 2 Switch 2 Edition 3.0.1 NUP in `/data/xc2-ns2-ps5/`. You can keep its original filename. Use a console environment that already supports folder applications. Program modules, shaders, read indexes and artwork are prepared locally.
+This is a source beta. Supply your own complete Xenoblade Chronicles 2 Switch 2 Edition 3.0.1 NUP in `/data/homebrew/PPSA89202/`. You can keep its original filename. Merge updates into the installation and leave the old data directory in place for automatic migration. Back up `user/`, any custom saves and the NUP before uninstalling.
 
 - Defaults to 1440p rendering with 4K output and a 60 FPS target. TAAU, FSR 3.1, optional adaptive frame generation and a performance overlay are available.
 - Hold the touchpad to pause and open settings. Use L1 / R1 to change pages. Combine either shoulder button with the touchpad to toggle quest guidance. Settings follow the system language and support Chinese and English.

@@ -29,8 +29,10 @@ for name in ("README.md", "README.en.md", "BUILDING.md", "SOURCES.md", "RELEASE.
         assert phase in text, (name, phase)
     for term in (package.TITLE, package.VERSION, "0.65", "network.fgw", "lsfg_spirv.cache", "11.60", "3.0.1",
                  "install.zip", "update.zip", "source.zip", "SHA256SUMS", "NUP", "2560×1440", "3840×2160",
-                 "L1", "R1", "sce_module/libc.prx", "sce_sys/param.json", "/data/xc2-ns2-ps5/save/"):
+                 "L1", "R1", "sce_module/libc.prx", "sce_sys/param.json", "/data/homebrew/PPSA89202/user/save/",
+                 "user/xc2ns2.ini", "/data/xc2-ns2-ps5/"):
         assert term in text, (name, term)
+    assert "/data/xc2-ns2-ps5/save/" not in text and "/data/xc2-ns2-ps5/xc2ns2.ini" not in text
 config = configparser.ConfigParser()
 config.read(root / TEMPLATE, encoding="utf-8")
 for section, key, value in (("xc2","native_w","2560"), ("xc2","native_h","1440"), ("xc2","fps","60"),
