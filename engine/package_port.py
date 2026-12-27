@@ -47,6 +47,9 @@ def apply(path, s, once, section):
             if(!xc::loading::prepare(*gfx_renderer,xc_audio_missing,nxrt::config_get_bool("fs","full_index",true),
                                      start_backend) || !installed) return abort_setup(6);
         } else ''' + anchor.lstrip())
+        # 原包路径已在加载界面完成部件编译，避免旧配置再次触发上游独立准备。
+        anchor = 'if (!headless && nxrt::config_get_bool("nvn", "auto_prepare", true)) {'
+        s = once(s, anchor, anchor.replace('!headless', '!xc::boot::local_session && !headless'))
         anchor = '        nxrt::play::start(po);'
         s = once(s, anchor, '''
         if (!xc::boot::local_session) {

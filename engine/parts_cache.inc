@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// 仅在后端已就绪、整管线预热和游戏线程尚未开始时调用。
+static bool xc_parts_ready=false;
+static xc::ps5::PipelineKey xc_parts_key;
+int xc_start_parts(const std::string& path,uint64_t schema) {
+    ensure_cache();
+    std::lock_guard<std::mutex> lk(g_cache_mu);
+    if(!schema || !g_cache || !g_cache_save_on.load() || g_cache_path.empty() ||
+       g_gpl_cache_tried || !g_layouts.empty() || !g_modules.empty()) return -1;
+    xc_parts_key=xc_key;
+    xc_parts_key.schema=schema;
+    const auto status=xc::ps5::cache_status.load();
+    std::unique_ptr<uint8_t[]> bytes;
+    const auto data=xc_parts_key.restore(path.c_str(),bytes);
+    xc::ps5::cache_status=status;
+    VkPipelineCacheCreateInfo ci{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+    VkPipelineCache cache=VK_NULL_HANDLE;
+    if(data.size()>sizeof(xc::ps5::PipelineHeader)) {
+        ci.initialDataSize=data.size();
+        ci.pInitialData=data.data();
+        if(vkCreatePipelineCache(vkdev(),&ci,nullptr,&cache)==VK_SUCCESS) {
+            // Vulkan 可以忽略不兼容的初始数据。拒绝只有文件头的空缓存。
+            size_t restored=0;
+            if(vkGetPipelineCacheData(vkdev(),cache,&restored,nullptr)==VK_SUCCESS &&
+               restored>sizeof(xc::ps5::PipelineHeader)) {
+                xc_parts_ready=true;
+                NXLOG_I("package","shader parts reuse=1 bytes=%zu restored=%zu",data.size(),restored);
+            } else vkDestroyPipelineCache(vkdev(),cache,nullptr);
+        }
+    }
+    if(!xc_parts_ready) {
+        bytes.reset();
+        ci.initialDataSize=0;
+        ci.pInitialData=nullptr;
+        if(vkCreatePipelineCache(vkdev(),&ci,nullptr,&cache)!=VK_SUCCESS) return -1;
+    }
+    g_gpl_cache=cache;
+    g_gpl_cache_tried=true;
+    g_gpl_cache_ready.store(true,std::memory_order_release);
+    return xc_parts_ready?1:0;
+}
+bool xc_save_parts(const std::string& path) {
+    size_t n=0;
+    std::unique_ptr<uint8_t[]> bytes;
+    {
+        std::unique_lock<std::shared_mutex> lk(g_cache_rw_mu);
+        if(!g_gpl_cache || vkGetPipelineCacheData(vkdev(),g_gpl_cache,&n,nullptr)!=VK_SUCCESS ||
+           n<=sizeof(xc::ps5::PipelineHeader) || n>xc::ps5::cache_limit) return false;
+        bytes.reset(new(std::nothrow) uint8_t[n]);
+        if(!bytes) return false;
+        const auto capacity=n;
+        if(vkGetPipelineCacheData(vkdev(),g_gpl_cache,&n,bytes.get())!=VK_SUCCESS || capacity!=n) return false;
+    }
+    bool ok=xc_parts_key.persist(path.c_str(),{bytes.get(),n})!=xc::WriteResult::failed;
+    if(ok) xc_parts_ready=true;
+    NXLOG_I("package","shader parts saved=%d bytes=%zu",int(ok),n);
+    return ok;
+}

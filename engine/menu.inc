@@ -421,7 +421,7 @@ void draw_ps5_menu(const FrameInfo& f) {
                 fg::vamm_mib.load(),fg::dmem_failures.load());
             if (focus) ImGui::SetKeyboardFocusHere();
             bool warm=boot_warm;
-            if (ImGui::Checkbox(tr("启动时预加载图形管线","Preload used graphics pipelines"),&warm) &&
+            if (ImGui::Checkbox(tr("启动时预编译着色器和管线","Precompile shaders and pipelines"),&warm) &&
                 save("nvn","prewarm_boot",warm?"true":"false",true)) boot_warm=warm;
             ImGui::Text(tr("管线缓存    %s","Pipeline cache    %s"),local_status(fg::cache_status.load()));
             option(tr("记录性能日志","Log performance"),"debug_log",fg::monitor.logging);

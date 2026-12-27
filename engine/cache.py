@@ -52,7 +52,35 @@ def pool(s, once):
 
 def pipeline(s, once, section):
     # 驱动缓存是否被实际接受，以 Vulkan 创建结果为准。禁用保存时不在每次启动都阻塞。
+    # 启动编译与绘制共用计算程序的子组和健壮性设置，启动时不占用运行期句柄表。
+    compute = 'VkPipeline compute_pipeline(const ShaderInfo* cs, const ProgLayout& layout) {'
+    begin = s.index('    VkShaderModule m = shader_module(cs);',s.index(compute))
+    call = '        const VkResult cr = create_compute_pipeline_tracked(vkdev(), g_cache, &ci, &pipe);'
+    setup = s[begin:s.index(call,begin)]
+    s = once(s, call, call.replace('g_cache,','xc_parts_ready ? g_gpl_cache : g_cache,'))
+    s = once(s, compute, '''bool xc_prepare_compute(const ShaderInfo* cs, const ProgLayout& layout) {
+''' + setup + '''        auto result=create_compute_pipeline_tracked(vkdev(),g_gpl_cache,&ci,&pipe);
+        if(result!=VK_SUCCESS || !pipe) return false;
+        vkDestroyPipeline(vkdev(),pipe,nullptr);
+        return true;
+    }
+    return false;
+}
+
+''' + compute)
+    # 布局销毁必须与退出时一致，但不会销毁全局纹理池。
+    begin = s.index('    g_layouts.clear();',s.index('void pipeline_shutdown() {'))
+    release = s[begin:s.index('    pool_sets_shutdown();',begin)]
+    s = once(s, release, '    xc_drop_layouts();\n')
+    s = once(s, 'void pipeline_shutdown() {', '''void xc_drop_layouts() {
+    std::lock_guard<std::mutex> lk(g_layout_mu);
+    g_layout_gen.fetch_add(1,std::memory_order_relaxed);
+    VkDevice d=vkdev();
+''' + release + '''}
+void pipeline_shutdown() {
+    xc_parts_ready=false;''')
     anchor = 'VkPipelineCache pipeline_cache_handle() {'
+    s = once(s, anchor, '#include "parts_cache.inc"\n' + anchor)
     s = once(s, anchor, '''bool xc_cold_cache() {
     ensure_cache();
     return g_cache && !g_cache_path.empty() && g_cache_save_on.load() && !xc::ps5::snapshot_ready.load();
@@ -146,7 +174,8 @@ xc::ps5::PipelineKey xc_key;''')
 
 
 def first_use(s, once):
-    s = '#include "first_use.hpp"\n#include "scene.hpp"\n' + s
+    s = '#include "full_prepare.hpp"\n#include "nxrt/log.h"\n#include "first_use.hpp"\n#include "scene.hpp"\n' + s
+    s = once(s, 'void gpl_shutdown() {', '#include "full_prepare.inc"\nvoid gpl_shutdown() {')
     s = once(s, '    g_enabled = config_get_bool("nvn", "gpl", true) && device().features().graphics_pipeline_library;', '''
     const bool full=config_get_bool("nvn","gpl",true);
     const bool support=device().features().graphics_pipeline_library;

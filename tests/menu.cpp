@@ -307,7 +307,7 @@ int main(int argc,char** argv) {
     assert(s.sharp_pct==67 && nxrt::extras::current.upscale.sharpness==0.67);
     assert(s.audio_vol==50 && nxrt::audio::gain==0.5f && xc::ps5::strength==85);
     tap(prev);tap(prev);assert(s.page==4);
-    focus(s.tr("启动时预加载图形管线","Preload used graphics pipelines"));tap(press);assert(s.boot_warm);
+    focus(s.tr("启动时预编译着色器和管线","Precompile shaders and pipelines"));tap(press);assert(s.boot_warm);
     choose(s.tr("游戏语言","Game language"),1,12,3);assert(s.lang_idx==0);
     writable=true;
     const bool original_ui=s.zh;

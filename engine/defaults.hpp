@@ -27,7 +27,7 @@ inline void apply_defaults(bool native=false) {
     fallback("nvn","earlyz_fs","auto");
     fallback("nvn","earlyz_mask","1");
     fallback("nvn","front_face_mode","2");
-    // 自动全量编译独立于 gpl。首屏优先，仍然加载着色器包并预热已记录的管线。
+    // 旧版准备入口保持关闭。主机原包路径统一由 prewarm_boot 控制部件编译和整管线预热。
     fallback("nvn","auto_prepare","false");
     // 上游为防止剧情回放异常使用英式英语。保留显式语言清单和地区设置。
     fallback("title","supported_languages","ja,en-GB,fr,de,it,es,zh-CN,zh-TW,ko,zh-Hans,zh-Hant");

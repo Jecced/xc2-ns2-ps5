@@ -4,6 +4,7 @@
 #include "initial_setup.hpp"
 #include "flight.hpp"
 #include "pipeline_boot.hpp"
+#include "full_prepare.hpp"
 #include <functional>
 #include "nxrt/diag.h"
 #include "nxrt/config.h"
@@ -156,6 +157,39 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
             // CPU、着色器和资源任务都已交接，不让新后端读到半成品。
             worker.join();
             if(!start_backend()) return false;
+            unsigned base=0;
+            if(nxrt::config_get_bool("nvn","prewarm",true) &&
+               nxrt::config_get_bool("nvn","prewarm_boot",true)) {
+                const auto part_begin=steady_clock::now();
+                ps5::full::Work work;
+                std::thread compile;
+                struct Join {
+                    ps5::full::Work& work;
+                    std::thread& thread;
+                    ~Join(){ work.cancel=true; if(thread.joinable()) thread.join(); }
+                } join{work,compile};
+                try {
+                    compile=std::thread([&]{
+                        try { nxrt::nvn::be::gpu::xc_prepare_all(work); }
+                        catch(...) { NXLOG_W("package","shader parts unavailable, continue on demand"); }
+                        work.finished=true;
+                    });
+                } catch(...) {
+                    NXLOG_W("package","shader parts worker unavailable");
+                    work.finished=true;
+                }
+                while(!work.finished.load()) {
+                    const auto tick=steady_clock::now();
+                    nxrt::platform::pump_events();
+                    if(nxrt::platform::quit_requested()) return false;
+                    const auto done=work.done.load();
+                    v={"",stages,stages,double(done)*.9,double(ps5::full::jobs),duration<double>(tick-start).count(),
+                       false,false,Step::parts,zh,done,ps5::full::jobs,duration<double>(tick-part_begin).count()};
+                    present();
+                    std::this_thread::sleep_until(tick+milliseconds(33));
+                }
+                if(work.done.load()) base=9;
+            }
             const auto begin=steady_clock::now();
             if(ps5::prime::begin()) {
                 ps5::prime::Budget budget;
@@ -171,7 +205,7 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
                             p.built,p.failed,p.total,int(!p.complete()),(long long)elapsed);
                         break;
                     }
-                    v={"",stages,stages,double(p.done()),double(p.total),duration<double>(tick-start).count(),
+                    v={"",stages,stages,double(base)*p.total+p.done(),double(base+1)*p.total,duration<double>(tick-start).count(),
                        false,false,Step::pipelines,zh,p.done(),p.total,duration<double>(tick-begin).count()};
                     present();
                     std::this_thread::sleep_until(tick+milliseconds(33));

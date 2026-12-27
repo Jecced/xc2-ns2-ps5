@@ -85,6 +85,12 @@ def adapt(path, s, developer=False):
                  "        if (g_scene_depth.get() != depth_tex) g_scene_depth = replay_host_depth_tex_ref();")
     elif name == "nvn_spirv_patch.cpp":
         s = vertex_input.apply(s, once)
+    elif name == "nvn_shaders.h":
+        anchor = '    void release_stub_spirv(const ShaderInfo* s);'
+        s = once(s, anchor, '''    // 仅在整个启动批次独占缓存且所有指针键都已释放时使用。
+    bool xc_stubs_empty() const { std::lock_guard lk(lock_); return stubs_.empty(); }
+    void xc_drop_boot_stubs() { std::lock_guard lk(lock_); stubs_.clear(); }
+''' + anchor)
     elif name == "nvn_pipeline.cpp":
         s = cache.pipeline(s, once, section)
     elif name == "nvn_prewarm.cpp":

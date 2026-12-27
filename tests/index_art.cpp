@@ -39,7 +39,7 @@ int main(int argc,char** argv) {
     };
     for (ImTextureID cover:{0,7})
     for (int h:{720,1080,1440,2160}) for (auto v:states) for (bool zh:{false,true})
-    for (Step step:{Step::index,Step::startup,Step::audio,Step::buttons,Step::art,Step::shaders,Step::program,Step::graphics,Step::pipelines}) {
+    for (Step step:{Step::index,Step::startup,Step::audio,Step::buttons,Step::art,Step::shaders,Step::program,Step::graphics,Step::parts,Step::pipelines}) {
         v.zh=zh; v.step=step; v.stage_seconds=v.seconds;
         v.blocked=v.failed && (step==Step::program || step==Step::graphics);
         v.item=1; v.items=3;
