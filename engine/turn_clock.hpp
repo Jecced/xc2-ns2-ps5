@@ -24,11 +24,14 @@ inline uint64_t elapsed() {
 // 按时间顺序记录主线程到达边界、完成限速、游戏查询步长三个时刻。
 // 只在前台自动测试的有限时间窗采集。原子槽允许采样线程独立写盘。
 enum class Point : uint32_t { begin=1, paced=2, step=3 };
-inline std::atomic_uint32_t points[16384]{};
+// 统一三个采样器的截止时间。保留首段基准，再测反向、松杆与短推。
+inline constexpr uint64_t end_us=101000000;
+inline constexpr unsigned max_frames=5400;
+inline std::atomic_uint32_t points[32768]{};
 inline std::atomic_uint32_t cursor{};
 inline void mark(Point kind) {
     auto us=elapsed()/1000;
-    if (us<32000000 || us>=68000000) return;
+    if (us<32000000 || us>=end_us) return;
     auto i=cursor.fetch_add(1,std::memory_order_relaxed);
     if (i<sizeof(points)/sizeof(*points))
         points[i].store((uint32_t(us)<<3)|uint32_t(kind),std::memory_order_release);

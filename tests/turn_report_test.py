@@ -6,7 +6,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from turn_report import HEADER, ROW, measure, samples
+from turn_report import HEADER, ROW, measure, paired_steps, samples
 
 
 def sequence(angles):
@@ -27,6 +27,19 @@ with tempfile.TemporaryDirectory() as tmp:
     rows = samples(path)
     n, gen, avg, sd, delta = measure(rows, 0, 1e6)
     assert (n, gen) == (4, 0) and abs(avg-1.5) < 1e-5 and abs(sd-.5) < 1e-5 and abs(delta-1) < 1e-5
+    assert not any(paired_steps(rows, 0, 1e6).values())
+
+    def tagged(row, span, sent, detail=0):
+        return (*row[:5], row[5] | (4 if sent else 0), *row[6:-1], span | detail)
+
+    # 模拟补帧图像短缺时，将一次长步漏补和下一次短步多补分别计数。
+    pair = [tagged(rows[0], 2, False, 4 | (750 << 8)), tagged(rows[1], 1, True),
+            tagged(rows[2], 2, True), tagged(rows[3], 2, False, 8), tagged(rows[4], 1, False)]
+    assert paired_steps(pair, 0, 1e6) == dict(single=2, pairs=3, missed=2, extra=1, late=1,
+                                            no_image=1, busy=1, reset=0, max_wait_us=750)
+    assert paired_steps(pair, rows[1][1], 1e6)["late"] == 0
+    assert paired_steps([pair[0], tagged(rows[2], 1, True)], 0, 1e6)["late"] == 0
+    assert not paired_steps([tagged(rows[0], 2, True), tagged(rows[1], 1, False)], 0, 1e6)["late"]
     for invalid in [rows[:2] + rows[3:], rows[:2] + [(*rows[2][:5], 11, *rows[2][6:])] + rows[3:]]:
         try:
             measure(invalid, 0, 1e6)

@@ -20,13 +20,13 @@ struct TraceRow {
     int32_t axis,pic;
     uint32_t flags,image;
     float step_s,vp[16];
-    uint32_t reserved;
+    uint32_t detail; // 低两位是计划周期数，随后是无图、队列忙、重置和排队情况，高 24 位是等待微秒数。
 };
 static_assert(sizeof(TraceRow)==112);
 
 struct ProbeData {
     static constexpr unsigned width=384,height=216,stride=width*height*4,limit=180;
-    TraceRow rows[3600]{};
+    TraceRow rows[max_frames]{};
     unsigned count=0,images=0,ready=0,format=0;
     std::unique_ptr<unsigned char[]> pixels[limit];
     bool allocate() {
@@ -147,7 +147,7 @@ struct TurnProbe {
         if (us<33000000) return;
         if (!started) {
             started=true;
-            if (us>=68000000 || !std::getenv("XC2_TURN_RUN") ||
+            if (us>=end_us || !std::getenv("XC2_TURN_RUN") ||
                 !nxrt::config_get_bool("ps5","bench_enabled",false)) return;
             data.reset(new(std::nothrow) ProbeData);
             if (!data) return;
@@ -158,7 +158,7 @@ struct TurnProbe {
             NXLOG_I("turn","samples armed, images=%d",int(images));
         }
         if (!data) return;
-        if (us>=68000000 || data->count==std::size(data->rows)) {
+        if (us>=end_us || data->count==std::size(data->rows)) {
             std::string path=std::string(std::getenv("XC2_TURN_RUN"))+"/turn.bin";
             std::thread([record=std::move(data),path]{record->dump(path);}).detach();
             return;
@@ -177,6 +177,7 @@ struct TurnProbe {
         }
     }
     template<class R> void sample(R& r,Readback& slot,VkCommandBuffer cmd,VkImage image) {
+        if (current) current->detail=r.fg.turn_detail;
         if (!current || !images || current->us<38000000 || current->us>=59000000 ||
             data->images>=ProbeData::limit || r.format!=data->format || !r.capture_supported) return;
         if (!slot.prepare(r.dev,r.format)) { images=false; NXLOG_W("turn","readback unavailable"); return; }

@@ -18,7 +18,7 @@ def samples(path):
         if len(header) != HEADER.size:
             raise ValueError("缺少采样头")
         magic, version, size, count, w, h, _, images, ready, _ = HEADER.unpack(header)
-        if ((magic, version, size) != (0x314e5254, 1, ROW.size) or not 1 <= count <= 3600 or
+        if ((magic, version, size) != (0x314e5254, 1, ROW.size) or not 1 <= count <= 5400 or
                 (w, h) != (384, 216) or not 0 <= images == ready <= 180 or
                 path.stat().st_size != HEADER.size + count * size + w * h * 4 * images):
             raise ValueError("采样版本、数量或长度不符")
@@ -53,6 +53,34 @@ def measure(rows, lo, hi):
     return len(data), generated, statistics.mean(data.values()), statistics.pstdev(data.values()), statistics.mean(diffs)
 
 
+def paired_steps(rows, lo, hi):
+    """逐次核对提交时的计划和结果。旧采样无计划位，不能用实际转角倒推提交意图。"""
+    pairs = missed = extra = late = no_image = busy = reset = single = 0
+    missed_frame = None
+    waits = []
+    for r in rows:
+        detail = r[-1]
+        span = detail & 3
+        if not (lo <= r[1] < hi and span in (1, 2) and yaw(r) is not None):
+            missed_frame = None
+            continue
+        generated = bool(r[5] & 4)
+        if span == 2:
+            pairs += 1
+            missed += not generated
+            no_image += bool(detail & 4)
+            busy += bool(detail & 8)
+            reset += bool(detail & 16)
+            waits.append(detail >> 8)
+        else:
+            single += 1
+            extra += generated
+            late += generated and missed_frame == r[0]-1
+        missed_frame = r[0] if span == 2 and not generated else None
+    return dict(single=single, pairs=pairs, missed=missed, extra=extra, late=late,
+                no_image=no_image, busy=busy, reset=reset, max_wait_us=max(waits, default=0))
+
+
 def times(path, layout):
     data = path.read_bytes()
     if not data or len(data) % layout.size:
@@ -62,8 +90,13 @@ def times(path, layout):
 
 def report(directory, start, stop):
     lo, hi = start * 1e6, stop * 1e6
-    n, gen, avg, sd, delta = measure(samples(directory / "turn.bin"), lo, hi)
+    rows = samples(directory / "turn.bin")
+    n, gen, avg, sd, delta = measure(rows, lo, hi)
     print(f"连续转角 {n} 次，伴随生成帧 {gen} 次。每步均值 {avg:.4f}°，标准差 {sd:.4f}°，相邻步幅平均差 {delta:.4f}°")
+    p = paired_steps(rows, lo, hi)
+    if p["single"] or p["pairs"]:
+        print("计划补帧 {pairs}，漏补 {missed}，多补 {extra}，其中错后一帧 {late}。"
+              "无图 {no_image}，队列忙 {busy}，历史重置 {reset}，最长取图 {max_wait_us} 微秒".format(**p))
     for kind, title in ((1, "主线程到达"), (2, "主线程放行")):
         marks = [v >> 3 for v, in times(directory / "turn.cpu", struct.Struct("<I"))
                  if (v & 7) == kind and lo <= (v >> 3) < hi]

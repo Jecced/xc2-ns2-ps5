@@ -13,7 +13,6 @@ namespace xc::turn {
 inline std::atomic<int> device{-1};
 struct Flip { uint64_t us,count,argument; };
 inline void sample_flips(std::string dir) {
-    constexpr unsigned max_frames=5400;
     std::unique_ptr<Flip[]> rows(new(std::nothrow) Flip[max_frames]);
     if (!rows) return;
     unsigned n=0;
@@ -22,7 +21,7 @@ inline void sample_flips(std::string dir) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     const int h=device.load();
     if (h<0) return;
-    while (n<max_frames && elapsed()<69000000000ull) {
+    while (n<max_frames && elapsed()/1000<end_us+1000000) {
         alignas(64) uint64_t state[PS5_VIDEO_OUT_FLIP_STATUS_WORDS]{};
         if (sceVideoOutWaitVblank(h)<0 || sceVideoOutGetFlipStatus(h,state)<0) break;
         // 时间戳是垂直同步后读取状态的时间，不能用作面板响应时间。

@@ -68,6 +68,10 @@ class Present {
         return (p.optimalTilingFeatures & all)==all;
     }
 public:
+#ifdef XC_DEVTOOLS
+    // 测试记录从本次生成决策取值，不能从下一帧或每秒累计值倒推。
+    uint32_t turn_detail{};
+#endif
     VkSemaphore wait{},signal{};
     uint32_t index{};
     bool sent{},base{};
@@ -101,6 +105,9 @@ public:
         sent=base=false;
         wait=signal=VK_NULL_HANDLE;
         start=now();
+#ifdef XC_DEVTOOLS
+        turn_detail=0;
+#endif
         skipped=false;
         pair_start=pair_wait=0;
         slot_index=r.cur_slot;
@@ -275,11 +282,21 @@ public:
         // 已暂停、重复、刚切换视图或尚未具备生成条件时，沿用普通调度。
         const unsigned span=fifo_ready && active.mode==Mode::adaptive && !cut && camera.valid &&
                             !in_event.load() ? rendering_span : 0;
+#ifdef XC_DEVTOOLS
+        turn_detail=span | (queued<<5) | (unsigned(paired)<<7);
+#endif
         auto before=stats();
         pending=true;
         auto reserve=[&] {
             auto a=acquire[r.cur_slot];
+#ifdef XC_DEVTOOLS
+            const auto request=now();
+#endif
             VkResult v=vkAcquireNextImageKHR(r.vk(),r.swapchain,0,a,VK_NULL_HANDLE,&index);
+#ifdef XC_DEVTOOLS
+            turn_detail|=uint32_t((now()-request)/1000)<<8;
+            if (v==VK_NOT_READY || v==VK_TIMEOUT) turn_detail|=4;
+#endif
             skipped=true;
             if (v==VK_NOT_READY || v==VK_TIMEOUT) { ++monitor.no_image; status="暂无空闲图像"; return false; }
             if (v!=VK_SUCCESS) r.dirty=true;
@@ -295,6 +312,10 @@ public:
                 clean ? scene_view : VK_NULL_HANDLE,r.fg_sampled ? r.targets[r.cur_image].view : VK_NULL_HANDLE)) {
             if (stats().deferred>before.deferred) { skipped=true; ++monitor.busy; }
             if (stats().resets>before.resets) ++monitor.cuts;
+#ifdef XC_DEVTOOLS
+            if (stats().deferred>before.deferred) turn_detail|=8;
+            if (stats().resets>before.resets) turn_detail|=16;
+#endif
             return;
         }
         if (clean && size!=work && scene_view && r.fg_sampled) {
