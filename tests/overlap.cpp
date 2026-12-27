@@ -19,7 +19,8 @@ static void check_lead();
 static void runs();
 static void barrier();
 static void costs();
-int main() { samples(); parts(); plan(); check_lead(); runs(); barrier(); costs(); }
+static void jobs();
+int main() { samples(); parts(); plan(); check_lead(); runs(); barrier(); costs(); jobs(); }
 
 static void parts() {
     Parts<int> slots[72];
@@ -92,4 +93,10 @@ static void costs() {
     assert(local.cost(720,5)==12222 && !local.cost(828,5) && !local.cost(720,1800));
     local.update((uint64_t(2560)<<32)|1440,80000,50);
     assert(local.cost(1440,51)==65535);
+}
+
+static void jobs() {
+    assert(!defer(0,false,500,40) && !defer(1,true,500,40));
+    assert(defer(1,false,500,40) && !defer(1,false,500,500));
+    assert(!defer(2,false,0,500));
 }

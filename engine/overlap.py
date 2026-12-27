@@ -3,6 +3,8 @@
 
 
 def apply(name,s,once):
+    if name in ("nvn_gpl.cpp","nvn_texprep.cpp"):
+        return scheduling(name,s,once)
     if name not in ("nvn_gpu.cpp","nvn_replay.cpp","api_device.cpp"):
         return s
     s='#include "overlap.hpp"\n#include "detail_log.hpp"\n'+s
@@ -195,3 +197,26 @@ def tracked(s,once):
 """+key)
     return once(s,"    end_pass();\n    memory_barrier(F->cb);   // the section's writes",
                 "    if(!end_pass()) memory_barrier(F->cb);   // the section's writes")
+
+def scheduling(name,s,once):
+    s='#include "overlap.hpp"\n'+s
+    if name=="nvn_gpl.cpp":
+        key="            if (!g_exact_q.empty() || (g_hot_q.empty() && !g_pre_q.empty())) {"
+        return once(s,key,"""            if (xc::flow::defer(g_running,!g_exact_q.empty() || !g_hot_q.empty() || !g_pre_q.empty())) {
+                g_cv.wait_for(lk,std::chrono::milliseconds(8));
+                continue;
+            }
+"""+key)
+    # 计数由现有队列锁保护，不增加锁顺序。积压时放开所有线程。
+    s=once(s,"void worker_main() {","static unsigned xc_busy=0;\nvoid worker_main() {")
+    key="        Job job = std::move(s.q.front());"
+    s=once(s,key,"""        if (xc::flow::defer(xc_busy,s.q.size()>=4)) {
+            s.cv_work.wait_for(lk,std::chrono::milliseconds(4));
+            continue;
+        }
+"""+key)
+    s=once(s,"        e.st = Entry::Running;","        ++xc_busy;\n        e.st = Entry::Running;")
+    return once(s,"        lk.lock();\n        if (oom) {","""        lk.lock();
+        --xc_busy;
+        if(!s.q.empty()) s.cv_work.notify_one();
+        if (oom) {""")

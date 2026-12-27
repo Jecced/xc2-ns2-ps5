@@ -48,10 +48,13 @@ struct Budget {
     }
 };
 inline Budget budget;
+inline std::atomic<uint64_t> pressure_until{};
 inline bool collect(const Sample& s,uint64_t us) {
     if (!history.take(s,us)) return false;
     latest=history;
     published=now();
+    const bool heavy=latest.draws/latest.n>=1600 && latest.replay/latest.n>=12000;
+    pressure_until.store(heavy ? published+1250000 : 0,std::memory_order_relaxed);
     budget.update(latest.extent,latest.gpu/latest.n,uint32_t(published/1000));
     return true;
 }
@@ -152,5 +155,15 @@ inline int down(double fps,unsigned gpu,unsigned wait) {
 inline bool room(unsigned gpu,int h,int next) {
     // 按像素开销上界保留余量，过期或无测量则走原来的稳定帧窗口。
     return !gpu || uint64_t(gpu)*next*next <= 16000ull*h*h;
+}
+}
+
+namespace xc::flow {
+// 渲染线程忙时给它让出 CPU。只收窄推测任务的并发，明确请求的管线始终可以抢先。
+inline bool defer(unsigned busy,bool urgent,uint64_t until,uint64_t t) {
+    return busy && !urgent && t<until;
+}
+inline bool defer(unsigned busy,bool urgent) {
+    return busy && !urgent && defer(busy,urgent,pressure_until.load(std::memory_order_relaxed),now());
 }
 }
