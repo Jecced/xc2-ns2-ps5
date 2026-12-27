@@ -16,7 +16,8 @@ static void samples() {
 static void parts();
 static void plan();
 static void check_lead();
-int main() { samples(); parts(); plan(); check_lead(); }
+static void runs();
+int main() { samples(); parts(); plan(); check_lead(); runs(); }
 
 static void parts() {
     Parts<int> slots[72];
@@ -57,4 +58,14 @@ static void check_lead() {
     assert(!l.reserve(0,1,true) && !l.reserve(1,1,false) && !l.reserve(1,2,true));
     assert(l.reserve(1,1,true) && !l.reserve(1,1,true));
     assert(l.take() && !l.take() && l.reserve(1,1,true));
+}
+
+static void runs() {
+    Repeat r; bool check=true;
+    assert(!r.fast(false,check) && !check);
+    for(int i=0;i<129;i++){
+        assert(r.fast(true,check)==(i%64!=0));
+        if(check) r.checked(i!=128);
+    }
+    assert(r.checks==3 && r.mismatch==1 && !r.fast(true,check) && !check);
 }

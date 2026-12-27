@@ -88,3 +88,21 @@ struct Lead {
 };
 inline thread_local Lead lead;
 }
+
+namespace xc::flow {
+// 只跳过重复动态状态检查，保留顶点、常量、纹理和实际绘制。
+struct Repeat {
+    unsigned hits{},checks{},mismatch{};
+    bool allowed{true};
+    bool fast(bool same,bool& verify) {
+        verify=false;
+        if(!allowed || !same) return false;
+        verify=(hits++%64)==0;
+        return !verify;
+    }
+    void checked(bool ok) {
+        ++checks;
+        if (!ok) { ++mismatch; allowed=false; }
+    }
+};
+}
