@@ -24,6 +24,7 @@ import movie
 import movie_adec
 import home_pause
 import movie_crop
+import overlap
 import vertex_input
 
 
@@ -657,6 +658,8 @@ int xc3n2_vamm_contains(uint64_t addr) {""")
     if name=="api_device.cpp" and path.parent.name=="nvn":
         s = '#include "detail_log.hpp"\n' + once(s,'NXLOG_I("nvn.gprof",','XC_DETAIL_I("nvn.gprof",')
     s = movie_crop.apply(path, s, once)
+    if path.parent.name=="nvn":
+        s = overlap.apply(name,s,once)
     if developer:
         return pacing.turns(name, s, once)
     return devtools.release(path,s,once,section)
