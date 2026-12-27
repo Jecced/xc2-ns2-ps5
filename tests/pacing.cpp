@@ -163,10 +163,27 @@ int main() {
         run(16683333,1,false);
         assert(p.stats().gen==1 && p.stats().deferred==1);
         run(16683333,2,false,false,2);
-        run(16683333,1,true);
+        run(16683333,1,false);
         run(16683333,1,false);
         run(16683333,2,false,false,2);
         run(16683333,1,false,false,2);
+        run(16683333,1,false);
+        // 甲板实测的 11 组长步和短步提交间隔（微秒）。模拟有计划但取图失败。
+        constexpr unsigned late[][2]={{21266,21140},{21021,20983},{21327,20213},{21054,22143},
+            {21721,20661},{21114,20939},{21348,20544},{21237,20759},{20764,21112},
+            {21600,20466},{21556,20592}};
+        for (auto& sample:late) {
+            run(16683333,1,false);
+            stamp+=sample[0]*1000;
+            assert(p.begin({stamp,full,0,false,false,false,2},d) && d.generate);
+            assert(p.finish(true,false));
+            run(sample[1]*1000,1,false);
+            run(16683333,2,true);
+        }
+        // 退出联动后，第一张没有周期数的视图也不能补上一张的缺口。
+        run(24000000,2,false,false,2);
+        run(25000000,0,false);
+        run(28000000,0,true);
         run(16683333,1,false);
         settings.mode=Mode::double_rate;
         assert(p.configure(settings));

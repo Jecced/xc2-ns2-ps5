@@ -39,13 +39,13 @@ class Pacer {
     FgAdaptive clock{};
     Size source{};
     Decision pending{};
-    bool active{}, repeat{}, history{}, planned_pair{}, retry{};
+    bool active{}, repeat{}, history{}, linked{};
     Counts counts{};
 public:
     const Counts& stats() const { return counts; }
     void invalidate() {
         fg_adaptive_reset(&clock);
-        history = planned_pair = retry = false;
+        history = linked = false;
     }
     bool configure(Settings next) {
         if (active || (next.method != Method::off && !next.workspace.valid())) return false;
@@ -60,21 +60,21 @@ public:
         active = true;
         repeat = f.repeated;
         pending = {};
-        planned_pair = false;
         if (repeat || !f.source.valid() || !f.ns || settings.method == Method::off) {
             invalidate();
         } else {
             if (source != f.source || f.cut) invalidate();
             source = f.source;
+            // 镜头分配的两次刷新只属于本次视图。退出联动后重新计时，
+            // 不能让上一次未分配到的图像拆分下一次正常的短步。
+            const bool controlled = settings.mode == Mode::adaptive && (f.span == 1 || f.span == 2);
+            if (linked && !controlled) fg_adaptive_reset(&clock);
+            linked = controlled;
             auto plan = fg_adaptive_step(&clock, f.ns, fg_output_period(settings.hz));
             pending.capture = true;
             pending.reset = !history || plan == FG_BYPASS;
             if (pending.reset) ++counts.resets;
-            bool need = settings.mode == Mode::double_rate || plan == FG_INSERT;
-            if (settings.mode == Mode::adaptive && (f.span == 1 || f.span == 2) && !pending.reset) {
-                planned_pair = f.span == 2;
-                need = planned_pair || retry;
-            }
+            const bool need = linked ? f.span == 2 : settings.mode == Mode::double_rate || plan == FG_INSERT;
             if (need && !pending.reset) {
                 if (fg_adaptive_busy(f.queued, f.paired, settings.low_latency)) {
                     ++counts.deferred;
@@ -98,8 +98,6 @@ public:
             ++counts.deferred;
             fg_adaptive_defer(&clock);
         }
-        // 上一对未能提交时最多顺延一帧。复用现有忙碌判断，不等待下一张交换链图像。
-        retry = planned_pair && !generated;
         history = real && pending.capture;
         if (!history) invalidate();
         return true;
