@@ -83,5 +83,29 @@ struct Model {
         std::stable_sort(out.begin(),out.end(),[&](unsigned a,unsigned b){return score(a)>score(b);});
         return out;
     }
+    // 只复用实际同时出现过的一整组属性、附件、深度和混合参数。
+    // 第二、第三项还必须得到相同着色器的佐证。避免无关材质间的交叉展开。
+    std::vector<unsigned> variants(Program prog,Interface vs,Interface fs) const {
+        auto choices=rank(prog,vs,fs);
+        std::vector<unsigned> out;
+        for(auto id:choices) {
+            const auto& s=seed::states[id];
+            if(s.samples!=1 || s.count>8 || s.attributes>16 || s.raster[2]>10) continue;
+            bool ok=true;
+            unsigned locations=0;
+            for(unsigned i=0;i<s.attributes;++i) {
+                const auto& a=s.attr[i];
+                if(a.location>=16 || a.binding>=16 || !a.format || (locations&(1u<<a.location))) {ok=false;break;}
+                locations|=1u<<a.location;
+            }
+            for(unsigned i=0;i<16;++i)
+                if(((vs.types>>(4*i))&15) && !(locations&(1u<<i))) ok=false;
+            if(!ok || (!s.count && !s.depth && !s.stencil)) continue;
+            if(!out.empty() && !votes(fragment,prog[1],id) && !votes(vertex,prog[0],id)) continue;
+            out.push_back(id);
+            if(out.size()==3) break;
+        }
+        return out;
+    }
 };
 }

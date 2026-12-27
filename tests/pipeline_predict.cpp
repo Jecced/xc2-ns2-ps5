@@ -21,4 +21,16 @@ int main() {
     assert(m.rank({1,4,2},vs,fs).empty());
     assert(m.rank({1,4,0},vs,{12,true}).empty());
     assert(m.rank({1,4,0},{},fs).empty());
+    assert(m.variants({1,4,0},vs,fs)==std::vector<unsigned>{0});
+    assert(m.variants({1,3,0},vs,fs).empty());
+    Model other;
+    Interface bad{1ull<<60,true};
+    other.learn({{1,2,0},0,0},bad,fs);
+    assert(other.variants({1,4,0},bad,fs).empty());
+    Model mixed;
+    for(unsigned i=0;i<12;++i) mixed.learn({{1,10+i,0},0,i},{0,true},fs);
+    auto multiple=mixed.variants({1,30,0},{0,true},fs);
+    assert(multiple.size()==3 && multiple==mixed.variants({1,30,0},{0,true},fs));
+    assert(mixed.variants({50,30,0},{0,true},fs).size()==1);
+    assert(mixed.variants({50,30,0},{0,true},{1,true}).empty());
 }
