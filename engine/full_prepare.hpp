@@ -23,7 +23,8 @@ constexpr unsigned batch_end(unsigned base) {
 }
 struct Work {
     std::atomic<bool> cancel{},finished{},compiling{},supplement{};
-    std::atomic<unsigned> done{};
+    std::atomic<unsigned> done{},pred_total{},pred_done{},pred_failed{};
+    std::atomic<bool> predicting{};
     void (*trim)()=nullptr;
 };
 // 独立程序限制为两路，普通图形组合继续四路。分阶段加权，保留真实完成数。
@@ -90,4 +91,5 @@ constexpr uint64_t variant_schema(uint64_t previous) {
 }
 namespace nxrt::nvn::be::gpu {
 void xc_prepare_all(xc::ps5::full::Work&);
+void xc_prepare_predictions(xc::ps5::full::Work&);
 }

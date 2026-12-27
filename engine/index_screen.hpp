@@ -179,7 +179,10 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
                 } join{work,compile};
                 try {
                     compile=std::thread([&]{
-                        try { nxrt::nvn::be::gpu::xc_prepare_all(work); }
+                        try {
+                            nxrt::nvn::be::gpu::xc_prepare_all(work);
+                            nxrt::nvn::be::gpu::xc_prepare_predictions(work);
+                        }
                         catch(...) { NXLOG_W("package","shader parts unavailable, continue on demand"); }
                         work.finished=true;
                     });

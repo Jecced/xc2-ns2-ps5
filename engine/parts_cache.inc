@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 仅在后端已就绪、整管线预热和游戏线程尚未开始时调用。
 static bool xc_parts_ready=false;
+bool xc_forecast_enabled() {
+    return xc_parts_ready && g_cache && !g_cache_path.empty() && g_cache_save_on.load();
+}
 static xc::ps5::PipelineKey xc_parts_key;
 int xc_start_parts(const std::string& path,uint64_t schema,bool compact,uint64_t previous) {
     ensure_cache();

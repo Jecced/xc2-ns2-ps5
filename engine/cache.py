@@ -331,7 +331,10 @@ def key_writer(s, once):
 
 def prewarm(s, once):
     s = '#include "pipeline.hpp"\n#include "pipeline_seed.hpp"\n#include "native_session.hpp"\n' + s
-    s = '#include "pipeline_boot.hpp"\n' + s + '''
+    s = '#include "pipeline_boot.hpp"\n#include "pipeline_predict.hpp"\n#include "full_prepare.hpp"\n' + s + '''
+namespace nxrt::nvn::be::gpu {
+#include "pipeline_forecast.inc"
+}
 namespace nxrt::nvn::be::gpu { bool xc_cold_cache(); }
 namespace xc::ps5::prime {
 bool begin() {
@@ -339,7 +342,7 @@ bool begin() {
     if(!nxrt::config_get_bool("nvn","prewarm",true) ||
        !nxrt::config_get_bool("nvn","prewarm_boot",true) ||
        nxrt::config_get_str("nvn","pipeline_keys","pipeline_keys.bin").empty()) return false;
-    const bool cold=xc_cold_cache();
+    const bool cold=xc_forecast_cold || xc_cold_cache();
     prewarm_init();
     const auto p=progress();
     NXLOG_I("package","pipeline boot cold=%d jobs=%u",int(cold),p.total);
