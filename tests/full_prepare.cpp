@@ -5,6 +5,24 @@
 #include <iostream>
 using namespace xc::ps5::full;
 int main(int argc,char** argv) {
+    for(unsigned limit:{0u,1u,3u}) {
+        Workers pool(limit);
+        std::array<unsigned,jobs> hits{};
+        unsigned rounds=0;
+        for(unsigned base=0;base<jobs;base=batch_end(base)) {
+            const unsigned end=batch_end(base);
+            assert(end>base && end-base<=128 && (base>=singles || end<=singles));
+            std::atomic<unsigned> next{base};
+            auto run=[&]() noexcept {
+                for(unsigned i=next++;i<end;i=next++) ++hits[i];
+            };
+            pool.run(run);
+            assert(hits[end-1]==1);
+            ++rounds;
+        }
+        assert(rounds==88 && pool.size()<=limit+1);
+        for(auto hit:hits) assert(hit==1);
+    }
     std::string rows="hash\tresources\n0000000000000001\tx\n0000000000000002\ty\n0000000000000003\t\n0000000000000004\tz\n";
     auto valid=[&](std::string value,std::vector<Program> v) {
         std::istringstream input(value);

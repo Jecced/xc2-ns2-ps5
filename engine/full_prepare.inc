@@ -78,43 +78,42 @@ void xc_prepare_all(xc::ps5::full::Work& work) {
     NXLOG_I("package","shader parts reuse=0 groups=%u singles=%u modules=%u jobs=%u",groups,singles,modules,jobs);
     std::atomic<unsigned> failed{};
     unsigned pre=0,fs=0,cs=0;
-    constexpr unsigned batch=128;
-    for(unsigned base=0;base<jobs && !work.cancel && !failed;base+=batch) {
-        const unsigned end=std::min(base+batch,jobs);
-        std::atomic<unsigned> next{base};
-        PartBatch parts;
-        auto run=[&] {
-            set_compile_thread_priority(false);
-            while(!work.cancel) {
-                unsigned i=next++;
-                if(i>=end) return;
-                bool ok=false;
-                try { ok=parts.build(programs[i]); } catch(...) {}
-                if(!ok && failed++<4) NXLOG_W("package","shader part failed job=%u",i);
-                ++work.done;
+    {
+        xc::ps5::full::Workers workers;
+        NXLOG_I("package","shader workers=%u persistent=1",workers.size());
+        for(unsigned base=0;base<jobs && !work.cancel && !failed;base=batch_end(base)) {
+            const unsigned end=batch_end(base);
+            std::atomic<unsigned> next{base};
+            PartBatch parts;
+            auto run=[&]() noexcept {
+                set_compile_thread_priority(false);
+                while(!work.cancel) {
+                    unsigned i=next++;
+                    if(i>=end) return;
+                    bool ok=false;
+                    try { ok=parts.build(programs[i]); } catch(...) {}
+                    if(!ok && failed++<4) NXLOG_W("package","shader part failed job=%u",i);
+                    ++work.done;
+                }
+            };
+            workers.run(run);
+            pre+=parts.vertex.load();
+            fs+=parts.fragment.load();
+            cs+=parts.compute.load();
+            // 本批没有未完成的句柄使用者。先清除所有指针键，再释放反射和中间代码。
+            module_cache_clear();
+            xc_drop_layouts();
+            {
+                std::lock_guard<std::mutex> lk(g_pred_mu);
+                g_pred_cache.clear();
             }
-        };
-        std::thread workers[3];
-        for(auto& thread:workers) {
-            try { thread=std::thread(run); } catch(...) { break; }
-        }
-        run();
-        for(auto& thread:workers) if(thread.joinable()) thread.join();
-        pre+=parts.vertex.load();
-        fs+=parts.fragment.load();
-        cs+=parts.compute.load();
-        // 本批没有未完成的句柄使用者。先清除所有指针键，再释放反射和中间代码。
-        module_cache_clear();
-        xc_drop_layouts();
-        {
-            std::lock_guard<std::mutex> lk(g_pred_mu);
-            g_pred_cache.clear();
-        }
-        shader_cache().xc_drop_boot_stubs();
-        if(end%512==0 || end==jobs || failed) {
-            NXLOG_I("package","shader batch done=%u/%u failed=%u pre=%u fs=%u cs=%u ms=%.0f",
-                work.done.load(),jobs,failed.load(),pre,fs,cs,ms_since(start));
-            nxrt::log_flush();
+            shader_cache().xc_drop_boot_stubs();
+            if(work.trim && (end<=singles || end%2048==0)) work.trim();
+            if(end<=singles || end%512==0 || end==jobs || failed) {
+                NXLOG_I("package","shader batch done=%u/%u failed=%u pre=%u fs=%u cs=%u ms=%.0f",
+                    work.done.load(),jobs,failed.load(),pre,fs,cs,ms_since(start));
+                nxrt::log_flush();
+            }
         }
     }
     bool complete=!work.cancel && !failed && work.done==jobs && cs==33 && pre && fs;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "part_workers.hpp"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -15,6 +16,10 @@
 namespace xc::ps5::full {
 // 只对 3.0.1 已校验的清单生效。组合以外还存在独立的顶点和计算程序。
 constexpr unsigned groups=10877, modules=12137, singles=60, jobs=groups+singles;
+// 独立着色器的中间代码远大于常规组合。分段释放，后续仍按原来的边界去重。
+constexpr unsigned batch_end(unsigned base) {
+    return base<singles ? std::min(base+30,singles) : std::min(jobs,(base/128+1)*128);
+}
 struct Work {
     std::atomic<bool> cancel{},finished{};
     std::atomic<unsigned> done{};
