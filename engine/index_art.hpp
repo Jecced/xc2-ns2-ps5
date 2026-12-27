@@ -22,7 +22,13 @@ struct View {
     uint8_t blackout=0;
     uint8_t cover_alpha=255;
     bool compact=false;
+    double eta{};
 };
+
+inline double remaining(double elapsed,double start,double current) {
+    if(elapsed<2 || current<=start || current>=1 || current-start<.001) return 0;
+    return std::ceil((1-current)*elapsed/(current-start));
+}
 
 inline bool compact_load(const View& v) {
     return v.compact && !v.failed && !v.blocked;
@@ -227,12 +233,18 @@ inline void draw(ImDrawList& d,ImFont* font,float width,float height,const View&
         v.number,v.count,v.step==Step::index?index_label(v.label,v.zh):(v.zh?"正在处理本地资源":"Processing local files"));
     if(v.paired) std::snprintf(str,sizeof str,v.zh?"程序 %u%%    着色器 %u%%":"Code %u%%    Shaders %u%%",
         v.item,v.graphics);
+    const bool counted=(v.step==Step::forecast || v.step==Step::parts || v.step==Step::pipelines) && v.items;
+    if(counted) std::snprintf(str,sizeof str,v.zh?"本步进度   %u / %u":"This step   %u / %u",v.item,v.items);
     const char* detail=v.blocked?(v.zh?"请检查游戏版本、可用空间和启动日志":"Check the game version, free space and startup log"):
         v.failed?(v.zh?"部分缓存未完成，下次启动重试":"Some caches will be retried on the next launch"):
         v.complete?(v.zh?"正在加载游戏":"Loading game"):str;
     text(left,901,fit(detail,29,right-left-240),IM_COL32(200,229,242,255),detail);
     if (v.complete || v.failed || v.paired)
         std::snprintf(str,sizeof str,v.zh?"用时 %.1f 秒":"Elapsed %.1f s",v.seconds);
+    else if(counted && v.eta>0)
+        std::snprintf(str,sizeof str,v.zh?"本步还需约 %.0f 秒":"About %.0f s left in step",v.eta);
+    else if(counted)
+        std::snprintf(str,sizeof str,v.zh?"已用 %.0f 秒":"Elapsed %.0f s",v.stage_seconds);
     else if (v.step==Step::program || v.step==Step::graphics)
         std::snprintf(str,sizeof str,v.zh?"本步 %u%%    已用 %.0f 秒":"Step %u%%    Elapsed %.0f s",v.item,v.stage_seconds);
     else if (v.step==Step::index && v.stage_seconds>=2 && v.done>0 && v.done<v.total)

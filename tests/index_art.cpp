@@ -19,6 +19,7 @@ int main(int argc,char** argv) {
             last=alpha;
         }
     }
+    assert(remaining(1,0,.2)==0 && remaining(10,.25,.5)==20 && remaining(1,1,1)==0);
     assert(argc==2);
     ImGui::CreateContext();
     auto& io=ImGui::GetIO();
@@ -47,10 +48,10 @@ int main(int argc,char** argv) {
     };
     for (bool compact:{true,false}) for (ImTextureID cover:{0,7})
     for (int h:{720,1080,1440,2160}) for (auto v:states) for (bool zh:{false,true})
-    for (Step step:{Step::index,Step::startup,Step::audio,Step::buttons,Step::art,Step::shaders,Step::program,Step::graphics,Step::parts,Step::pipelines}) {
+    for (Step step:{Step::index,Step::startup,Step::audio,Step::buttons,Step::art,Step::shaders,Step::program,Step::graphics,Step::parts,Step::forecast,Step::pipelines}) {
         v.compact=compact; v.zh=zh; v.step=step; v.stage_seconds=v.seconds;
         v.blocked=v.failed && (step==Step::program || step==Step::graphics);
-        v.item=1; v.items=3;
+        v.item=4242; v.items=10937; v.eta=h==720?0:152;
         v.paired=step==Step::program && h!=1080;
         if(v.paired) {v.number=1; v.count=7; v.graphics=100; v.item=83; v.items=100;}
         io.DisplaySize={float(h*16/9),float(h)};

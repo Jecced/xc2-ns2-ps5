@@ -171,6 +171,7 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
                 ps5::full::Work work;
                 if(boot::local_session) work.trim=boot::local_session->trimParts;
                 auto next_report=part_begin+seconds(15);
+                auto forecast_begin=steady_clock::time_point{};
                 std::thread compile;
                 struct Join {
                     ps5::full::Work& work;
@@ -194,20 +195,29 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
                     const auto tick=steady_clock::now();
                     nxrt::platform::pump_events();
                     if(nxrt::platform::quit_requested()) return false;
-                    const auto done=work.done.load();
+                    const bool predicting=work.predicting.load();
+                    if(predicting && forecast_begin==steady_clock::time_point{}) forecast_begin=tick;
+                    const auto done=predicting?work.pred_done.load():work.done.load();
+                    const auto total=predicting?work.pred_total.load():ps5::full::jobs;
+                    const auto phase=predicting?forecast_begin:part_begin;
+                    const double time=duration<double>(tick-phase).count();
                     if(tick>=next_report) {
                         next_report=tick+seconds(15);
-                        NXLOG_I("package","shader progress done=%u/%u elapsed_ms=%lld",done,ps5::full::jobs,
-                                (long long)duration_cast<milliseconds>(tick-part_begin).count());
+                        NXLOG_I("package","prepare phase=%s done=%u/%u elapsed_ms=%lld",predicting?"variants":"parts",done,total,
+                                (long long)duration_cast<milliseconds>(tick-phase).count());
                         nxrt::log_flush();
                     }
-                    if(work.compiling.load()) compact=false;
-                    v={"",stages,stages,ps5::full::fraction(done,work.supplement.load())*.9,1.,duration<double>(tick-start).count(),
-                       false,false,Step::parts,zh,done,ps5::full::jobs,duration<double>(tick-part_begin).count()};
+                    if(work.compiling.load() || predicting) compact=false;
+                    const double local=predicting?double(done)/std::max(1u,total):ps5::full::fraction(done,work.supplement.load());
+                    const double first=predicting?0:ps5::full::fraction(work.resumed.load(),work.supplement.load());
+                    const double offset=work.compiling.load()?.5:0.;
+                    v={"",stages,stages,predicting?offset+(.9-offset)*local:.5*local,1.,duration<double>(tick-start).count(),
+                       false,false,predicting?Step::forecast:Step::parts,zh,done,total,time};
+                    v.eta=remaining(time,first,local);
                     present();
                     std::this_thread::sleep_until(tick+milliseconds(33));
                 }
-                if(work.done.load()) { base=9; compact=false; }
+                if(work.done.load() || work.pred_total.load()) { base=9; compact=false; }
             }
             const auto begin=steady_clock::now();
             if(ps5::prime::begin()) {
@@ -227,6 +237,7 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
                     }
                     v={"",stages,stages,double(base)*p.total+p.done(),double(base+1)*p.total,duration<double>(tick-start).count(),
                        false,false,Step::pipelines,zh,p.done(),p.total,duration<double>(tick-begin).count()};
+                    v.eta=remaining(v.stage_seconds,0,double(p.done())/std::max(1u,p.total));
                     present();
                     std::this_thread::sleep_until(tick+milliseconds(33));
                 }
