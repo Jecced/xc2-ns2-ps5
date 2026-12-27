@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""只用合成数据检查组合清单的边界。"""
+import struct
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from pipeline_recipes import generate, HEADER, STRIDE
+
+
+class Recipes(unittest.TestCase):
+    def setUp(self):
+        self.header = HEADER.pack(b"NXPKEYS2", 280, 0)
+        self.row = bytearray(STRIDE)
+        struct.pack_into("<QQ", self.row, 0, 7, 8)
+        struct.pack_into("<I", self.row, 32+44, 1)
+
+    def test_duplicates(self):
+        data = self.header + self.row
+        self.assertEqual(generate(data, {7, 8}), generate(data+self.row, {7, 8}))
+        with self.assertRaises(ValueError):
+            generate(data, {7})
+
+    def test_boundaries(self):
+        data = self.header + self.row
+        for bad in (data[:-1], data+b"x", b"!" + data[1:], self.header):
+            with self.assertRaises(ValueError):
+                generate(bad, {7, 8})
+        for i in (0, 32+32, 32+48, 32+52, 32+180, 32+196, 32+260, 311):
+            bad = bytearray(data)
+            bad[16+i] = 255
+            with self.assertRaises(ValueError):
+                generate(bad, {7, 8})
+
+
+if __name__ == "__main__":
+    unittest.main()

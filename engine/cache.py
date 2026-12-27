@@ -264,7 +264,25 @@ def key_writer(s, once):
 
 
 def prewarm(s, once):
-    s = '#include "pipeline.hpp"\n' + s
+    s = '#include "pipeline.hpp"\n#include "pipeline_seed.hpp"\n#include "native_session.hpp"\n' + s
+    # 只有通过原包校验且使用对应着色器目录的正式入口才接入清单。
+    anchor = '        const bool boot = config_get_bool("nvn", "prewarm_boot", true);'
+    s = once(s, anchor, anchor + '''
+        if (auto* session=xc::boot::local_session; boot && session && session->valid() &&
+            !session->shaderDirectory->empty() && g_path==*session->shaderDirectory+"/pipeline_keys.bin.xc2-v1") {
+            using xc::ps5::seed::State;
+            static_assert(kRestBytes==sizeof(State) && sizeof(Rec)==312);
+            static_assert(offsetof(GraphicsKey,attr)==kStageBytes+offsetof(State,attr) &&
+                offsetof(GraphicsKey,binding_instance)==kStageBytes+offsetof(State,instance) &&
+                offsetof(GraphicsKey,blend_enable)==kStageBytes+offsetof(State,blend) &&
+                offsetof(GraphicsKey,logic_op_enable)==kStageBytes+offsetof(State,raster) &&
+                offsetof(GraphicsKey,sdr_tone_map)==kStageBytes+offsetof(State,raster)+12);
+            const auto local=g_recs.size();
+            const auto added=xc::ps5::seed::merge<Rec>(g_recs,g_digests,g_by_any,digest_of);
+            g_stats.loaded=g_recs.size();
+            NXLOG_I(kTag,"pipeline recipes local=%zu included=%zu added=%zu total=%zu",
+                local,std::size(xc::ps5::seed::recipes),added,g_recs.size());
+        }''')
     s = once(s, '    uint64_t logged = 0;', '''    uint64_t logged = 0;
     xc::ps5::SnapshotSchedule snapshots;''')
     s = once(s, '            next_cache_save = now_tp + std::chrono::seconds(30);', '''
