@@ -13,4 +13,23 @@ static void samples() {
     s.draws=12;
     assert(!collect(s,7000) && !history.n);
 }
-int main() { samples(); }
+static void parts();
+int main() { samples(); parts(); }
+
+static void parts() {
+    Parts<int> slots[72];
+    int allocated=0;
+    for (int i=0;i<7200;++i) {
+        auto& p=slots[i%72]; p.reset();
+        auto alloc=[&]{return ++allocated;};
+        auto ok=[](int){return true;};
+        assert(p.prepare(alloc,ok)); p.commit(-1);
+        assert(p.prepare(alloc,ok)); p.commit(-2);
+        assert(!p.prepare(alloc,ok));
+    }
+    assert(allocated==144);
+    Parts<int> p;
+    assert(!p.prepare([]{return 0;},[](int){return true;}));
+    assert(!p.prepare([]{return 9;},[](int){return false;}));
+    assert(p.used==0 && p.prepare([]{return 7;},[](int){return true;})==9);
+}

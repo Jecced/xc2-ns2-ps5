@@ -40,3 +40,21 @@ inline bool collect(const Sample& s,uint64_t us) {
     return true;
 }
 }
+
+namespace xc::flow {
+// 每个槽位只有一个活动缓冲，最多两次切换。池复位后原地轮转，不丢失句柄。
+template<class Handle> struct Parts {
+    static constexpr unsigned limit=2;
+    Handle spare[limit]{};
+    unsigned used{};
+    template<class Allocate,class Begin>
+    Handle prepare(Allocate alloc,Begin begin) {
+        if (used==limit) return {};
+        auto& next=spare[used];
+        if (!next) next=alloc();
+        return next && begin(next) ? next : Handle{};
+    }
+    void commit(Handle previous) { spare[used++]=previous; }
+    void reset() { used=0; }
+};
+}

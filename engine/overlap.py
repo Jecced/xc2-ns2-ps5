@@ -25,10 +25,51 @@ def apply(name,s,once):
     s.xc_frame.extent=xc::ps5::render_extent.load(std::memory_order_relaxed);
     if (g->gpool && !aborted)""")
     key="            g->ctr.gpu_busy_ns.fetch_add(static_cast<uint64_t>(ns), std::memory_order_relaxed);"
-    return once(s,key,key+"""
+    s=once(s,key,key+"""
             if (xc::flow::collect(s.xc_frame,uint64_t(ns/1000.))) {
                 const auto& w=xc::flow::latest;
                 XC_DETAIL_I("xc2.flow","serial=%llu..%llu height=%u replay_us=%u gpu_us=%u draws=%u cuts=%u early=%u saved=%u barriers=%u",
                     (unsigned long long)w.first,(unsigned long long)w.last,unsigned(w.extent),
                     unsigned(w.replay/w.n),unsigned(w.gpu/w.n),unsigned(w.draws/w.n),w.cuts,w.early,w.saved,w.barriers);
             }""")
+    return split_storage(s,once)
+
+def split_storage(s,once):
+    s='#include <stdexcept>\n'+s
+    s=once(s,"    xc::flow::Sample xc_frame;", """    xc::flow::Sample xc_frame;
+    xc::flow::Parts<VkCommandBuffer> xc_parts;""")
+    s=once(s,"\n    s.pro_next = 0;\n", "\n    s.pro_next = 0;\n    s.xc_parts.reset();\n")
+    s=once(s,"            if (s.cb) vk_gauge_command_buffers().sub(1);","""            if (s.cb) vk_gauge_command_buffers().sub(1);
+            for (auto cmd:s.xc_parts.spare) if (cmd) vk_gauge_command_buffers().sub(1);""")
+    # 不能在第一段已入队后再申请下一段。申请或开始失败时保留仍在录制的原缓冲。
+    a=s.index("    VkCommandBufferAllocateInfo ai",s.index("bool split_flush(Frame&"))
+    b=s.index("    VkMemoryBarrier2 mb",a)
+    s=s[:a]+"""    s->xc_parts.commit(old);
+    ++s->xc_frame.cuts;
+"""+s[b:]
+    s=once(s,"    if (vkEndCommandBuffer(old) != VK_SUCCESS) return false;", """
+    auto cb=s->xc_parts.prepare([&]() -> VkCommandBuffer {
+        VkCommandBufferAllocateInfo ai={VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+        ai.commandPool=s->pool;
+        ai.level=VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        ai.commandBufferCount=1;
+        VkCommandBuffer value=VK_NULL_HANDLE;
+        if(vkAllocateCommandBuffers(g->dev->device(),&ai,&value)!=VK_SUCCESS) return VK_NULL_HANDLE;
+        vk_gauge_command_buffers().add(1);
+        return value;
+    },[](VkCommandBuffer next) {
+        VkCommandBufferBeginInfo bi={VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+        bi.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        return vkBeginCommandBuffer(next,&bi)==VK_SUCCESS;
+    });
+    if(!cb) return false;
+    if(vkEndCommandBuffer(old)!=VK_SUCCESS) throw std::runtime_error("cannot close draw part");""")
+    a=s.index('        NXLOG_E(kTag, "split submit failed')
+    b=s.index("    }",a)
+    s=s[:a]+'        throw std::runtime_error("cannot submit draw part");\n'+s[b:]
+    # 仅录制异常才排空队列，正常路径始终由尾段信号回收整个槽。
+    return once(s,"        replay_abort_submit();", """        if(s.xc_parts.used && !g->dev->device_lost()) {
+            std::lock_guard<std::mutex> lk(g->dev->queue_mutex());
+            g->dev->note_device_lost(vkQueueWaitIdle(g->dev->queue()),"abort draw parts");
+        }
+        replay_abort_submit();""")
