@@ -3,6 +3,8 @@
 #include "../engine/gpu_wait.hpp"
 #include "../engine/first_use.hpp"
 #include <cassert>
+#include <deque>
+#include <array>
 using namespace xc::ps5;
 int main() {
     static_assert(use_parts(false,true,true,true));
@@ -13,6 +15,18 @@ int main() {
     static_assert(!same_program(known,other) && !same_program(single,single));
     static_assert(schedule_parts(100,60,3) && !schedule_parts(100,61,3));
     static_assert(schedule_parts(318,0,1) && !schedule_parts(318,1,1) && !schedule_parts(0,0,4));
+    static_assert(!preview_parts(false,3,2,100,0,1) && !preview_parts(true,0,0,0,0,1));
+    static_assert(preview_parts(true,13,2,100,20,3) && !preview_parts(true,14,2,100,0,1));
+    static_assert(!preview_parts(true,10,9,100,21,3) && !preview_parts(true,10,9,310,9,1));
+    static_assert(link_room(384,0) && !link_room(384,1) && !link_room(381,4));
+    struct Job { int st[3]; int id; };
+    std::deque<Job> cold={{{1,2,0},1},{{1,2,3},2},{{1,2,0},3},{{1,4,0},4}};
+    std::deque<Job> hot={{{1,5,0},5}};
+    const std::array<int,3> program={1,2,0};
+    promote(cold,hot,program);
+    promote(cold,hot,program);
+    assert(cold.size()==2 && cold[0].id==2 && cold[1].id==4);
+    assert(hot.size()==3 && hot[0].id==5 && hot[1].id==1 && hot[2].id==3);
     std::atomic<uint64_t> done{10};
     assert(publish_completed(done,12)==12);
     assert(publish_completed(done,11)==12 && done==12);

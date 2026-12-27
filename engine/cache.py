@@ -138,7 +138,7 @@ xc::ps5::PipelineKey xc_key;''')
 
 
 def first_use(s, once):
-    s = '#include "first_use.hpp"\n' + s
+    s = '#include "first_use.hpp"\n#include "scene.hpp"\n' + s
     s = once(s, '    g_enabled = config_get_bool("nvn", "gpl", true) && device().features().graphics_pipeline_library;', '''
     const bool full=config_get_bool("nvn","gpl",true);
     const bool support=device().features().graphics_pipeline_library;
@@ -148,13 +148,14 @@ def first_use(s, once):
     g_enabled=(full && support) || limited;''')
     s = once(s, '    g_on.store(g_enabled, std::memory_order_release);', '''
     if (limited) {
-        g_lto=g_retain=g_cold=false;
+        g_lto=g_retain=false;
+        g_cold=true;
         g_up_mode=UpMode::Off;
-        NXLOG_I(kTag,"PS5 first-use parts: bound only, no skipped draws, 64 jobs, 384 parts");
+        NXLOG_I(kTag,"PS5 first-use parts: scene preview, exact priority, no skipped draws, 64 jobs, 384 parts");
     }
     g_on.store(g_enabled, std::memory_order_release);''')
     s = once(s, 'const int64_t want = config_get_int("nvn", "gpl_threads",',
-             'const int64_t want = limited ? 1 : config_get_int("nvn", "gpl_threads",')
+             'const int64_t want = limited ? (hw>=6 ? 2 : 1) : config_get_int("nvn", "gpl_threads",')
     # 预热文件的旧组合已经由整管线工作线程负责，避免整张表重复提交。
     anchor = 'void gpl_prebuild(std::function<bool(GraphicsKey&, const ProgLayout*&)> resolve, bool front) {'
     s = once(s, anchor, anchor + '\n    if (xc::ps5::first_use) return;')
@@ -165,21 +166,45 @@ def first_use(s, once):
     g_rasters.push_back(r);''')
     s = once(s, '    Entry& e = g_libs[key];', '''    if (xc::ps5::first_use && g_libs.size()>=xc::ps5::part_limit) return VK_NULL_HANDLE;
     Entry& e = g_libs[key];''')
-    # 只在首次绑定时准备新程序。仅设定过、未参与绘制的着色器不占用部件缓存。
-    s = once(s, '    if (!g_seen.insert(prog).second) return;', '''    if (xc::ps5::first_use) return;
+    # 演出期间在程序设定时就准备，实际绑定后将未开始的工作提到热队列，不重复提交。
+    s = once(s, '    if (!g_seen.insert(prog).second) return;', '''
+    if (xc::ps5::first_use && !xc::ps5::preview_parts(xc::ps5::in_event.load(std::memory_order_relaxed),
+            g_seen.size(),g_hot.size(),g_libs.size(),g_hot_q.size()+g_cold_q.size()+g_exact_q.size(),g_rasters.size()))
+        return;
     if (!g_seen.insert(prog).second) return;''')
     anchor = '    ++g_stats.prog_bound;'
     s = once(s, anchor, anchor + '''
-    if (xc::ps5::first_use && !xc::ps5::schedule_parts(g_libs.size(),g_hot_q.size(),g_rasters.size())) return;''')
+    if (xc::ps5::first_use) {
+        if (g_stop || g_covered.count(prog) || g_hot.count(prog)) return;
+        if (g_seen.count(prog)) {
+            g_hot.insert(prog);
+            ++g_stats.prog_bound_new;
+            xc::ps5::promote(g_cold_q,g_hot_q,prog);
+            g_cv.notify_all();
+            return;
+        }
+        const auto queued=g_hot_q.size()+g_cold_q.size()+g_exact_q.size();
+        if (!xc::ps5::schedule_parts(g_libs.size(),queued,g_rasters.size())) return;
+    }''')
     s = once(s, '    if (async && pending && frames_flowing()) {',
              '    if (!xc::ps5::first_use && async && pending && frames_flowing()) {')
-    # 部件键依赖实际的着色器变体和布局，预测失败不能复用错误的版本。
+    # 使用绘制时的实际变体和布局。已有部件沿用原有 get_part 的单次构建机制，
+    # 避免工作线程在生成部件时渲染线程又串行编译相同的整条管线。
     s = once(s, '    t_link_key = &key;', '''    if (xc::ps5::first_use) {
         const auto pk=pre_key(sm,layout,r), fk=fs_key(sm,layout);
         std::lock_guard<std::mutex> lk(g_mu);
-        if (g_stop || g_libs.size()>xc::ps5::part_limit-2 ||
-            !part_done_locked(pk) || !part_done_locked(fk) ||
-            !g_libs.at(pk).pipe || !g_libs.at(fk).pipe) return VK_NULL_HANDLE;
+        const auto missing=4-g_libs.count(pk)-g_libs.count(fk)-g_libs.count(vi_key(key))-g_libs.count(fo_key(key));
+        if (g_stop || !xc::ps5::link_room(g_libs.size(),missing) ||
+            (part_done_locked(pk) && !g_libs.at(pk).pipe) ||
+            (part_done_locked(fk) && !g_libs.at(fk).pipe)) return VK_NULL_HANDLE;
+        // 缺两块时，工作线程优先编译确定的片元部件，渲染线程可同时处理顶点部件。
+        // get_part 在同一把锁下认领；任务尚未开始时绘制方也能先拿到，不等普通队列。
+        if (!g_libs.count(pk) && !g_libs.count(fk) && !g_workers.empty() &&
+            g_hot_q.size()+g_cold_q.size()+g_exact_q.size()<64) {
+            const auto shader=sm.m[1];
+            const auto* pl=&layout;
+            queue_exact_locked(fk,[shader,pl]{ return build_fs(shader,*pl); });
+        }
     }
     t_link_key = &key;''')
     return s
@@ -211,7 +236,7 @@ def key_writer(s, once):
     f.write(reinterpret_cast<const char*>(records),sizeof(Rec)*count);
     f.close();
     return bool(f);''')
-    s = once(s, '    append_record(r);', '    // 由保存线程在锁外合并落盘。')
+    s = once(s, '    append_record(r);', '    g_cv.notify_all();  // 只唤醒，绘制线程不做磁盘操作。')
     s = once(s, '''    while (!g_stop) {
         g_cv.wait_for(lk, std::chrono::seconds(2), [] { return g_stop; });
         if (g_stop) break;''', '''
@@ -220,7 +245,9 @@ def key_writer(s, once):
     Rec batch[xc::ps5::key_batch];
     auto next_report=std::chrono::steady_clock::now()+std::chrono::seconds(2);
     for (;;) {
-        g_cv.wait_for(lk,std::chrono::milliseconds(250),[]{ return g_stop; });
+        g_cv.wait_for(lk,std::chrono::milliseconds(250),[&]{ return g_stop || (writable && saved<g_recs.size()); });
+        if (!g_stop && writable && saved<g_recs.size() && g_recs.size()-saved<xc::ps5::key_batch)
+            g_cv.wait_for(lk,std::chrono::milliseconds(12),[]{ return g_stop; });
         while (writable && saved<g_recs.size()) {
             const size_t count=std::min(xc::ps5::key_batch,g_recs.size()-saved);
             std::memcpy(batch,g_recs.data()+saved,sizeof(Rec)*count);

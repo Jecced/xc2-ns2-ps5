@@ -21,5 +21,24 @@ constexpr bool schedule_parts(std::size_t parts,std::size_t queued,std::size_t r
     return rasters<=3 && queued<=64 && queued+1+rasters<=64 &&
            parts<=part_limit-64 && parts+queued+1+rasters<=part_limit-64;
 }
+// 演出期间只提前准备少量尚未绑定的程序，给随后真正绑定的程序留出队列和缓存。
+constexpr bool preview_parts(bool event,std::size_t unique,std::size_t bound,
+                             std::size_t parts,std::size_t queued,std::size_t rasters) {
+    return event && bound && unique>=bound && unique-bound<12 &&
+           queued+1+rasters<=24 && schedule_parts(parts,queued,rasters);
+}
+constexpr bool link_room(std::size_t parts,std::size_t missing) {
+    return missing<=4 && parts<=part_limit-missing;
+}
+// 保留线程正在编译的任务。只把尚未开始的同一组任务移到热队列，不增加任务总量。
+template<class Queue,class Stages>
+void promote(Queue& cold,Queue& hot,const Stages& stages) {
+    for(auto it=cold.begin();it!=cold.end();) {
+        if(it->st[0]==stages[0] && it->st[1]==stages[1] && it->st[2]==stages[2]) {
+            hot.push_back(*it);
+            it=cold.erase(it);
+        } else ++it;
+    }
+}
 inline constexpr std::size_t key_batch=128;
 }
