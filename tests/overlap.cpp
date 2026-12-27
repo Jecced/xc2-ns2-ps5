@@ -17,7 +17,8 @@ static void parts();
 static void plan();
 static void check_lead();
 static void runs();
-int main() { samples(); parts(); plan(); check_lead(); runs(); }
+static void barrier();
+int main() { samples(); parts(); plan(); check_lead(); runs(); barrier(); }
 
 static void parts() {
     Parts<int> slots[72];
@@ -68,4 +69,13 @@ static void runs() {
         if(check) r.checked(i!=128);
     }
     assert(r.checks==3 && r.mismatch==1 && !r.fast(true,check) && !check);
+}
+
+static void barrier() {
+    uint64_t data[]={11,22,30,40,39,50};
+    assert(activeTicks(data,3)==31 && activeTicks(data,2)==21);
+    assert(activeTicks(data,1)==11 && !activeTicks(data,4));
+    data[3]=9; assert(!activeTicks(data,2));
+    assert(scoped(true,4,true,false) && !scoped(true,5,true,false));
+    assert(!scoped(true,1,false,false) && !scoped(true,1,true,true));
 }

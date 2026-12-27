@@ -106,3 +106,20 @@ struct Repeat {
     }
 };
 }
+
+namespace xc::flow {
+// 分段之后首尾时间戳还包含 GPU 等下一段的空隙。只扣掉相邻段确定未重叠的区间。
+inline uint64_t activeTicks(const uint64_t* ticks,unsigned count) {
+    if (!count || count>3 || ticks[2*count-1]<ticks[0]) return 0;
+    uint64_t sum=0,end=0;
+    for(unsigned i=0;i<count;++i) {
+        const auto a=ticks[2*i],b=ticks[2*i+1];
+        if(b<a) return 0;
+        if(b>end) { sum+=b-(a>end?a:end); end=b; }
+    }
+    return sum;
+}
+inline bool scoped(bool enabled,unsigned n,bool tracked,bool unsafe) {
+    return enabled && tracked && !unsafe && n && n<=4;
+}
+}
