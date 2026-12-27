@@ -272,6 +272,24 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
         if(metadata) body+="extern \"C\" uint64_t xc_metadata_pc(uint64_t);\n";
         if(index==0) captionCount+=attach_captions(sites,start,statements,body);
         for(auto target:calls) body+="extern \"C\" void f_"+nx::hex_digits(target)+"(Ctx*);\n";
+        // 仅限已校验的 3.0.1 主模块。交换本帧可见列表前先确认根节点；
+        // 递归时从同一次受保护的快照读取两个范围，不能先检查后再解引用原节点。
+        const bool sceneUpdate=index==0 && start==0x7eebc0;
+        const bool sceneWalk=index==0 && start==0x7eede0;
+        if(sceneUpdate || sceneWalk)
+            body+="extern \"C\" int xc_scene_probe(uint64_t,uint64_t,uint32_t*);\n";
+        if(sceneWalk) {
+            if(end!=0x7eeef0 || statements.size()!=(end-start)/4)
+                throw std::runtime_error("unexpected scene walk extent");
+            auto field=[&](unsigned pos,unsigned reg,const char* value) {
+                auto& text=statements.at((pos-start)/4);
+                text="if (captured==1) c->x["+std::to_string(reg)+"]="+value+"; else { "+text+" }";
+            };
+            field(0x7eedf8,22,"node[2]>>16");
+            field(0x7eee10,9,"node[1]");
+            field(0x7eee38,22,"node[2]&0xffffu");
+            field(0x7eee44,9,"node[0]");
+        }
         U pc=base+start;
         nx::ResumeBody resume(pc,base+end,landing.owner,landing.catchers.count(pc),labels);
         body+="extern \"C\" ";
@@ -280,6 +298,8 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
         body+=resume.declaration+"  c->fn = "+nx::literal(pc)+";\n";
         if(sites.entry.count(pc)) body+="  if (nx_hook_entry(c, "+nx::literal(pc)+")) return;\n";
         if(localDispatch) body+="  uint64_t jt = 0;\n  const uint64_t lr0 = c->x[30];\n";
+        if(sceneUpdate) body+="  if (!xc_scene_probe(c->x[0],0,nullptr)) return;\n";
+        if(sceneWalk) body+="  uint32_t node[3]; const int captured=xc_scene_probe(c->x[0],c->x[1],node); if (!captured) return;\n";
         body+=resume.dispatch;
         for(auto& text:statements) {
             if(localDispatch || labels.count(pc)) body+="L_"+nx::hex_digits(pc)+": ";

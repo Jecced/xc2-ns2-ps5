@@ -56,7 +56,7 @@ def check_engine(work, engine, runtime_link=False):
                 "nx_hook_entry", "nx_site_inline", "nx_site_midhook", "stx_diag", "xc_native_caption",
                 "xc_voice_cursor", "xc_voice_edge"}
     if runtime_link:
-        required.add("nx_spin_hook")
+        required.update(("nx_spin_hook", "xc_scene_probe"))
     platform = {"_Unwind_Resume", "__cxa_guard_abort", "__cxa_guard_acquire", "__cxa_guard_release",
                 "__emutls_get_address", "__gxx_personality_v0", "abort", "memcpy", "memset",
                 "sysctl"}

@@ -464,7 +464,7 @@ bool scan(Node& dir, std::string& msg) {
         s = s.replace("inside PS5 W3 [160, 256) GiB", "in the reserved guest window")
     elif name == "xc3n2_memory_ps5.cpp":
         # 保持上游启动日志和早期初始化记录中的作者声明。
-        s = '#include "vamm_commit.hpp"\n#include "temporal.hpp"\n' + s
+        s = '#include "vamm_commit.hpp"\n#include "scene_table.hpp"\n#include "temporal.hpp"\n' + s
         a = s.index("int xc3n2_vamm_commit(")
         b = s.index("int xc3n2_vamm_decommit(", a)
         fn = s[a:b]
@@ -503,6 +503,24 @@ bool scan(Node& dir, std::string& msg) {
         s = once(s, "kVammEnd   = 0x4000000000ULL;", "kVammEnd   = kVammBase + nxrt::mem::kAliasSize;")
         s = once(s, "kVammBase  = 0x2800000000ULL;", "kVammBase  = 0x4800000000ULL;")
         s = once(s, "int xc3n2_vamm_contains(uint64_t addr) {", """uint64_t xc2_vamm_end(void) { return kVammEnd; }
+int xc_scene_probe(uint64_t owner,uint64_t node,uint32_t* words) {
+    using namespace xc::ps5::scene_table;
+    Result result;
+    {
+        std::lock_guard lk(g_vamm_mu);
+        result=probe(owner,node,words,
+            [](uint64_t a){return a>=kVammBase && a<kVammEnd;},
+            [](uint64_t a,uint64_t n){return vamm_ready && mapped(g_vamm_units,kVammBase,kVammEnd,a,n);});
+    }
+    if(result==Result::pending || result==Result::rebound) {
+        static std::atomic<unsigned> retries{},repairs{};
+        const bool fixed=result==Result::rebound;
+        const auto n=1+(fixed?repairs:retries).fetch_add(1,std::memory_order_relaxed);
+        if(n<=4 || (n&(n-1))==0)
+            NXLOG_W("xc2.scene","%s stage=%s count=%u",fixed?"rebound":"deferred",words?"node":"root",n);
+    }
+    return result==Result::pending?0:result==Result::original?2:1;
+}
 int xc3n2_vamm_contains(uint64_t addr) {""")
         s = s.replace("[0x28_0000_0000, 0x40_0000_0000) (PS5 W3 [144,256) GiB)", "[0x48_0000_0000, 0x68_0000_0000)")
         s = once(s, "bool g_vamm_inited = false;", "bool g_vamm_inited = false, vamm_ready = false;")

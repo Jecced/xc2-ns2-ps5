@@ -50,7 +50,7 @@ def check(path, bench=False, build_root=(), developer=False):
                     "xc_gamecode_link", "ps5_exec_alloc", "ps5_exec_protect", "ps5_exec_free",
                     "LLVMInitializeX86Target",
                     "shaderc_compile_into_spv", "maxwell_translate", "xc_encoder_ZSTD_compress",
-                    "xc_voice_edge", "xc_voice_cursor", "xc_native_caption", "xc_stg",
+                    "xc_voice_edge", "xc_voice_cursor", "xc_native_caption", "xc_stg", "xc_scene_probe",
                     "xc_metadata_pc", "xc_pauth_init", "xc_pacibsp", "xc_autibsp", "xc_retab",
                     "_binary_headers_cpp_start", "_binary_headers_cpp_end"}
         require(any(s.name=="xc2_native_nup_only" and s["st_info"]["bind"]!="STB_WEAK"
