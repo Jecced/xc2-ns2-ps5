@@ -29,7 +29,7 @@ def live_controls(s, once, section):
 
 def defaults(s, once):
     load = '    config_load_file(ini && *ini ? ini : "nxrt.ini");'
-    s = '#include "native_session.hpp"\n#include <unistd.h>\nextern "C" const char* xc3n2_ps5_writable_root();\n' + s
+    s = '#include "save_library.hpp"\n#include "native_session.hpp"\n#include <unistd.h>\nextern "C" const char* xc3n2_ps5_writable_root();\n' + s
     return once(s, load, load + """
     const bool native_nup=xc::boot::local_session!=nullptr;
     xc::ps5::apply_defaults(native_nup);
@@ -47,6 +47,7 @@ def defaults(s, once):
     }
     if (config_get_str("fs","save_dir","").empty())
         config_set("fs","save_dir",(std::string(xc3n2_ps5_writable_root())+"/save").c_str());
+    xc::saves::library.boot(config_get_str("fs","save_dir",""));
 """)
 
 

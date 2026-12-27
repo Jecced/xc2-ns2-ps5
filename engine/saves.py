@@ -2,6 +2,9 @@
 
 
 def volume(s, once):
+    s = '#include "save_lock.hpp"\n' + s
+    for signature in ('uint32_t Volume::commit() {', 'void Volume::recover(const std::string& root_s) {'):
+        s = once(s, signature, signature + '\n    std::lock_guard<std::mutex> progress(xc::saves::transaction);')
     # PS5 的规范化路径可能把现有文件折叠为工作目录，生成错误的 F . 记录。
     s = once(s, 'stdfs::relative(it->path(), s.work, ec)', 'it->path().lexically_relative(s.work)')
     s = once(s, '        const std::string arg = line.substr(2);', '''        const std::string arg = line.substr(2);
