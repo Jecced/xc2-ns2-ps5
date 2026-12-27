@@ -3,7 +3,6 @@
 void xc_drop_layouts();
 bool xc_forecast_enabled();
 static bool xc_forecast_cold=false;
-static std::unordered_set<uint64_t> xc_forecast_keys;
 
 void xc_prepare_predictions(xc::ps5::full::Work& work) {
     namespace pred=xc::ps5::predict;

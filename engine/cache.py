@@ -324,15 +324,25 @@ def key_writer(s, once):
             lk.lock();
             if (writable) saved+=count;
         }
+        if (!g_stop && std::chrono::steady_clock::now()<next_report) continue;
+        if(xc_coverage.size) {
+            auto batch_stats=xc_coverage;
+            xc_coverage.size=0;
+            lk.unlock();
+            batch_stats.drain([](auto c){
+                NXLOG_I(kTag,"coverage scene=%llu kind=%u first=%u exact=%u ready=%u predicted=%u new=%u",
+                    (unsigned long long)c.scene,c.kind,c.total(),c.exact,c.ready,c.predicted,c.missing);
+            });
+            lk.lock();
+        }
         if (g_stop) break;
-        if (std::chrono::steady_clock::now()<next_report) continue;
         next_report=std::chrono::steady_clock::now()+std::chrono::seconds(2);''')
     return s
 
 
 def prewarm(s, once):
     s = '#include "pipeline.hpp"\n#include "pipeline_seed.hpp"\n#include "native_session.hpp"\n' + s
-    s = '#include "pipeline_resume.hpp"\n#include "pipeline_boot.hpp"\n#include "pipeline_predict.hpp"\n#include "full_prepare.hpp"\n' + s + '''
+    s = '#include "pipeline_coverage.hpp"\n#include "pipeline_resume.hpp"\n#include "pipeline_boot.hpp"\n#include "pipeline_predict.hpp"\n#include "full_prepare.hpp"\n' + s + '''
 namespace nxrt::nvn::be::gpu {
 #include "pipeline_forecast.inc"
 }
@@ -359,6 +369,18 @@ void persist() {
 }
 }
 '''
+    s = once(s, 'PrewarmStats g_stats;', '''PrewarmStats g_stats;
+xc::ps5::Coverage xc_coverage;
+std::unordered_set<uint64_t> xc_forecast_keys;
+void xc_sample(bool known,bool ready,bool predicted) {
+    xc_coverage.note(xc::ps5::coverage_scene.load(std::memory_order_relaxed),
+        xc::ps5::in_event.load()?2:xc::ps5::game_paused.load()?1:0,known,ready,predicted);
+}''')
+    s = once(s, '    if (!j) return false;\n    bool asked = false;', '''    if (!j) return false;
+    xc_sample(true,j->state==2 && j->pipe,false);
+    bool asked = false;''')
+    s = once(s, '    ++g_stats.recorded;', '''    xc_sample(false,false,xc_forecast_keys.count(digest_of(r))!=0);
+    ++g_stats.recorded;''')
     # 只有通过原包校验且使用对应着色器目录的正式入口才接入清单。
     anchor = '        const bool boot = config_get_bool("nvn", "prewarm_boot", true);'
     s = once(s, anchor, anchor + '''

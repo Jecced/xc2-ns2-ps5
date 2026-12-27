@@ -19,7 +19,9 @@ inline bool separate_hud(bool configured,bool paused,bool event) {
 }
 // 时域重建发生在帧生成之前，两处不能共用一个消费即清零的标志。
 inline std::atomic<bool> temporal_cut{};
+inline std::atomic<uint64_t> coverage_scene{1};
 inline void scene_cut() {
+    coverage_scene.fetch_add(1,std::memory_order_relaxed);
     temporal_cut=true;
     reset_requested=true;
 }
