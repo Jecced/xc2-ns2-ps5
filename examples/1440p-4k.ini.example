@@ -15,6 +15,7 @@ window_height = 2160
 
 [xc2]
 fps = 60
+dynamic_60 = 0
 native_res = 2
 res_class = 2
 native_w = 2560
