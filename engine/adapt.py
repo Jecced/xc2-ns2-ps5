@@ -64,7 +64,11 @@ def adapt(path, s, developer=False):
     elif name in ("nvn_gpu.cpp", "api_device.cpp"):
         s = pacing.sync(name, s, once, developer)
         if name == "nvn_gpu.cpp":
-            s = render_memory.slots(s, once)
+            s = render_memory.pressure(render_memory.slots(s, once), once)
+    elif name == "api_cmdbuf.cpp" and path.parent.name=="nvn":
+        s = render_memory.commands(s, once, section)
+    elif name == "nvn_cmd.h" and path.parent.name=="nvn":
+        s = '#include <cstdlib>\n' + render_memory.command_header(s, once)
     elif name in ("nvn_texprep.h", "nvn_texprep.cpp", "nvn_replay.cpp"):
         s = streaming.adapt(name, s, once)
     elif name == "nvn_gpu_texture.cpp":
@@ -103,6 +107,7 @@ def adapt(path, s, developer=False):
         s = vertex_input.prediction(s, once)
     elif name == "vk_device.cpp":
         s = render.device(s, once)
+        s = render_memory.device(s, once)
         s = '#include "first_use.hpp"\n' + s
         anchor = '        features_.graphics_pipeline_library = gp.graphicsPipelineLibraryIndependentInterpolationDecoration == VK_TRUE;'
         s = once(s, anchor, anchor + '\n        xc::ps5::fast_link = gp.graphicsPipelineLibraryFastLinking == VK_TRUE;')
@@ -473,6 +478,7 @@ bool scan(Node& dir, std::string& msg) {
         s = once(s, "0x4000000000ULL - a", "xc2_vamm_end() - a")
         s = s.replace("inside PS5 W3 [160, 256) GiB", "in the reserved guest window")
     elif name == "xc3n2_memory_ps5.cpp":
+        s = render_memory.physical(s, once)
         # 保持上游启动日志和早期初始化记录中的作者声明。
         s = '#include "vamm_commit.hpp"\n#include "scene_table.hpp"\n#include "temporal.hpp"\n' + s
         a = s.index("int xc3n2_vamm_commit(")
@@ -480,14 +486,6 @@ bool scan(Node& dir, std::string& msg) {
         fn = s[a:b]
         fn = section(fn, "    for (uint64_t u = u0;", "        int64_t phys = 0;", """
     if (!size) return 1;
-    auto allocate = [&](uint64_t u) -> bool {
-""")
-        fn = once(fn, "            size_t avail = 0;", """            ++xc::ps5::dmem_failures;
-            size_t avail = 0;""")
-        fn = section(fn, "        g_vamm_units.emplace(", "#else", """
-        g_vamm_units.emplace(u, VammUnit{phys, 0});
-        return true;
-    };
     auto undo = [&](uint64_t u, int64_t phys) {
         if (sceKernelMunmap(reinterpret_cast<void *>(static_cast<uintptr_t>(u)), kVammUnit) != 0) {
             NXLOG_E("vamm", "rollback unmap failed");
@@ -498,6 +496,19 @@ bool scan(Node& dir, std::string& msg) {
         if (rc != 0 || !vamm_reserve_unit_locked(u)) {
             NXLOG_E("vamm", "rollback release/reserve failed rc=%d", rc);
             vamm_ready = false;
+        }
+        return true;
+    };
+    auto allocate = [&](uint64_t u) -> bool {
+""")
+        fn = once(fn, "            size_t avail = 0;", """            ++xc::ps5::dmem_failures;
+            size_t avail = 0;""")
+        fn = section(fn, "        g_vamm_units.emplace(", "#else", """
+        // 映射已成功但页表登记也可能缺内存。撤销当前单元，其余本轮新增单元由外层回退。
+        if(!relief.record([&]{return g_vamm_units.emplace(u,VammUnit{phys,0}).second;})) {
+            undo(u,phys);
+            ++xc::ps5::dmem_failures;
+            return false;
         }
         return true;
     };

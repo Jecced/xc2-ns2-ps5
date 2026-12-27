@@ -75,7 +75,7 @@ void finish(Texture* t) {
     uint64_t staged_size=0,h0=0;
     gfx::Buffer stage;
     const bool oom=!xc::ps5::with_memory([] { throw std::bad_alloc(); });
-''' + part('        if (oom) { ok=false;', '        // results of textures the game') + r'''
+''' + part('        if (oom) { xc::ps5::relief.signal();', '        // results of textures the game') + r'''
 }
 int main() {
     Texture t,other;
@@ -101,6 +101,8 @@ int main() {
     lk.unlock();
     worker.join();
     assert(t.cpu_dirty && t.prep_sched==0x80000008u && s.held_bytes==0 && s.q.empty());
+    assert(xc::ps5::relief.events==1 && xc::ps5::prep_blocked(500000100));
+    assert(xc::ps5::relief.requested.exchange(false));
     assert(xc::ps5::prep_blocked(101) && !xc::ps5::prep_blocked(500000100));
     schedule_locked(&t);
     assert(s.q.size()==1 && s.map.at(&t).st==Entry::Queued);

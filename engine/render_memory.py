@@ -38,3 +38,119 @@ constexpr VkDeviceSize kUploadBytes=XcUpload::chunk;
         unsigned(kUploadBytes*XcUpload::idle>>20),XcUpload::sets);
     for (Slot& s : gp->slots)
         if (!create_slot(s)) {''')
+
+
+def commands(s, once, section):
+    s = '#include "command_cache.hpp"\n' + s
+    return section(s, '// Pooled uninitialized byte buffer for CmdList', '// Charges one record', '''
+void be::CmdBytes::reserve(size_t need) {
+    if(need<=cap) return;
+    if(xc::ps5::commands().grow(ptr,cap,len,need,[](uint8_t* old,size_t bytes) {
+        return static_cast<uint8_t*>(std::realloc(old,bytes));
+    })) return;
+    // 记录接口要求返回完整的可写区。回收、最小扩容和应急块均失败时不可越界写旧区。
+    NXLOG_E("xc2.memory","command storage exhausted after recovery need=%zu previous=%zu",need,cap);
+    std::abort();
+}
+
+void be::CmdBytes::release() {
+    if(!ptr) return;
+    if(!xc::ps5::commands().keep({ptr,cap})) std::free(ptr);
+    ptr=nullptr;
+    len=cap=0;
+}
+
+''')
+
+
+def command_header(s, once):
+    # 传入实际需求，正常扩容仍翻倍，内存紧张时才按最小容量重试。
+    return once(s, '        if (need > cap) reserve(need > cap * 2 ? need : (cap ? cap * 2 : size_t(32768)));',
+                '''        if(need<at) std::abort();
+        if(need>cap) reserve(need);''')
+
+
+def device(s, once):
+    s = '#include "memory_relief.hpp"\n' + s
+    s = once(s, 'if (r != VK_SUCCESS && ai.pool) {',
+             'if (r != VK_SUCCESS && r != VK_ERROR_DEVICE_LOST && ai.pool) {')
+    # 先保留专用纹理池到默认池的既有回退。只在内存不足时再试，不重试设备丢失。
+    for kind,call,anchor in [
+        ("Image", "vmaCreateImage(vma_, &ci, &ai, &handle, &alloc, nullptr)",
+         '    if (r != VK_SUCCESS) {\n        if (why) *why = "vmaCreateImage failed'),
+        ("Buffer", "vmaCreateBuffer(vma_, &bi, &ai, &b.buffer, &b.allocation, &info)",
+         '    if (r != VK_SUCCESS) return r;\n    vk_gauge_buffers().add(1);'),
+    ]:
+        reset = 'handle=VK_NULL_HANDLE; alloc=nullptr;' if kind == "Image" else 'b={}; info={};'
+        s = once(s, anchor, '''    if(r==VK_ERROR_OUT_OF_DEVICE_MEMORY || r==VK_ERROR_OUT_OF_HOST_MEMORY) {
+        xc::ps5::relief.signal();
+        ''' + reset + '''
+        r=''' + call + ''';
+        if(r==VK_SUCCESS) ++xc::ps5::relief.gpuHits;
+    }
+''' + anchor)
+    return s
+
+
+def physical(s, once):
+    call = 'sceKernelAllocateDirectMemory(0, dend, kVammUnit, kVammUnit, PS5_KERNEL_DIRECT_TYPE_CPU, &phys)'
+    return '#include "memory_relief.hpp"\n' + once(s, 'if ('+call+' != 0) {',
+        '''auto& relief=xc::ps5::relief;
+        if(relief.retry([&]{return '''+call+''';},[](int rc){return rc!=0;},relief.pageHits)!=0) {''')
+
+
+def pressure(s, once):
+    s = '#include "command_cache.hpp"\n#include "movie_budget.hpp"\n' + s
+    old = 'constexpr size_t kUploadPoolMax = XcUpload::idle;'
+    if s.count(old)!=2:
+        raise ValueError("上游回收入口数量变化")
+    s=s.replace(old, 'const size_t kUploadPoolMax=xc::ps5::relief.conserve()?0:XcUpload::idle;')
+    s=once(s,'    Slot slots[kSlots];','''    Slot slots[kSlots];
+    xc::ps5::Watermarks water;
+    unsigned pollClock=0;
+    uint64_t available=UINT64_MAX;
+    bool armed=false;''')
+    s=once(s,'Slot& acquire_slot() {','''// 只从渲染线程的提交边界回收。工作线程和来宾映射线程只发送请求。
+static void check_memory() {
+    auto& r=xc::ps5::relief;
+    const bool forced=r.requested.exchange(false);
+    if((g->pollClock++%8)!=0 && !forced) return;
+    const auto range=xc::ps5::movie_available();
+    g->available=range;
+    const bool changed=g->water.update(range,forced);
+    r.tight.store(g->water.lowMemory);
+    if(!g->armed && range>=(640ull<<20) && !r.events.load()) {
+        g->armed=true;
+        r.spare.arm();
+        xc::ps5::commands().prepare();
+        NXLOG_I("xc2.memory","reserves direct=%d command=%d",r.spare.offset.load()>=0,
+                xc::ps5::commands().rescue.load()!=nullptr);
+    }
+    if(!changed && !forced) return;
+    size_t released=0,commands=0;
+    if(g->water.lowMemory) {
+        for(auto& b:g->upload_pool) {released+=b.size;g->dev->destroy_buffer(b);}
+        g->upload_pool.clear();
+        commands=xc::ps5::commands().drain();
+        r.trimCpu();
+    }
+    NXLOG_I("xc2.memory","pressure=%u range_mib=%llu idle_upload_mib=%zu idle_cmd_kib=%zu events=%u spare_released=%u page_retry=%u gpu_retry=%u command_retry=%u rescue=%u",
+        unsigned(g->water.lowMemory),(unsigned long long)(range>>20),released>>20,commands>>10,
+        r.events.load(),r.returned.load(),r.pageHits.load(),r.gpuHits.load(),r.cmdHits.load(),r.rescued.load());
+}
+
+Slot& acquire_slot() {''')
+    s=once(s,'    retire(1500000);   // 1.5 ms per-frame teardown budget: spreads scene-switch resource frees smoothly across frames',
+        '''    check_memory();
+    retire(!g->water.lowMemory?1500000:g->available>=(96ull<<20)?4000000:0);''')
+    s=once(s,'    for (VkDescriptorPool p : s.dpools) vkResetDescriptorPool(g->dev->device(), p, 0);',
+        '''    // 该槽的时间线已完成，回收低余量时不再使用的扩展池。
+    if(g->water.lowMemory) while(s.dpools.size()>1) {
+        vkDestroyDescriptorPool(g->dev->device(),s.dpools.back(),nullptr);
+        vk_gauge_descriptor_pools().sub(1);
+        s.dpools.pop_back();
+    }
+    for (VkDescriptorPool p : s.dpools) vkResetDescriptorPool(g->dev->device(), p, 0);''')
+    return once(s,'    vkDeviceWaitIdle(d.device());','''    vkDeviceWaitIdle(d.device());
+    xc::ps5::relief.spare.release();
+    xc::ps5::commands().shutdown();''')

@@ -3,12 +3,15 @@
 #include <atomic>
 #include <cstdint>
 #include <new>
+#include "memory_relief.hpp"
 
 namespace xc::ps5 {
 inline std::atomic<unsigned> av1_sessions{};
 inline bool decoding_av1() { return av1_sessions.load(std::memory_order_relaxed)!=0; }
 inline std::atomic<uint64_t> prep_resume_ns{};
-inline bool prep_blocked(uint64_t now) { return now<prep_resume_ns.load(std::memory_order_relaxed); }
+inline bool prep_blocked(uint64_t now) {
+    return relief.conserve() || now<prep_resume_ns.load(std::memory_order_relaxed);
+}
 inline void backoff(uint64_t now) {
     prep_resume_ns.store(now+500000000ull,std::memory_order_relaxed);
 }

@@ -40,6 +40,10 @@ static void request_texture(Texture* t) {""")
     s = once(s, "    if (!g_state || !enabled()) return;\n    std::lock_guard<std::mutex> lk(S().mu);\n    for (auto& kv : S().map) {",
              """    if (!g_state || !enabled()) return;
     std::lock_guard<std::mutex> lk(S().mu);
+    if (xc::ps5::relief.conserve()) {
+        if (S().held_bytes) relieve_locked();
+        return;
+    }
     xc::ps5::UploadBudget slots{max,budget};
     for (auto& kv : S().map) {""")
     return once(s, """    for (auto& kv : S().map) {
@@ -124,7 +128,7 @@ void worker_main() {''')
     s = once(s, '            if (ok && s.stage_bytes &&',
              '            if (ok && !xc::ps5::decoding_av1() && s.stage_bytes &&')
     s = once(s, '        lk.lock();\n        Entry& e2 = s.map[t];', '''        });
-        if (oom) { ok=false; res.reset(); }
+        if (oom) { xc::ps5::relief.signal(); ok=false; res.reset(); }
         lk.lock();
         if (oom) {
             relieve_locked();
@@ -144,6 +148,7 @@ def render_retry(s, once):
     # 同步准备失败时避免把空白图像永久标成已上传。下一次真实使用再试。
     s = '#include "texture_pressure.hpp"\n' + s
     return once(s, '        ok = prepare_texture(*t, caps, prep);', '''        if (!xc::ps5::with_memory([&] { ok=prepare_texture(*t,caps,prep); })) {
+            xc::ps5::relief.signal();
             xc::ps5::backoff(ft::now_ns());
             if (staged) device().destroy_buffer(staged);
             t->cpu_dirty.store(true);

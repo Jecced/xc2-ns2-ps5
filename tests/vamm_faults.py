@@ -11,6 +11,7 @@ commit = source[source.index("int xc3n2_vamm_commit("):source.index("int xc3n2_v
 setup = r"""
 #include "temporal.hpp"
 #include "vamm_commit.hpp"
+#include "memory_relief.hpp"
 #include <cassert>
 #include <cstring>
 #include <map>
@@ -28,12 +29,13 @@ bool vamm_ready=true;
 void vamm_init_locked(){}
 struct VammUnit { int64_t phys; uint16_t mask; };
 std::map<uint64_t,VammUnit> g_vamm_units;
-int fail_alloc=-1,fail_map=-1,seq=0;
+int fail_alloc=-1,fail_map=-1,seq=0,fail_count=0;
 std::set<int64_t> physical;
 std::set<uint64_t> mapped;
 int64_t sceKernelGetDirectMemorySize(){return sizeof area;}
 int sceKernelAllocateDirectMemory(int,int64_t,uint64_t,uint64_t,int,int64_t* p) {
-    if (++seq==fail_alloc) return -1;
+    ++seq;
+    if (fail_alloc>0 && seq>=fail_alloc && seq<fail_alloc+fail_count) return -1;
     *p=seq;assert(physical.insert(*p).second);return 0;
 }
 void sceKernelAvailableDirectMemorySize(int,int64_t,uint64_t,int64_t*,size_t*){}
@@ -53,6 +55,7 @@ int main() {
     for (int i=1;i<=5;++i) {
         for (int api=0;api<2;++api) {
             fail_alloc=api?-1:seq+i;
+            fail_count=2;
             fail_map=api?seq+i:-1;
             assert(!xc3n2_vamm_commit(kVammBase,sizeof area));
             assert(physical.size()==1 && mapped.size()==1 && g_vamm_units.size()==1);
@@ -60,8 +63,13 @@ int main() {
         }
     }
     assert(xc::ps5::dmem_failures==5);
-    fail_alloc=fail_map=-1;
+    assert(xc::ps5::relief.events==5 && xc::ps5::relief.pageHits==0);
+    // 再注入一次瞬时故障，在同一轮提交中恢复，不增加最终失败数。
+    fail_alloc=seq+3;
+    fail_count=1;
+    fail_map=-1;
     assert(xc3n2_vamm_commit(kVammBase,sizeof area));
+    assert(xc::ps5::relief.events==6 && xc::ps5::relief.pageHits==1 && xc::ps5::dmem_failures==5);
     assert(physical.size()==6 && mapped.size()==6 && area[4096]==32);
     for (auto& [key,v]:g_vamm_units) assert(v.mask==65535);
 }
@@ -72,4 +80,4 @@ with tempfile.TemporaryDirectory() as folder:
                     "-x", "c++", "-", "-o", str(binary)], input=setup+mask+commit+checks,
                    encoding="utf-8", check=True)
     subprocess.run([str(binary)], check=True)
-print("通过 10 次映射或申请故障注入、越界拒绝及最终重试")
+print("通过 10 组持续申请失败或映射失败回退、越界拒绝及一次瞬时失败重试")

@@ -10,6 +10,7 @@
 #include <ps5platform/exec.h>
 #include <ps5platform/heap.h>
 #include "startup_heaps.hpp"
+#include "../memory_relief.hpp"
 #include "nxrt/log.h"
 #include <cstdio>
 #include <cstdlib>
@@ -148,6 +149,7 @@ int xc2_registered_main(int argc,char** argv) try {
     if(setenv("MESA_SHADER_CACHE_DISABLE","true",1)!=0)
         throw std::runtime_error("cannot set driver cache policy");
     Title title;
+    xc::ps5::relief.trim.store(+[]{ startup_heaps.trim(mspace_trim); });
     title.directory=std::string(xc3n2_ps5_writable_root())+"/nup-runtime-v1";
     xc::boot::NativeSession session{&title,Title::cpu,Title::graphics,&title.shaderPath,Title::unwind,&title.inputsReady,
                                     []{ Title::trim(true); }};
