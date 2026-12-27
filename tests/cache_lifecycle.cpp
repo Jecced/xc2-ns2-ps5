@@ -69,6 +69,7 @@ int main() {
     assert(!discard_shader(root,"shader-nup-5",false,now));
     write(incomplete/"source.bin");
     write(incomplete/"pipeline_cache.bin.xc2-v1");
+    write(incomplete/"shader_parts.bin.xc2-v1");
     assert(discard_shader(root,"shader-nup-5",false,now));
     assert(ShaderSlots(root).gap==5);
     auto linked=shader("shader-nup-6");

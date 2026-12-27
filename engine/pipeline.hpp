@@ -32,8 +32,9 @@ struct SnapshotSchedule {
 struct PipelineKey {
     PipelineHeader header{};
     uint32_t driver{};
+    uint64_t schema=0x5843325000000001ull;
     CacheId id() const {
-        return {0x5843325000000001ull,uint64_t(header.vendor)<<32|header.device,driver};
+        return {schema,uint64_t(header.vendor)<<32|header.device,driver};
     }
     bool matches(std::span<const uint8_t> data) const {
         return data.size()>=sizeof header && data.size()<=cache_limit &&

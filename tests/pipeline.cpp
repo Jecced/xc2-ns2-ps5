@@ -29,6 +29,9 @@ int main() {
     assert(key.persist(file,bytes)!=xc::WriteResult::failed);
     assert(key.restore(file,storage).size()==bytes.size());
     auto other=key;
+    other.schema++;
+    assert(other.restore(file,storage).empty() && !storage);
+    other=key;
     other.driver++;
     assert(other.restore(file,storage).empty() && !storage);
     other=key;
