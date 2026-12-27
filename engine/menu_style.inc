@@ -1,71 +1,50 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// 分页只用肩键，侧栏不参与 ImGui 的焦点链。坐标均按 1080p 设计。
-void draw_sidebar(const char* const* tabs) const {
+// 顶栏只显示当前页，L1 / R1 直接切换，不占用内容区的手柄焦点。
+void draw_tabs(const char* const (&tabs)[6]) const {
     auto* pen=ImGui::GetWindowDrawList();
-    const auto origin=ImGui::GetWindowPos();
-    const float u=ui_scale, height=ImGui::GetWindowHeight()/u;
-    auto pt=[&](float x,float y){return ImVec2(origin.x+x*u,origin.y+y*u);};
-    constexpr auto accent=IM_COL32(92,230,212,255), bright=IM_COL32(237,246,255,255);
-    constexpr auto muted=IM_COL32(166,187,209,255), ink=IM_COL32(15,31,49,255);
-    auto label=[&](float x,float y,float size,ImU32 col,const char* text) {
-        pen->AddText(ImGui::GetFont(),size*u,pt(x,y),col,text);
+    const auto a=ImGui::GetWindowPos();
+    const float u=ui_scale,w=ImGui::GetWindowWidth();
+    const auto ink=IM_COL32(11,24,40,255),accent=IM_COL32(92,230,212,255);
+    pen->AddRectFilled(a,{a.x+w,a.y+72*u},ink,18*u,ImDrawFlags_RoundCornersTop);
+    auto centered=[&](float x,float size,ImU32 color,const char* label) {
+        const float width=ImGui::GetFont()->CalcTextSizeA(size,1e6f,0,label).x;
+        pen->AddText(ImGui::GetFont(),size,{x-width*.5f,a.y+36*u-size*.5f},color,label);
     };
-    pen->AddRectFilled(pt(0,0),pt(254,height),IM_COL32(11,24,40,255),18*u,ImDrawFlags_RoundCornersLeft);
-    pen->AddLine(pt(254,0),pt(254,height),IM_COL32(56,83,106,210),u);
-    label(30,34,35,bright,tr("PS5 设置","PS5 Settings"));
-    if (xc::ps5::home.paused.load()) {
-        pen->AddRectFilled(pt(31,83),pt(36,99),accent,1.5f*u);
-        pen->AddRectFilled(pt(40,83),pt(45,99),accent,1.5f*u);
-        label(56,80,20,accent,tr("游戏已暂停","Game paused"));
-    } else label(30,80,19,muted,tr("异度之刃 2","Xenoblade Chronicles 2"));
-    pen->AddLine(pt(30,124),pt(224,124),IM_COL32(56,83,106,210),u);
-    for (int i=0;i<6;++i) {
-        const float y=182+i*74;
-        const bool current=i==page;
-        if (current) pen->AddRectFilled(pt(16,y-29),pt(238,y+29),accent,10*u);
-        const auto color=current?ink:muted;
-        auto line=[&](float x1,float y1,float x2,float y2) {
-            pen->AddLine(pt(48+x1,y+y1),pt(48+x2,y+y2),color,2*u);
-        };
-        if (i==0) {
-            for (int row=-1;row<=1;++row) {
-                line(-11,row*8,11,row*8);
-                pen->AddCircleFilled(pt(row==0?53:43,y+row*8),3*u,color);
-            }
-        } else if (i==1) {
-            pen->AddRect(pt(36,y-10),pt(60,y+6),color,3*u,2*u);
-            line(0,6,0,10); line(-6,10,6,10);
-        } else if (i==2) {
-            pen->AddRect(pt(34,y-8),pt(62,y+9),color,7*u,2*u);
-            line(-9,0,-3,0); line(-6,-3,-6,3);
-            pen->AddCircleFilled(pt(53,y+2),1.7f*u,color);
-            pen->AddCircleFilled(pt(57,y-2),1.7f*u,color);
-        } else if (i==3) {
-            pen->AddCircle(pt(48,y),11*u,color,24,2*u);
-            line(-5,0,5,0); line(0,-5,0,5);
-        } else if (i==5) {
-            pen->AddRect(pt(36,y-11),pt(60,y+11),color,3*u,2*u);
-            line(-6,-11,-6,-3);line(-6,-3,6,-3);line(6,-3,6,-11);
-            line(-7,10,-7,3);line(-7,3,7,3);line(7,3,7,10);
-        } else {
-            pen->AddCircle(pt(48,y),8*u,color,24,2*u);
-            pen->AddCircleFilled(pt(48,y),3*u,color);
-            for (int j=0;j<8;++j) {
-                float a=j*.785398f, x=std::cos(a), dy=std::sin(a);
-                line(8*x,8*dy,12*x,12*dy);
-            }
-        }
-        label(76,y-12,24,current?ink:bright,tabs[i]);
+    for(int side=0;side<2;++side) {
+        const float x=a.x+(side?w-49*u:49*u);
+        pen->AddRect({x-25*u,a.y+21*u},{x+25*u,a.y+51*u},IM_COL32(137,170,194,255),7*u,1.5f*u);
+        centered(x,19*u,IM_COL32(215,232,248,255),side?"R1":"L1");
     }
-    pen->AddLine(pt(30,height-221),pt(224,height-221),IM_COL32(56,83,106,210),u);
-    label(32,height-193,20,accent,"L1 / R1");
-    label(120,height-193,20,muted,tr("切换页面","Tabs"));
-    label(32,height-150,20,bright,"<   >");
-    label(100,height-150,20,muted,tr("调整选项","Adjust"));
-    label(32,height-108,22,bright,"×");
-    label(100,height-107,20,muted,tr("列表 / 确认","List / OK"));
-    label(32,height-65,22,bright,"○");
-    label(100,height-64,20,muted,tr("返回","Back"));
+    const float step=(w-184*u)/6.f;
+    for(int i=0;i<6;++i) {
+        const float x=a.x+92*u+step*i;
+        if(page==i) {
+            pen->AddRectFilled({x+3*u,a.y+10*u},{x+step-3*u,a.y+62*u},IM_COL32(25,63,79,255),9*u);
+            pen->AddRectFilled({x+20*u,a.y+68*u},{x+step-20*u,a.y+72*u},accent,2*u);
+        }
+        centered(x+step*.5f,24*u,i==page?accent:IM_COL32(190,207,224,255),tabs[i]);
+    }
+    ImGui::SetCursorPosY(84*u);
+}
+void draw_hints(const char* notice,bool pending) const {
+    auto* pen=ImGui::GetWindowDrawList();
+    const auto a=ImGui::GetWindowPos();
+    const float u=ui_scale,w=ImGui::GetWindowWidth(),bottom=a.y+ImGui::GetWindowHeight();
+    const auto accent=IM_COL32(92,230,212,255),muted=IM_COL32(175,200,222,255);
+    pen->AddRectFilled({a.x,bottom-54*u},{a.x+w,bottom},IM_COL32(11,24,40,255),18*u,ImDrawFlags_RoundCornersBottom);
+    auto label=[&](float x,ImU32 color,const char* text) {
+        pen->AddText(ImGui::GetFont(),20*u,{a.x+x*u,bottom-37*u},color,text);
+    };
+    const bool paused=xc::ps5::home.paused.load();
+    if(paused) for(float x:{34.f,43.f})
+        pen->AddRectFilled({a.x+x*u,bottom-35*u},{a.x+(x+5)*u,bottom-19*u},accent,1.5f*u);
+    label(paused?60:34,accent,paused?tr("游戏已暂停","Game paused"):tr("PS5 设置","PS5 Settings"));
+    label(232,pending?IM_COL32(255,215,130,255):muted,notice);
+    if(page!=5 && !status_msg.empty()) label(436,muted,status_msg.c_str());
+    const float right=w/u;
+    label(right-480,accent,"<  >");label(right-430,muted,tr("调整选项","Adjust"));
+    label(right-284,accent,"×");label(right-258,muted,tr("列表 / 确认","List / OK"));
+    label(right-121,accent,"○");label(right-93,muted,tr("返回","Back"));
 }
 void group_title(const char* name,const char* note=nullptr) {
     ImGui::Spacing();

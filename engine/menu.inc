@@ -113,8 +113,8 @@ void draw_ps5_menu(const FrameInfo& f) {
     }
     ImGui::PushFont(nullptr,25.f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{34*ui_scale,24*ui_scale});
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{12*ui_scale,7*ui_scale});
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{16*ui_scale,8*ui_scale});
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{12*ui_scale,6*ui_scale});
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{16*ui_scale,7*ui_scale});
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,7*ui_scale);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemInnerSpacing,{10*ui_scale,6*ui_scale});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,18*ui_scale);
@@ -131,7 +131,7 @@ void draw_ps5_menu(const FrameInfo& f) {
     ImGui::PushStyleColor(ImGuiCol_SliderGrab,{.38f,.88f,.81f,1.f});
     ImGui::GetBackgroundDrawList()->AddRectFilled({0,0},{w,h},IM_COL32(0,6,16,115));
     ImGui::SetNextWindowPos({w*.5f,h*.5f},ImGuiCond_Always,{.5f,.5f});
-    ImGui::SetNextWindowSize({std::min(w*.94f,1340.f*ui_scale),std::min(h*.92f,870.f*ui_scale)},ImGuiCond_Always);
+    ImGui::SetNextWindowSize({std::min(w*.94f,1340.f*ui_scale),std::min(h*.94f,912.f*ui_scale)},ImGuiCond_Always);
     if (focus) ImGui::SetNextWindowScroll({0,0});
     if (ImGui::Begin(tr("异度之刃 2   /   PS5 设置","Xenoblade Chronicles 2   /   PS5 Settings"),nullptr,ImGuiWindowFlags_NoResize |
             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove)) {
@@ -154,21 +154,10 @@ void draw_ps5_menu(const FrameInfo& f) {
         const ImVec4 gold(.95f,.84f,.58f,1.f);
         const ImVec4 aqua(.50f,.88f,.88f,1.f);
         const char* tabs[]={tr("快捷设置","Quick Settings"),tr("画面","Graphics"),tr("手柄","Controller"),tr("游戏辅助","Assists"),tr("系统","System"),tr("存档管理","Saves")};
-        draw_sidebar(tabs);
-        ImGui::Indent(254*ui_scale);
-        ImGui::PushFont(nullptr,36.f);
-        ImGui::TextUnformatted(tabs[page]);
-        ImGui::PopFont();
+        draw_tabs(tabs);
         const bool pending=boot_res!=res_idx || boot_rate!=fps_idx || boot_lang!=lang_idx ||
                            initial_lead!=lead_one || initial_detail!=detailed_log;
         const char* notice=page==5?tr("本机存档","Local saves"):pending?tr("重启后生效","Restart required"):tr("自动保存","Auto-save");
-        ImGui::SameLine(ImGui::GetWindowWidth()-34*ui_scale-ImGui::CalcTextSize(notice).x);
-        ImGui::TextColored(pending?gold:aqua,"%s",notice);
-        if (page!=5 && !status_msg.empty()) {
-            ImGui::SameLine(615*ui_scale);
-            ImGui::TextDisabled("%s",status_msg.c_str());
-        }
-        ImGui::Spacing();
         if (page==0) {
         if (last_out>0) {
             const char* names[]={tr("实际渲染","Rendered"),tr("生成帧","Generated"),tr("最终输出","Output")};
@@ -197,9 +186,9 @@ void draw_ps5_menu(const FrameInfo& f) {
             save("ps5","framegen",std::to_string(method))) fg::method=method;
         if (fg::method) {
             option(tr("自适应补帧至 60 FPS","Adaptive 60 FPS"),"adaptive",fg::adaptive);
-            ImGui::SameLine(610*ui_scale);
+            ImGui::SameLine(466*ui_scale);
             option(tr("低延迟模式","Low latency"),"low_latency",fg::low_latency);
-            ImGui::SameLine(930*ui_scale);
+            ImGui::SameLine(866*ui_scale);
             option(tr("分离游戏界面","Separate HUD"),"split_hud",fg::split_hud);
             const char* running=fg::running_method==2?tr("小黄鸭 LSFG","LSFG"):fg::running_method==1?"MihawkGen":tr("未启用","Off");
             ImGui::Text(tr("当前  %s    %s","Active  %s    %s"),running,local_status(fg::status));
@@ -472,7 +461,7 @@ void draw_ps5_menu(const FrameInfo& f) {
                 ImGui::EndPopup();
             }
         }
-        ImGui::Unindent(254*ui_scale);
+        draw_hints(notice,pending && page!=5);
     }
     ImGui::End();
     ImGui::PopStyleColor(10);
