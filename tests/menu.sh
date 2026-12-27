@@ -11,7 +11,7 @@ c++ -std=c++20 -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$rt/incl
 "$bin/defaults" examples/1440p-4k.ini.example "$bin/restore-test"
 flags=()
 if [[ "$(cat "$work/port/.xc-mode")" == 1 ]]; then flags+=(-DXC_DEVTOOLS=1); fi
-c++ -std=c++20 "${flags[@]}" -I"$ui" tests/menu.cpp "$ui"/{imgui,imgui_widgets,imgui_draw,imgui_tables}.cpp -o "$bin/menu"
+c++ -std=c++20 "${flags[@]}" -I"$ui" -Iinclude tests/menu.cpp src/storage.cpp "$ui"/{imgui,imgui_widgets,imgui_draw,imgui_tables}.cpp -o "$bin/menu"
 "$bin/menu" engine/menu.ttf zh
 "$bin/menu" engine/menu.ttf en
 c++ -std=c++20 -Iengine -I"$ui" tests/index_art.cpp "$ui"/{imgui,imgui_widgets,imgui_draw,imgui_tables}.cpp -o "$bin/art"

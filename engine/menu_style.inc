@@ -19,7 +19,7 @@ void draw_sidebar(const char* const* tabs) const {
         label(56,80,20,accent,tr("游戏已暂停","Game paused"));
     } else label(30,80,19,muted,tr("异度之刃 2","Xenoblade Chronicles 2"));
     pen->AddLine(pt(30,124),pt(224,124),IM_COL32(56,83,106,210),u);
-    for (int i=0;i<5;++i) {
+    for (int i=0;i<6;++i) {
         const float y=182+i*74;
         const bool current=i==page;
         if (current) pen->AddRectFilled(pt(16,y-29),pt(238,y+29),accent,10*u);
@@ -43,6 +43,10 @@ void draw_sidebar(const char* const* tabs) const {
         } else if (i==3) {
             pen->AddCircle(pt(48,y),11*u,color,24,2*u);
             line(-5,0,5,0); line(0,-5,0,5);
+        } else if (i==5) {
+            pen->AddRect(pt(36,y-11),pt(60,y+11),color,3*u,2*u);
+            line(-6,-11,-6,-3);line(-6,-3,6,-3);line(6,-3,6,-11);
+            line(-7,10,-7,3);line(-7,3,7,3);line(7,3,7,10);
         } else {
             pen->AddCircle(pt(48,y),8*u,color,24,2*u);
             pen->AddCircleFilled(pt(48,y),3*u,color);

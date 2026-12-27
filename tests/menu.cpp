@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 使用 PS5 同版本 ImGui 和实际菜单代码，无图形设备、无游戏数据。
+#include <filesystem>
+#include <fstream>
+#include "../engine/save_library.hpp"
 #include "../engine/menu_pad.hpp"
 #include "../engine/home_pause.hpp"
 #include "../engine/setup_text.hpp"
@@ -314,7 +317,7 @@ int main(int argc,char** argv) {
     s.flush_sliders();
     assert(s.sharp_pct==67 && nxrt::extras::current.upscale.sharpness==0.67);
     assert(s.audio_vol==50 && nxrt::audio::gain==0.5f && xc::ps5::strength==85);
-    tap(prev);tap(prev);assert(s.page==4);
+    tap(prev);tap(prev);assert(s.page==5);tap(prev);assert(s.page==4);
     focus(s.tr("记录性能日志","Log performance"));
     const auto language=s.tr("游戏语言","Game language");
     focus((std::string("##")+language).c_str());
@@ -394,6 +397,32 @@ int main(int argc,char** argv) {
     focus(s.tr("退出到 PS5 主画面","Exit to PS5 home screen"));tap(press);
     tap(next);assert(s.page==4);
     tap(ImGuiKey_GamepadFaceRight);assert(s.visible);
+    char sandbox[]="/tmp/xc-menu-XXXXXX";
+    assert(mkdtemp(sandbox));
+    auto root=std::filesystem::path(sandbox)/"save", profile=root/"account"/std::string(32,'1');
+    std::filesystem::create_directories(profile);
+    std::ofstream(profile/"bf2savefile.sav")<<"progress";
+    auto& lib=xc::saves::library;
+    lib.boot(root.string());
+    tap(next);assert(s.page==5);
+    focus(s.tr("手动备份","Back up now"));
+    tap(press);
+    assert(lib.list.size()==1);
+    for(int i=0;i<5;++i) lib.backup();
+    assert(lib.list.size()==6);
+    frame();frame();
+    tap(down);tap(right);
+    focus(s.tr("下一页","Next"));tap(press);assert(s.save_page==1);
+    tap(down);
+    for(int i=0;i<3 && !ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup);++i) {
+        tap(press);
+        if(!ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup)) tap(down);
+    }
+    assert(ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup));
+    tap(ImGuiKey_GamepadFaceRight);
+    assert(!lib.pending.id);
+    tap(press);tap(right);tap(press);
+    assert(lib.pending.id);
     tap(next);assert(s.page==0);
     writable=true;
 #ifdef XC_DEVTOOLS
@@ -421,7 +450,7 @@ int main(int argc,char** argv) {
         ImGui::GetStyle()=original_style;
         ImGui::GetStyle().ScaleAllSizes(s.ui_scale);
         io.FontGlobalScale=s.ui_scale;
-        for (int i=0;i<5;++i) {
+        for (int i=0;i<6;++i) {
             frame();frame();
             auto* win=ImGui::FindWindowByName(s.tr("异度之刃 2   /   PS5 设置","Xenoblade Chronicles 2   /   PS5 Settings"));
             assert(s.page==i && win && win->Active);
@@ -447,5 +476,6 @@ int main(int argc,char** argv) {
     }
     assert(xc::ps5::menu_draws.load()>100 && xc::ps5::menu_changes.load()>=5);
     xc::ps5::home.change(false,[]{return uint64_t(5000);});
+    std::filesystem::remove_all(sandbox);
     ImGui::DestroyContext();
 }

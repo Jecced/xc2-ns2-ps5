@@ -37,6 +37,7 @@ Default saves live in `/data/xc2-ns2-ps5/save/`. Player settings live in `/data/
 | Change graphics | Graphics → Anti-Aliasing & Upscaling offers TAAU, FSR 3.1 or Off. Restart the application to change render resolution. |
 | Adjust rewards | Assists offers separate multipliers up to 16× for EXP, money, Blade Trust, Weapon Points and common item pickups. Restarting resets them to 1×. Earned rewards stay in your save. |
 | Language and diagnostics | System controls game language and logging. The panel marks settings that need a restart. |
+| Manage saves | Press L1 once from Quick Settings to open Saves. Save in game before choosing Back up now. Restore takes effect on the next launch after backing up current progress. A new save cancels the request. Options stay unchanged. Local backups default to `/data/xc2-ns2-ps5/save.xc2-history/`. |
 | Restore defaults | Under System, choose Restore defaults. Cancel has focus first. Move right to Restore and press ×. Frame generation and built-in cheats turn off. Saves, caches, external mods and earned rewards stay intact. |
 
 Wait for the pause indicator when opening settings. The guidance shortcuts leave the game running. Frame generation is optional. MihawkGen requires a matching `network.fgw` and LSFG requires your own authorized `lsfg_spirv.cache` in the same directory as the NUP. Neither is distributed here or generated from your game. No Windows DLL is required.

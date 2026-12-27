@@ -26,6 +26,7 @@ const char* local_status(std::string_view value) const {
     return tr("未知","Unknown");
 }
 #include "menu_style.inc"
+#include "save_menu.inc"
 bool compact_hud=false;
 int last_hud_pos=1;
 int page=0;
@@ -105,7 +106,7 @@ void draw_ps5_menu(const FrameInfo& f) {
         int dir=int(ImGui::IsKeyPressed(ImGuiKey_GamepadR1,false))-int(ImGui::IsKeyPressed(ImGuiKey_GamepadL1,false));
         if (dir) {
             flush_sliders();
-            page=(page+dir+5)%5;
+            page=(page+dir+6)%6;
             fg::menu_changes.fetch_add(1,std::memory_order_relaxed);
             focus=true;
         }
@@ -152,7 +153,7 @@ void draw_ps5_menu(const FrameInfo& f) {
         ensure_legal_notice();
         const ImVec4 gold(.95f,.84f,.58f,1.f);
         const ImVec4 aqua(.50f,.88f,.88f,1.f);
-        const char* tabs[]={tr("快捷设置","Quick Settings"),tr("画面","Graphics"),tr("手柄","Controller"),tr("游戏辅助","Assists"),tr("系统","System")};
+        const char* tabs[]={tr("快捷设置","Quick Settings"),tr("画面","Graphics"),tr("手柄","Controller"),tr("游戏辅助","Assists"),tr("系统","System"),tr("存档管理","Saves")};
         draw_sidebar(tabs);
         ImGui::Indent(254*ui_scale);
         ImGui::PushFont(nullptr,36.f);
@@ -160,10 +161,10 @@ void draw_ps5_menu(const FrameInfo& f) {
         ImGui::PopFont();
         const bool pending=boot_res!=res_idx || boot_rate!=fps_idx || boot_lang!=lang_idx ||
                            initial_lead!=lead_one || initial_detail!=detailed_log;
-        const char* notice=pending?tr("重启后生效","Restart required"):tr("自动保存","Auto-save");
+        const char* notice=page==5?tr("本机存档","Local saves"):pending?tr("重启后生效","Restart required"):tr("自动保存","Auto-save");
         ImGui::SameLine(ImGui::GetWindowWidth()-34*ui_scale-ImGui::CalcTextSize(notice).x);
         ImGui::TextColored(pending?gold:aqua,"%s",notice);
-        if (!status_msg.empty()) {
+        if (page!=5 && !status_msg.empty()) {
             ImGui::SameLine(615*ui_scale);
             ImGui::TextDisabled("%s",status_msg.c_str());
         }
@@ -401,6 +402,7 @@ void draw_ps5_menu(const FrameInfo& f) {
             }
             if (sharp_dirty && !ImGui::IsItemActive()) flush_sliders();
         }
+        if (page==5) draw_saves(focus,aqua,gold);
         if (page==4) {
             group_title(tr("启动与日志","Startup and logs"));
             ImGui::Text(tr("P99 帧时间 %.1f ms    内存映射 %u MiB    分配失败 %u 次","P99 %.1f ms    Mapped %u MiB    Allocation failures %u"),last_p99_ms,
