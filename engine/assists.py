@@ -14,10 +14,14 @@ def install(s, once):
         const auto money=nxrt::hook_add_inline(main_base+bi::money_site,handler);
         const auto exp=nxrt::hook_add_inline(main_base+bi::exp_site,handler);
         const auto hp=nxrt::hook_add_inline(main_base+bi::hp_site,handler);
+        const auto trust=nxrt::hook_add_inline(main_base+bi::trust_site,handler);
+        const auto wp=nxrt::hook_add_inline(main_base+bi::wp_site,handler);
+        const auto pickup=nxrt::hook_add_inline(main_base+bi::pickup_site,handler);
+        const unsigned bound=unsigned(bool(money))+unsigned(bool(exp))+unsigned(bool(hp))+
+            unsigned(bool(trust))+unsigned(bool(wp))+unsigned(bool(pickup));
         bi::session.reset();
-        bi::session.ready.store(money && exp && hp,std::memory_order_release);
-        NXLOG_I("assist","XC2 3.0.1 builtin hooks=%u/3 hp=off exp=1 money=1",
-                unsigned(bool(money))+unsigned(bool(exp))+unsigned(bool(hp)));
+        bi::session.ready.store(bound==6,std::memory_order_release);
+        NXLOG_I("assist","XC2 3.0.1 builtin hooks=%u/6 hp=off exp=1 money=1 trust=1 wp=1 pickup=1",bound);
     }""")
 
 

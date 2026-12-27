@@ -119,7 +119,7 @@ xc::compiler::Coverage xc::compiler::native_units(unsigned index,const Bytes& ns
     const uint64_t base=boot::profiles[index].base;
     Nso image(nso);
     if(index==0) {
-        if(image.h.off[0] || image.h.size[0]!=12516928 || image.image.size()<12516928 || sites.assist.size()!=3)
+        if(image.h.off[0] || image.h.size[0]!=12516928 || image.image.size()<12516928 || sites.assist.size()!=6)
             throw std::runtime_error("invalid assist profile");
         for(const auto& [pos,hash]:sites.assist) {
             if(pos<16 || pos>12516928-20 || (pos&3) || !sites.before.contains(base+pos) ||

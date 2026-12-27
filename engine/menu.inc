@@ -275,27 +275,37 @@ void draw_ps5_menu(const FrameInfo& f) {
         }
         if (page==3) {
             auto& builtin=xc::builtin::session;
-            group_title(tr("内置金手指    /    3.0.1","Built-in cheats    /    3.0.1"));
+            group_title(tr("内置金手指    /    3.0.1","Built-in cheats    /    3.0.1"),
+                        tr("重启后关闭，已得奖励保留","Resets on restart. Rewards are kept."));
             if (focus) ImGui::SetKeyboardFocusHere();
             if (!builtin.ready.load()) {
                 ImGui::TextDisabled("%s",tr("内置金手指暂不可用","Built-in cheats are unavailable."));
             } else {
-                ImGui::TextColored(gold,"%s",tr("重启后关闭。已获得的经验和金钱会保留。","Resets on restart. Earned EXP and money are kept."));
                 bool protect=builtin.protect.load();
                 if (ImGui::Checkbox(tr("战斗无敌（己方）","Party invincibility"),&protect)) builtin.protect=protect;
-                ImGui::TextDisabled("%s",tr("剧情伤害和强制倒地不受影响。","Scripted damage and knockdowns still apply."));
-                auto multiplier=[&](const char* label,std::atomic<unsigned>& factor) {
+                const char* hint=ImGui::IsItemFocused()?tr("不影响剧情伤害和强制倒地","Scripted damage and knockdowns still apply."):nullptr;
+                unsigned hits=builtin.protected_hits.load();
+                auto multiplier=[&](const char* label,std::atomic<unsigned>& factor,unsigned count,const char* note) {
                     const char* labels[]={tr("1 倍（关闭）","1× (Off)"),tr("2 倍","2×"),tr("4 倍","4×"),tr("8 倍","8×"),tr("16 倍","16×")};
+                    static_assert(IM_ARRAYSIZE(labels)==IM_ARRAYSIZE(xc::builtin::factors));
                     int index=0;
                     const unsigned current=factor.load();
-                    for (int i=1;i<5;i++) if (xc::builtin::factors[i]==current) index=i;
+                    for (int i=1;i<IM_ARRAYSIZE(labels);i++) if (xc::builtin::factors[i]==current) index=i;
                     if (choices(label,&index,labels)) factor=xc::builtin::factors[index];
+                    if (ImGui::IsItemFocused()) { hint=note; hits=count; }
                 };
-                multiplier(tr("经验倍率","EXP multiplier"),builtin.exp);
-                multiplier(tr("金钱倍率","Money multiplier"),builtin.money);
-                ImGui::TextDisabled("%s",tr("仅影响新增经验和收入，上限不变。","Only affects new gains. Original caps still apply."));
-                ImGui::Text(tr("生效次数    免伤 %u    经验 %u    金钱 %u","Activations    Damage blocked %u    EXP %u    Money %u"),
-                    builtin.protected_hits.load(),builtin.exp_hits.load(),builtin.money_hits.load());
+                multiplier(tr("经验倍率","EXP multiplier"),builtin.exp,builtin.exp_hits,
+                           tr("仅增加新获得的直接经验","Only direct EXP gains are boosted."));
+                multiplier(tr("金钱倍率","Money multiplier"),builtin.money,builtin.money_hits,
+                           tr("仅增加收入，不影响支出","Only income is boosted. Costs stay the same."));
+                multiplier(tr("异刃信赖度倍率","Blade Trust multiplier"),builtin.trust,builtin.trust_hits,
+                           tr("仅影响新增信赖度","Only new Trust gains are boosted."));
+                multiplier(tr("武技点倍率","Weapon Points (WP)"),builtin.wp,builtin.wp_hits,
+                           tr("仅增加获得的 WP，不影响升级消耗","Only WP gains are boosted. Upgrade costs stay the same."));
+                multiplier(tr("道具拾取倍率","Item pickup multiplier"),builtin.pickup,builtin.pickup_hits,
+                           tr("仅部分普通掉落，不影响购物和贵重品","Common drops only. Excludes purchases and key items."));
+                if (hint) ImGui::TextDisabled(tr("触发 %u 次    %s","Triggers  %u    %s"),hits,hint);
+                else ImGui::TextDisabled("%s",tr("倍率仅影响新增奖励，原有上限不变。","Only new rewards change. Original caps still apply."));
                 if (ImGui::Button(tr("关闭内置金手指","Disable built-in cheats"))) builtin.reset();
             }
             group_title(tr("探索与队伍","Exploration"));
@@ -307,11 +317,9 @@ void draw_ps5_menu(const FrameInfo& f) {
             ImGui::TextDisabled("%s",tr("按住 L1，□ / ○ 切换御刃者，探索时 × / △ 切换异刃。","Hold L1. Use □ / ○ for Drivers, × / △ for Blades while exploring."));
             assist(tr("光焰同屏","Show Pyra and Mythra together"),"dual_aegis");
             ImGui::TextDisabled("%s",tr("需要满足剧情和队伍条件。","Requires the right story progress and party."));
-            group_title(tr("外部金手指","External cheats"));
             auto entries=nxrt::cheats::runtime_entries();
-            if (entries.empty()) {
-                ImGui::TextDisabled("%s",tr("未加载匹配的金手指","No matching cheats loaded."));
-            } else {
+            if (!entries.empty()) {
+                group_title(tr("外部金手指","External cheats"));
                 ImGui::TextWrapped("%s",tr("取消勾选可暂停，已改变的数值会保留。","Uncheck to pause. Previous changes will remain."));
                 for (std::size_t i=0;i<entries.size();i++) {
                     auto& row=entries[i];

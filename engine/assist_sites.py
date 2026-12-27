@@ -1,4 +1,4 @@
-"""核对增强版 3.0.1 的结算逻辑，仅向本机转换器提供三个指令前回调。"""
+"""核对增强版 3.0.1 的结算逻辑，向本机转换器提供指令前回调。"""
 import hashlib
 import re
 import struct
@@ -7,6 +7,9 @@ EXPECTED = {
     0x33C5DC: "b19bcbd0f401b83f34af4c75a017d2de8b2ab574054422cf8b94d3c9092bf8ab",
     0x33D038: "b0cbfd34d868804a47e85d6ff79646c9efc97165c1ad59fefbae57804316b5db",
     0x5FE180: "7f958bd76c359d87820fa2b6b73f954806e53aa90dd5804712e81fce8748eb38",
+    0x33ED24: "33a5e6e91359a44c92e1c491a899a43d926a363ebc20bb7151cd14f903b471ec",
+    0x296788: "bfb3dd675b36d431d8d5f1557b950e02cc81a2f2f831f86c2c4e0a95ff6903a1",
+    0x2E0548: "2edc827549ed568955576cedb9f5b288b4ba3addca933eaf19b248bc2ea69833",
 }
 
 
@@ -41,4 +44,4 @@ def verify(target, base):
     if any(n != 1 for n in seen.values()):
         raise ValueError(f"内置辅助回调数量异常 {seen}")
     with (target / "module_main.cpp").open("a", encoding="utf-8", newline="\n") as f:
-        f.write('\nextern "C" unsigned xc2_assist_sites_301() { return 3; }\n')
+        f.write('\nextern "C" unsigned xc2_assist_sites_301_v2() { return 6; }\n')

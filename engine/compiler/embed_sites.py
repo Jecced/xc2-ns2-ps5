@@ -47,7 +47,7 @@ def build(source):
     for name, (index, digest) in profiles.items():
         text = (source / f"sites-{name}.txt").read_text(encoding="utf-8")
         lines = sorted(" ".join(row.split()) for line in text.splitlines() if (row := line.split("#")[0].strip()))
-        # 兼容旧构建目录中已由 assist_sites.prepare 追加的三行。
+        # 只接受原始清单或本版 assist_sites.prepare 完整追加的清单。
         extra = {f"inline {0x7100000000 + off:x}" for off in EXPECTED} if name == "main" else set()
         if extra and extra.issubset(lines):
             for entry in extra:

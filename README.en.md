@@ -35,6 +35,7 @@ Default saves live in `/data/xc2-ns2-ps5/save/`. Player settings live in `/data/
 | Toggle quest guidance | R1 + touchpad or L1 + touchpad. Quick Settings → Quest guidance also offers the marker and route modes. |
 | Check frame rate | Quick Settings → Performance overlay separates rendered, generated and output FPS. Frame generation has adaptive and low-latency options. |
 | Change graphics | Graphics → Anti-Aliasing & Upscaling offers TAAU, FSR 3.1 or Off. Restart the application to change render resolution. |
+| Adjust rewards | Assists offers separate multipliers up to 16× for EXP, money, Blade Trust, Weapon Points and common item pickups. Restarting resets them to 1×. Earned rewards stay in your save. |
 | Language and diagnostics | System controls game language and logging. The panel marks settings that need a restart. |
 | Restore defaults | Under System, choose Restore defaults. Cancel has focus first. Move right to Restore and press ×. Frame generation and built-in cheats turn off. Saves, caches, external mods and earned rewards stay intact. |
 

@@ -247,7 +247,14 @@ int main(int argc,char** argv) {
     assert(xc::builtin::session.exp==2);
     choose(s.tr("金钱倍率","Money multiplier"),0,2);
     assert(xc::builtin::session.money==4);
+    auto& cheats=xc::builtin::session;
+    const auto settings=ini;
+    choose(s.tr("异刃信赖度倍率","Blade Trust multiplier"),0,3);
+    choose(s.tr("武技点倍率","Weapon Points (WP)"),0,2);
+    choose(s.tr("道具拾取倍率","Item pickup multiplier"),0,1);
+    assert(cheats.trust==8 && cheats.wp==4 && cheats.pickup==2 && ini==settings);
     focus(s.tr("关闭内置金手指","Disable built-in cheats"));tap(press);
+    assert(cheats.trust==1 && cheats.wp==1 && cheats.pickup==1 && ini==settings);
     assert(!xc::builtin::session.protect && xc::builtin::session.exp==1 && xc::builtin::session.money==1);
     focus(s.tr("即时切换队伍领袖","Quick leader switch"));tap(press);
     assert(ini.at("xc2.party_switch")=="true");
@@ -351,6 +358,7 @@ int main(int argc,char** argv) {
     xc::ps5::nav_banner=true;
     xc::builtin::session.protect=true;
     xc::builtin::session.exp=8;
+    cheats.trust=8;cheats.wp=4;cheats.pickup=2;
     const auto before=ini;
     open_reset();tap(press);
     assert(!xc::ps5::restores && ini==before && s.visible);
@@ -362,9 +370,11 @@ int main(int argc,char** argv) {
            xc::ps5::layout==3 && xc::ps5::nav_banner && s.audio_vol==13 && s.sharp_pct==23 &&
            s.lang_idx==10 && s.res_idx==2 && s.detailed_log && xc::builtin::session.exp==8 &&
            xc::builtin::session.protect && s.page==4);
+    assert(cheats.trust==8 && cheats.wp==4 && cheats.pickup==2);
     writable=true;
     open_reset();tap(right);tap(press);
     assert(xc::ps5::restores==2 && s.page==4 && s.visible);
+    assert(cheats.trust==1 && cheats.wp==1 && cheats.pickup==1);
     assert(ini.at("fs.save_dir")=="/keep/save" && ini.at("custom.setting")=="custom");
     assert(ini.at("xc2.dual_aegis")=="false" && ini.at("xc2.party_switch")=="false");
     assert(!xc::ps5::method && xc::ps5::adaptive && xc::ps5::low_latency && xc::ps5::split_hud);

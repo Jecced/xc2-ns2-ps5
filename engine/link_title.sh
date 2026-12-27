@@ -36,7 +36,7 @@ if (( !probe && !standalone )); then
         test -s "$private/libxc2_$mod.a"
         libs+=("$private/libxc2_$mod.a")
     done
-    "$sdk/bin/llvm-nm" --defined-only "$private/libxc2_main.a" | grep -E ' T xc2_assist_sites_301$' >/dev/null || {
+    "$sdk/bin/llvm-nm" --defined-only "$private/libxc2_main.a" | grep -E ' T xc2_assist_sites_301_v2$' >/dev/null || {
         echo '主模块缺少 3.0.1 内置辅助回调，请先重新运行 engine/lift_modules.py' >&2
         exit 1
     }
