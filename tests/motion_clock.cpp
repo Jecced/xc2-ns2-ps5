@@ -75,6 +75,30 @@ int main() {
     MotionPlan plan;
     constexpr int64_t refresh=16683333;
     constexpr double tick=refresh*1e-9;
+    // 主循环每次少算 12 微秒时，一分钟累计会漏掉两个以上刷新周期。
+    // 模拟 59.94 Hz、真实 55.5 帧，检验校准不会积累误差，也不改变变速帧。
+    {
+        MotionInterval interval;
+        uint64_t stamp=1000000000;
+        assert(interval.sample(.016f,stamp)==.016f);
+        double wall=0, calibrated=0, game=0;
+        for (int i=0;i<120000;++i) {
+            unsigned ns=i&1 ? 22400000 : 13600000;
+            stamp+=ns;
+            float t=float((ns-12000)*1e-9);
+            wall+=ns*1e-9;
+            game+=t;
+            calibrated+=interval.sample(t,stamp);
+        }
+        assert(wall-game>1.4 && std::abs(calibrated-wall)<.00015);
+        assert(interval.sample(.012f,stamp+=17000000)==.012f);
+        assert(interval.sample(.017f,0)==.017f);
+        assert(interval.sample(.017f,stamp+=17100000)==.017f);
+        assert(interval.sample(.017f,stamp-=2000)==.017f);
+        assert(interval.sample(.0334f,stamp+=33200000)==.0334f);
+        assert(interval.sample(.003f,stamp+=2900000)==.003f);
+        assert(std::isnan(interval.sample(std::numeric_limits<float>::quiet_NaN(),stamp+=17000000)));
+    }
     for (double fps : {60.,59.94,57.,55.,53.}) {
         for (double wobble : {0.,.005}) {
             c.reset();

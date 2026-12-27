@@ -50,10 +50,13 @@ def motion(s, once):
                 const bool active=xc::ps5::boundary.release && !xc::ps5::game_paused &&
                                   !xc::ps5::in_event && !xc::ps5::ui_paused;
                 auto& dt=c->v[0].f[0];
-                const auto filtered=xc::ps5::motion_clock.advance(dt,active);
                 const auto period=active ? xc::ps5::motion_period.load(std::memory_order_relaxed) : 0;
+                const auto stamp=period ? std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    std::chrono::steady_clock::now().time_since_epoch()).count() : 0;
+                const auto elapsed=xc::ps5::motion_interval.sample(dt,stamp);
+                const auto filtered=xc::ps5::motion_clock.advance(elapsed,active);
                 auto& plan=xc::ps5::motion_plan;
-                dt=plan.advance(dt,filtered,period);
+                dt=plan.advance(elapsed,filtered,period);
                 xc::ps5::planned_span.store(plan.current,std::memory_order_relaxed);
             });
         }""")
