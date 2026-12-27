@@ -260,6 +260,27 @@ int main() {
     step(full); assert(d.reset); p.finish(true,false);
     assert(!p.finish(true,false));
 
+    for (auto method : {Method::mihawk,Method::lsfg}) {
+        Pacer delayed;
+        Settings cfg{method,Mode::adaptive,full,59.94,true};
+        assert(delayed.configure(cfg));
+        uint64_t stamp=1000000000;
+        auto feed=[&](uint64_t gap, unsigned span,bool cut=false) {
+            Decision decision{};
+            stamp+=gap;
+            assert(delayed.begin({stamp,full,0,false,cut,false,span,true},decision));
+            assert(delayed.finish(true,decision.generate));
+            return decision;
+        };
+        assert(feed(16683350,1).reset);
+        assert(feed(56000000,2).generate);
+        assert(!feed(56000000,1).generate);
+        assert(!feed(56000000,0).generate);
+        assert(!feed(56000000,2,true).generate);
+        assert(!feed(70000000,2).generate);
+        assert(!feed(0,2).generate);
+        assert(feed(16683350,2).generate);
+    }
     // 连续约五小时的时间戳，混合掉帧、队列拥堵、接收失败、重复帧和切场。
     Pacer long_run;
     s.mode=Mode::adaptive;

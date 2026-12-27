@@ -314,7 +314,7 @@ public:
             signal=r.targets[index].render_done;
             return true;
         };
-        if (!filter.capture(cb,r.cur_slot,image,size,{start,source,queued,paired,cut,repeat,span},
+        if (!filter.capture(cb,r.cur_slot,image,size,{start,source,queued,paired,cut,repeat,span,camera.turned},
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,clean,
                 [](void* p){return (*static_cast<decltype(reserve)*>(p))();},&reserve,
                 clean ? scene_view : VK_NULL_HANDLE,r.fg_sampled ? r.targets[r.cur_image].view : VK_NULL_HANDLE)) {

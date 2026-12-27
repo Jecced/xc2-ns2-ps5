@@ -24,6 +24,7 @@ struct Sample {
     unsigned queued{};
     bool paired{}, cut{}, repeated{};
     unsigned span{}; // 0 沿用送显时间，1 或 2 表示本次视图跨过的刷新周期数。
+    bool continuous_turn{};
 };
 struct Decision {
     bool capture{}, reset{}, generate{};
@@ -70,9 +71,15 @@ public:
             const bool controlled = settings.mode == Mode::adaptive && (f.span == 1 || f.span == 2);
             if (linked && !controlled) fg_adaptive_reset(&clock);
             linked = controlled;
-            auto plan = fg_adaptive_step(&clock, f.ns, fg_output_period(settings.hz));
+            const auto period=fg_output_period(settings.hz);
+            const auto previous=clock.last;
+            auto plan=fg_adaptive_step(&clock,f.ns,period);
             pending.capture = true;
-            pending.reset = !history || plan == FG_BYPASS;
+            // 只容许同一视图连续旋转时保留已排好的双步。停顿超过四个周期、
+            // 切场、视图丢失和重复显示仍然清历史。
+            const bool recover=linked && f.span==2 && f.continuous_turn && previous && f.ns>previous &&
+                               f.ns-previous<=uint64_t(4*period);
+            pending.reset = !history || (plan == FG_BYPASS && !recover);
             if (pending.reset) ++counts.resets;
             const bool need = linked ? f.span == 2 : settings.mode == Mode::double_rate || plan == FG_INSERT;
             if (need && !pending.reset) {
