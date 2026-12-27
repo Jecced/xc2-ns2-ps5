@@ -26,7 +26,9 @@ risk = ("save/slot.txt", "save-nup-test/account/x.meta", "save-any/a.cpp", "a.sa
         "native-run-1/hello.py", "shader_cache/programs.bin", "radv-shader-cache/mesa_cache.idx",
         "shader-nup-0/spirv/results.tsv", "old.profdata", "field.profraw", "a.elf", "a.nxobj",
         "a.nxobj.part.aB4g65", "hello.trial", "xc2ns2.ini", "xc2ns2.ini.pre", "network.fgw",
-        "art-v1.bin", "lsfg_spirv.cache", "sce_sys/param.json", "logs/boot.md", "keys/key.c")
+        "art-v1.bin", "lsfg_spirv.cache", "sce_sys/param.json", "logs/boot.md", "keys/key.c",
+        "PPSA89202/README.md", "user/layout-v1", "user/options.md", "cache/example.cpp",
+        ".user-import-123-0/file.md", "save.xc2-history/first/index.md", "manual.xc2save")
 for path in risk:
     assert not check.valid_name(path), path
 if (root / ".git").exists():

@@ -21,9 +21,10 @@ NOTICE_HASHES = {
 NOTICES = ("LICENSE", "SOURCES.md", "licenses/SavageWind-MIT.txt", "licenses/NotoSansSC-OFL.txt", *NOTICE_HASHES)
 LINK_NOTICES = ("BC7ENC-LICENSE.txt", "FidelityFX-LICENSE.txt")
 PRIVATE = re.compile(r"(?:^|/)(?:save(?:s|-.*)?|logs|local|secrets?|keys?|private|game|romfs|exefs|"
+                     r"PPSA89202|user|cache|\.user-import-[^/]+|[^/]+\.xc2-history|"
                      r"nup-runtime-v[^/]*|native-run-[^/]*|shader[-_]cache|radv-shader-cache|"
                      r"shader-nup-[^/]*|sce_sys|spirv|\.env[^/]*)(?:/|$)|"
-                     r"\.(?:nup|nxobj|nsp|nso|sav|profraw|profdata|trial|cache|bin|log|spv|elf|dll|prx|fgw|nca|xci|xc2pack|key|pem|pfx)(?:\.|$)", re.I)
+                     r"\.(?:nup|nxobj|nsp|nso|sav|xc2save|profraw|profdata|trial|cache|bin|log|spv|elf|dll|prx|fgw|nca|xci|xc2pack|key|pem|pfx)(?:\.|$)", re.I)
 
 
 def require(ok, message):

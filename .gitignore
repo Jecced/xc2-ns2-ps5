@@ -10,6 +10,12 @@
 /assets/
 **/secrets/
 **/keys/
+**/PPSA89202/
+**/user/
+**/cache/
+**/.user-import-*/
+**/*.xc2-history/
+*.xc2save
 **/save/
 **/saves/
 **/save-*/
