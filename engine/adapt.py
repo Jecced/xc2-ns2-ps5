@@ -280,7 +280,14 @@ float sd_ps_touchpad(float px, float py) {
         anchor = "            if (pad_kind == 2) return kStylePlayStation;"
         s = once(s, anchor, anchor + "\n            if (pad_kind < 0 && !label_abxy) return kStylePlayStation;")
     elif name == "xc2_native_res.cpp":
-        s = '#include "metrics.hpp"\n' + s
+        s = '#include "metrics.hpp"\n#include "temporal.hpp"\n' + s
+        # 生成本帧投影时还看不到本帧的渲染结果。与回放共用 PS5 设置，不能读电脑端的旧选项。
+        s = section(s, "// True when the upscaler the runtime is actually running", "// Render context singleton", """
+static bool upscaler_is_spatial() {
+    return xc::ps5::temporal_mode.load() == 0;
+}
+
+""")
         anchor = "                    if (d[0] != last_rw"
         s = once(s, anchor, "                    if (main_rt) xc::ps5::note_render(d[0],d[1]);\n" + anchor)
     elif name == "taau.cpp":
@@ -372,9 +379,10 @@ float sd_ps_touchpad(float px, float py) {
             NXLOG_I("xc2.memory", "vamm=%u MiB peak=%u MiB failures=%u",
                 xc::ps5::vamm_mib.load(),xc::ps5::vamm_peak_mib.load(),xc::ps5::dmem_failures.load());
         if (old != actual || changed || n.evals % 600 == 0)
-            NXLOG_I("xc2.temporal", "request=%d active=%d level=%d input=%ux%u out=%ux%u inverted=%d",
+            NXLOG_I("xc2.temporal", "request=%d active=%d level=%d input=%ux%u out=%ux%u inverted=%d jitter=%+.3f,%+.3f mv_jittered=%d",
                 mode, actual, xc::ps5::anti_ghost.load(), in_img.width, in_img.height,
-                out_img.width, out_img.height, int(tf.depth_inverted));
+                out_img.width, out_img.height, int(tf.depth_inverted), double(tf.jitter[0]), double(tf.jitter[1]),
+                int((net.flags & kDlssFlagMvJittered) != 0));
     };""")
         for arg, actual in (("u", "2"), ("active", "tf.spatial ? 0 : 1")):
             store = f"g_in_use.store(static_cast<int>({arg}), std::memory_order_relaxed);"
