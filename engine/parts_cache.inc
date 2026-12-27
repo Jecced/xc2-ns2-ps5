@@ -2,7 +2,7 @@
 // 仅在后端已就绪、整管线预热和游戏线程尚未开始时调用。
 static bool xc_parts_ready=false;
 static xc::ps5::PipelineKey xc_parts_key;
-int xc_start_parts(const std::string& path,uint64_t schema) {
+int xc_start_parts(const std::string& path,uint64_t schema,bool compact) {
     ensure_cache();
     std::lock_guard<std::mutex> lk(g_cache_mu);
     if(!schema || !g_cache || !g_cache_save_on.load() || g_cache_path.empty() ||
@@ -24,7 +24,7 @@ int xc_start_parts(const std::string& path,uint64_t schema) {
             if(vkGetPipelineCacheData(vkdev(),cache,&restored,nullptr)==VK_SUCCESS &&
                restored>sizeof(xc::ps5::PipelineHeader)) {
                 xc_parts_ready=true;
-                NXLOG_I("package","shader parts reuse=1 bytes=%zu restored=%zu",data.size(),restored);
+                NXLOG_I("package","shader parts %s=1 bytes=%zu restored=%zu",compact?"reload":"reuse",data.size(),restored);
             } else vkDestroyPipelineCache(vkdev(),cache,nullptr);
         }
     }
@@ -39,6 +39,17 @@ int xc_start_parts(const std::string& path,uint64_t schema) {
     g_gpl_cache_ready.store(true,std::memory_order_release);
     return xc_parts_ready?1:0;
 }
+void xc_release_parts() {
+    // 整管线预热尚未开始。驱动缓存中长寿命的二进制对象会把编译期的堆段钉住，
+    // 先释放本轮对象，再由 SDK 收缩空闲段，随后与热启动共用同一个恢复入口。
+    std::lock_guard<std::mutex> lk(g_cache_mu);
+    std::unique_lock<std::shared_mutex> rw(g_cache_rw_mu);
+    g_gpl_cache_ready.store(false,std::memory_order_release);
+    if(g_gpl_cache) vkDestroyPipelineCache(vkdev(),g_gpl_cache,nullptr);
+    g_gpl_cache=VK_NULL_HANDLE;
+    g_gpl_cache_tried=false;
+    xc_parts_ready=false;
+}
 bool xc_save_parts(const std::string& path) {
     size_t n=0;
     std::unique_ptr<uint8_t[]> bytes;
@@ -52,7 +63,6 @@ bool xc_save_parts(const std::string& path) {
         if(vkGetPipelineCacheData(vkdev(),g_gpl_cache,&n,bytes.get())!=VK_SUCCESS || capacity!=n) return false;
     }
     bool ok=xc_parts_key.persist(path.c_str(),{bytes.get(),n})!=xc::WriteResult::failed;
-    if(ok) xc_parts_ready=true;
     NXLOG_I("package","shader parts saved=%d bytes=%zu",int(ok),n);
     return ok;
 }

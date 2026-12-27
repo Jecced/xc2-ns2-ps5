@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-int xc_start_parts(const std::string&,uint64_t);
+int xc_start_parts(const std::string&,uint64_t,bool);
 bool xc_save_parts(const std::string&);
 void xc_drop_layouts();
+void xc_release_parts();
 bool xc_prepare_compute(const ShaderInfo*,const ProgLayout&);
 
 namespace {
@@ -65,7 +66,8 @@ void xc_prepare_all(xc::ps5::full::Work& work) {
     const auto dir=std::filesystem::path(shader_cache().dir()).parent_path().string();
     const auto path=dir+"/shader_parts.bin.xc2-v1";
     std::ifstream source(dir+"/source.bin",std::ios::binary);
-    const int reuse=xc_start_parts(path,schema(source));
+    const auto key=schema(source,prepare_key(groups));
+    const int reuse=xc_start_parts(path,key,false);
     if(reuse<0) NXLOG_W("package","shader parts skipped: cache unavailable or disabled");
     if(reuse!=0) return;
     std::vector<xc::ps5::full::Program> programs;
@@ -116,7 +118,14 @@ void xc_prepare_all(xc::ps5::full::Work& work) {
         }
     }
     bool complete=!work.cancel && !failed && work.done==jobs && cs==33 && pre && fs;
+    std::vector<xc::ps5::full::Program>().swap(programs);
     const bool saved=complete && xc_save_parts(path);
+    xc_release_parts();
+    if(work.trim) work.trim();
+    if(saved && !work.cancel) {
+        const int restored=xc_start_parts(path,key,true);
+        NXLOG_I("package","shader parts compact restored=%d",restored);
+    }
     NXLOG_I("package","shader parts finished=%d saved=%d cancelled=%d failed=%u elapsed_ms=%.0f",
             int(complete),int(saved),int(work.cancel.load()),failed.load(),ms_since(start));
     nxrt::log_flush();

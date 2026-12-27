@@ -162,6 +162,8 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
                nxrt::config_get_bool("nvn","prewarm_boot",true)) {
                 const auto part_begin=steady_clock::now();
                 ps5::full::Work work;
+                if(boot::local_session) work.trim=boot::local_session->trimParts;
+                auto next_report=part_begin+seconds(15);
                 std::thread compile;
                 struct Join {
                     ps5::full::Work& work;
@@ -183,6 +185,12 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
                     nxrt::platform::pump_events();
                     if(nxrt::platform::quit_requested()) return false;
                     const auto done=work.done.load();
+                    if(tick>=next_report) {
+                        next_report=tick+seconds(15);
+                        NXLOG_I("package","shader progress done=%u/%u elapsed_ms=%lld",done,ps5::full::jobs,
+                                (long long)duration_cast<milliseconds>(tick-part_begin).count());
+                        nxrt::log_flush();
+                    }
                     v={"",stages,stages,double(done)*.9,double(ps5::full::jobs),duration<double>(tick-start).count(),
                        false,false,Step::parts,zh,done,ps5::full::jobs,duration<double>(tick-part_begin).count()};
                     present();

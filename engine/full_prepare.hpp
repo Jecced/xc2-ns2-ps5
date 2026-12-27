@@ -18,6 +18,7 @@ constexpr unsigned groups=10877, modules=12137, singles=60, jobs=groups+singles;
 struct Work {
     std::atomic<bool> cancel{},finished{};
     std::atomic<unsigned> done{};
+    void (*trim)()=nullptr;
 };
 struct Program {
     uint64_t vs,fs,gs;
@@ -62,12 +63,13 @@ inline bool read(const std::string& dir,std::vector<Program>& out) {
            src.peek()==std::char_traits<char>::eof() && !src.bad() && plan(table,out);
 }
 // 绑定已验证归档的清单、驱动缓存用途和本端编译策略。驱动及 UUID 另由 PipelineKey 校验。
-inline uint64_t schema(std::istream& source) {
+inline uint64_t schema(std::istream& source,const std::string& policy) {
     unsigned char manifest[168];
     if(!source.read(reinterpret_cast<char*>(manifest),sizeof manifest) ||
        source.peek()!=std::char_traits<char>::eof() || source.bad()) return 0;
     uint64_t value=0x5843324700000001ull;
     for(auto b:manifest) value=(value^b)*1099511628211ull;
+    for(unsigned char b:policy) value=(value^b)*1099511628211ull;
     return value;
 }
 }

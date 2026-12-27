@@ -20,7 +20,9 @@ int main(int argc,char** argv) {
     assert(!valid(rows.substr(1),pairs));
     assert(!valid(rows.replace(rows.find("4\t"),1,"q"),pairs));
     std::istringstream a(std::string(168,'x')),b(std::string(168,'y')),c("short"),d(std::string(169,'x'));
-    assert(schema(a)!=schema(b) && !schema(c) && !schema(d));
+    std::istringstream e(std::string(168,'x'));
+    const auto code=schema(a,"A");
+    assert(code && code!=schema(e,"B") && code!=schema(b,"A") && !schema(c,"A") && !schema(d,"A"));
     if(argc==2) {
         std::vector<Program> v;
         assert(read(argv[1],v) && v.size()==jobs);

@@ -42,15 +42,23 @@ struct Title {
     std::atomic<bool> inputsReady{};
     std::atomic<unsigned> finished{};
 
-    // 两项准备完成后，编译器及临时目标文件均已析构。只在进入引擎之前收缩一次。
+    // 两轮收缩分别在原包转换完成、图形部件编译资源销毁后执行。
     void prepared() {
-        if(++finished!=2) return;
+        if(++finished==2) trim(false);
+    }
+    static void trim(bool parts) {
         struct ps5_heap_stats before{},after{};
         ps5_heap_stats(&before);
         const auto start=std::chrono::steady_clock::now();
         const auto stats=startup_heaps.trim(mspace_trim);
         const auto elapsed=std::chrono::steady_clock::now()-start;
         ps5_heap_stats(&after);
+        if(parts) {
+            NXLOG_I("package","shader heap trim visited=%u released=%u before_mib=%zu after_mib=%zu time_ms=%.2f",
+                stats.visited,stats.released,before.mapped_bytes>>20,after.mapped_bytes>>20,
+                std::chrono::duration<double,std::milli>(elapsed).count());
+            return;
+        }
         NXLOG_I("program","heap policy active=%d grow_mib=%d direct_mib=%d segments=%u after=%u",
             int(TitleHeap::applied),TitleHeap::growMiB,TitleHeap::directMiB,before.segments,after.segments);
         NXLOG_I("program","heap trim visited=%u released=%u before_mib=%zu after_mib=%zu time_ms=%.2f",
@@ -141,7 +149,8 @@ int xc2_registered_main(int argc,char** argv) try {
         throw std::runtime_error("cannot set driver cache policy");
     Title title;
     title.directory=std::string(xc3n2_ps5_writable_root())+"/nup-runtime-v1";
-    xc::boot::NativeSession session{&title,Title::cpu,Title::graphics,&title.shaderPath,Title::unwind,&title.inputsReady};
+    xc::boot::NativeSession session{&title,Title::cpu,Title::graphics,&title.shaderPath,Title::unwind,&title.inputsReady,
+                                    []{ Title::trim(true); }};
     xc::boot::local_session=&session;
     struct Reset {~Reset(){xc::boot::local_session=nullptr;}} reset;
     std::fprintf(stderr,"XC2: native startup build=%s\n",stamp);
