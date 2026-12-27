@@ -260,6 +260,22 @@ bool scan(Node& dir, std::string& msg) {
     if (mode <= 0) return;""")
         s = navigation.apply(s, once, section)
     elif name == "xc2_prompts.cpp":
+        # PS5 的 Minus 对应触摸板。两张系统提示图集共用同一图形，保留其余布局。
+        s = section(s, "// PlayStation Create / Share", "enum GlyphKind {", """// 上宽下窄的触摸板，在 48 和 64 像素的提示里都保留两行触点。
+float sd_ps_touchpad(float px, float py) {
+    const float half_w = 0.254f - 0.14f * std::clamp(py, -0.14f, 0.14f);
+    const float rim = std::fabs(sd_round_box(px, py, 0.f, 0.f, half_w, 0.145f, 0.048f)) - 0.024f;
+    const float x = std::fabs(px);
+    const float dx = std::min(std::fabs(x - 0.046f), std::fabs(x - 0.138f));
+    const float dots = std::hypot(dx, std::fabs(py) - 0.043f) - 0.023f;
+    return std::min(rim, dots);
+}
+
+""")
+        s = once(s, "    kGlyphCreate,", "    kGlyphTouchpad,")
+        s = once(s, "case kGlyphCreate:     return sd_ps_create(px, gy);",
+                 "case kGlyphTouchpad:   return sd_ps_touchpad(px, gy);")
+        s = once(s, "xbox ? kGlyphView : kGlyphCreate;", "xbox ? kGlyphView : kGlyphTouchpad;")
         # PS5 无手柄输入时自动模式仍显示 PS 提示。显式样式、已识别设备和旧 ABXY 选项优先。
         anchor = "            if (pad_kind == 2) return kStylePlayStation;"
         s = once(s, anchor, anchor + "\n            if (pad_kind < 0 && !label_abxy) return kStylePlayStation;")
