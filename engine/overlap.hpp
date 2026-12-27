@@ -109,24 +109,6 @@ inline thread_local Lead lead;
 }
 
 namespace xc::flow {
-// 只跳过重复动态状态检查，保留顶点、常量、纹理和实际绘制。
-struct Repeat {
-    unsigned hits{},checks{},mismatch{};
-    bool allowed{true};
-    bool fast(bool same,bool& verify) {
-        verify=false;
-        if(!allowed || !same) return false;
-        verify=(hits++%64)==0;
-        return !verify;
-    }
-    void checked(bool ok) {
-        ++checks;
-        if (!ok) { ++mismatch; allowed=false; }
-    }
-};
-}
-
-namespace xc::flow {
 // 玩家设置的上限不变。GPU 已有充分余量而游戏线程也几乎不等时，继续降档只会损失清晰度。
 inline int down(double fps,unsigned gpu,unsigned wait) {
     const int step=fps<42 ? 3 : fps<50 ? 2 : 1;

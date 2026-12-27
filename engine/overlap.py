@@ -16,7 +16,7 @@ def apply(name,s,once):
     xc::flow::wait_us.store(uint32_t(std::chrono::duration_cast<std::chrono::microseconds>(
         GuestNvnProf::clk::now()-t0).count()),std::memory_order_relaxed);\n    be::gpu::xc_join_present();""")
     if name=="nvn_replay.cpp":
-        s='#include "scene.hpp"\n'+fast_draw(plan(s,once),once)
+        s='#include "scene.hpp"\n'+plan(s,once)
         return once(s,"    ++g_split_since;", """    if (xc::flow::current) ++xc::flow::current->draws;
     ++g_split_since;""")
     s='#include "metrics.hpp"\n'+s
@@ -109,37 +109,6 @@ void present(Window* window, int index) {""")
 """+key)
     return once(s,"        g->pcv.wait(lk, [] { return g->presents_pending < ahead; });","""        if(!xc::flow::lead.reserve(ahead,g->presents_pending,overlap))
             g->pcv.wait(lk, [] { return g->presents_pending < ahead; });""")
-
-def fast_draw(s,once):
-    key="    set_dynamic_state(g_dirty, topo, indexed, index_type);"
-    return once(s,key,"""
-    static const bool xc_fast=nxrt::config_get_bool("nvn","xc_fast",true) &&
-        nxrt::config_get_str("nvn","hot_state_file","").empty();
-    static xc::flow::Repeat xc_run;
-    static const ShaderInfo* xc_fs=nullptr;
-    static VkPipeline xc_last=VK_NULL_HANDLE;
-    static int xc_index=-1;
-    const int xc_kind=indexed ? index_type : -1;
-    const bool same=xc_fast && !g_trace && !g_xfb_active && !g_earlyz_pending &&
-        !(g_dirty & ~(kDesc|kDescUbo|kVb)) && g_bound_dyn.cb==F->cb &&
-        g_topo==topo && g_restart_valid && !g_restart && !S.prim_restart &&
-        xc_fs==S.stage[kFragment] && xc_last==g_pipe && xc_index==xc_kind;
-    bool verify=false;
-    if (xc_run.fast(same,verify)) {
-        if(xc::flow::current) ++xc::flow::current->saved;
-    } else {
-        unsigned char previous[sizeof g_bound_dyn];
-        if(verify) std::memcpy(previous,&g_bound_dyn,sizeof previous);
-        set_dynamic_state(g_dirty,topo,indexed,index_type);
-        if(verify) {
-            xc_run.checked(!std::memcmp(previous,&g_bound_dyn,sizeof previous) &&
-                           !g_restart && g_topo==topo);
-            if(!xc_run.allowed) NXLOG_W(kTag,"draw state differs, restoring full path");
-        }
-    }
-    xc_fs=S.stage[kFragment];
-    xc_last=g_pipe;
-    xc_index=xc_kind;""")
 
 def scheduling(name,s,once):
     s='#include "overlap.hpp"\n'+s
