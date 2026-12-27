@@ -34,25 +34,56 @@ int main() {
     x[8]=reinterpret_cast<uintptr_t>(actor);
     x[9]=hp;
     x[21]=60;
-    actor[8]=1;
-    apply(s,hp_site,x,valid);
+    uint64_t component[3]{},owner[32]{},party[23]{};
+    uint64_t table=uintptr_t(party);
+    component[1]=uintptr_t(owner);
+    component[2]=x[8];
+    x[20]=uintptr_t(component);
+    party[2]=0x123400000001;
+    party[12]=0x567800000002;
+    party[22]=0x9abc00000003;
+    owner[31]=party[2];
+    auto hit=[&]{ apply(s,hp_site,x,valid,uintptr_t(&table)); };
+    hit();
     assert(x[21]==60);
     s.protect=true;
-    apply(s,hp_site,x,[](auto,auto){return false;});
-    assert(x[21]==60);
-    actor[8]=2;
-    apply(s,hp_site,x,valid);
-    assert(x[21]==60);
+    apply(s,hp_site,x,[](auto,auto){return false;},uintptr_t(&table));
+    assert(x[21]==60 && s.unknown_hits==1);
+    // 引用计数为 1 的敌人不得免伤。相同低位的旧句柄也不能命中。
     actor[8]=1;
+    owner[31]=party[2]+(1ull<<32);
+    hit();
+    assert(x[21]==60 && s.outside_hits==1);
+    owner[31]=party[2];
+    actor[8]=2;
     x[9]=0;
-    apply(s,hp_site,x,valid);
+    hit();
     assert(x[21]==60);
     x[9]=hp;
-    apply(s,hp_site,x,valid);
-    assert(x[21]==0 && s.protected_hits==1 && x[9]==hp);
+    for (unsigned index:{2u,12u,22u}) {
+        owner[31]=party[index];
+        x[21]=60;
+        hit();
+        assert(x[21]==0 && x[9]==hp);
+    }
+    assert(s.protected_hits==3);
     x[21]=10;
-    apply(s,hp_site,x,valid);
-    assert(x[21]==0 && s.protected_hits==2);
+    party[22]=0;
+    hit();
+    assert(x[21]==10 && s.outside_hits==2);
+    owner[31]=0;hit();
+    owner[31]=party[22]=UINT64_MAX;hit();
+    owner[31]=party[12];
+    component[2]=0;hit();
+    component[2]=x[8];
+    for (auto bad:{uint64_t(0),uintptr_t(owner)+1,UINT64_MAX-7}) {
+        component[1]=bad; hit();
+    }
+    component[1]=uintptr_t(owner);
+    apply(s,hp_site,x,[&](auto addr,auto){return addr!=uintptr_t(party+12);},uintptr_t(&table));
+    assert(x[21]==10 && s.protected_hits==3 && s.unknown_hits==8);
+    hit();
+    assert(x[21]==0 && s.protected_hits==4);
     // 正向、负向、未开启、接近上限、原本已超过上限的输入分别验证。
     for (unsigned factor:factors) {
         s.trust=factor;

@@ -43,9 +43,10 @@ source = """
 #include "builtin.hpp"
 using namespace xc::builtin;
 uint64_t received{};
+uint64_t party[23]{},table=uintptr_t(party);
 void f_71006446a0(Ctx* c) {received=c->x[1];}
 void nx_site_inline(Ctx* c,uint64_t addr) {
-    apply(session,addr-0x7100000000ULL,c->x,[](auto,auto){return true;});
+    apply(session,addr-0x7100000000ULL,c->x,[](auto,auto){return true;},uintptr_t(&table));
 }
 """
 for name, code in parts.items():
@@ -88,10 +89,14 @@ int main() {
     }
     alignas(8) uint32_t actor[6]{0,0,1,0,80,40};
     c.x[8]=reinterpret_cast<uintptr_t>(actor);
-    for (auto side:{1u,2u}) for (auto hit:{1u,40u,500u}) for (bool on:{true,false}) {
-        actor[2]=side; c.x[9]=40; c.x[21]=hit;
+    uint64_t owner[32]{},component[]{0,uintptr_t(owner),c.x[8]};
+    c.x[20]=uintptr_t(component);
+    party[2]=101;party[12]=102;party[22]=103;
+    for (auto target:{101u,102u,103u,104u}) for (auto refs:{1u,2u,257u})
+    for (auto hit:{1u,40u,500u}) for (bool on:{true,false}) {
+        owner[31]=target; actor[2]=refs; c.x[9]=40; c.x[21]=hit;
         session.protect=on;
-        assert(damage(&c)==(on && side==1 ? 40 : hit>=40 ? 0 : 40-hit));
+        assert(damage(&c)==(on && target!=104 ? 40 : hit>=40 ? 0 : 40-hit));
     }
 }
 """

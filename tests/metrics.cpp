@@ -59,8 +59,13 @@ int main() {
     vp[11]=-1;
     view(320,0);
     assert(!cam.turned && cam.cut);
+    xc::builtin::session.protect=true;
+    xc::builtin::session.protected_hits=5;
+    xc::builtin::session.outside_hits=9;
+    xc::builtin::session.unknown_hits=1;
     for (unsigned i=0;i<=50;++i)
         assert(m.sample(i*20000000ull+1,true,i%5==1,i%10==2,i==4)==(i==50));
+    xc::builtin::session.protect=false;
     assert(m.real==45 && m.gen==10 && m.rep==5 && m.out==60 && m.deferred==1);
     assert(m.pairs.split==10 && m.pairs.plain==35 && !m.pairs.consecutive);
     assert(m.pairs.split_us==200000 && m.pairs.plain_us==800000);
@@ -92,6 +97,7 @@ int main() {
     std::string row;
     std::getline(in,row);
     assert(row.find("cam_valid=8 cam_turn=4 cam_hold=1 cam_max_us=40000 cam_cut=1")!=std::string::npos);
+    assert(row.find("guard=1 protected=5 outside=9 unknown=1")!=std::string::npos);
     assert(row.find("render=2560x1440")!=std::string::npos && row.find("out=3840x2160")!=std::string::npos);
     in.close();
     Reporter writer;

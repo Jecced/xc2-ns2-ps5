@@ -8,6 +8,8 @@
 namespace xc::builtin {
 inline constexpr uint64_t money_site=0x33c5dc, exp_site=0x33d038, hp_site=0x5fe180;
 inline constexpr uint64_t trust_site=0x33ed24, wp_site=0x296788, pickup_site=0x2e0548;
+// 增强版 3.0.1 的 getPartySlotHandle(slot, 0) 读取的队伍表指针。
+inline constexpr uint64_t party_root_301=0x7100f26a70ULL;
 inline constexpr uint32_t cap=999999999;
 inline constexpr uint32_t trust_cap=65535, wp_cap=9999999;
 inline constexpr unsigned factors[]={1,2,4,8,16};
@@ -17,6 +19,7 @@ struct Settings {
     std::atomic<unsigned> exp{1},money{1};
     std::atomic<unsigned> trust{1},wp{1},pickup{1};
     std::atomic<unsigned> protected_hits{},exp_hits{},money_hits{};
+    std::atomic<unsigned> outside_hits{},unknown_hits{};
     std::atomic<unsigned> trust_hits{},wp_hits{},pickup_hits{};
     void reset() {
         protect=false;
@@ -43,19 +46,52 @@ constexpr bool ordinary_drop(uint32_t table) {
     return table==0x97 || table==0x98 || table==0x99 || table==0xa5 || table==0xa6;
 }
 
+enum class Recipient { unknown, outside, party };
+
+// 受击组件的所有者持有角色句柄。HP 对象 +8 是引用计数，不能区分敌我。
+// 每次结算重读三个御刃者槽位，只比较完整句柄，换人及复用对象时不沿用旧结果。
+template<class Mapped>
+Recipient recipient(const uint64_t* x,Mapped& mapped,uint64_t party_root) {
+    auto read=[&](uint64_t base,uint64_t off,uint64_t& value) {
+        if (base<0x10000 || (base&7) || base>UINT64_MAX-off-8 || !mapped(base+off,8)) return false;
+        std::memcpy(&value,reinterpret_cast<const void*>(base+off),8);
+        return true;
+    };
+    uint64_t status{},owner{},target{},party{};
+    if (!read(x[20],0x10,status) || status!=x[8] || !read(x[20],8,owner) ||
+        !read(owner,0xf8,target) || !target || target==UINT64_MAX ||
+        !read(party_root,0,party)) return Recipient::unknown;
+    bool populated=false;
+    for (unsigned slot=0;slot<3;slot++) {
+        uint64_t handle{};
+        if (!read(party,0x10+slot*0x50,handle)) return Recipient::unknown;
+        if (target==handle) return Recipient::party;
+        populated|=handle && handle!=UINT64_MAX;
+    }
+    return populated ? Recipient::outside : Recipient::unknown;
+}
+
 // 此处游戏刚刚读取当前 HP，下一条指令用 w21 扣血。只读取状态，不改角色对象。
 template<class Mapped>
-void apply(Settings& s,uint64_t offset,uint64_t* x,Mapped mapped) {
+void apply(Settings& s,uint64_t offset,uint64_t* x,Mapped mapped,uint64_t party_root=party_root_301) {
     if (!s.ready.load(std::memory_order_acquire)) return;
     if (offset==hp_site) {
         if (!s.protect.load() || !uint32_t(x[21]) || !uint32_t(x[9])) return;
         const auto addr=x[8];
-        if (addr<0x10000 || addr>UINT64_MAX-24 || (addr&3) || !mapped(addr,24)) return;
+        if (addr<0x10000 || addr>UINT64_MAX-24 || (addr&3) || !mapped(addr,24)) {
+            ++s.unknown_hits;
+            return;
+        }
         const auto* actor=reinterpret_cast<const unsigned char*>(addr);
         uint32_t max_hp{},hp{};
         std::memcpy(&max_hp,actor+16,4);
         std::memcpy(&hp,actor+20,4);
-        if (actor[8]!=1 || hp!=uint32_t(x[9]) || hp>max_hp) return;
+        const auto who=hp==uint32_t(x[9]) && hp<=max_hp ?
+            recipient(x,mapped,party_root) : Recipient::unknown;
+        if (who!=Recipient::party) {
+            ++(who==Recipient::outside ? s.outside_hits : s.unknown_hits);
+            return;
+        }
         x[21]=0;
         ++s.protected_hits;
         return;
