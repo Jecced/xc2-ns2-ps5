@@ -56,7 +56,8 @@ def motion(s, once):
                 const auto elapsed=xc::ps5::motion_interval.sample(dt,stamp);
                 const auto filtered=xc::ps5::motion_clock.advance(elapsed,active);
                 auto& plan=xc::ps5::motion_plan;
-                dt=plan.advance(elapsed,filtered,period);
+                const int waited=period ? xc::ps5::image_wait_us.exchange(-1,std::memory_order_relaxed) : -1;
+                dt=plan.advance(elapsed,filtered,period,waited);
                 xc::ps5::planned_span.store(plan.current,std::memory_order_relaxed);
             });
         }""")

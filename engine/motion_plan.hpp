@@ -13,6 +13,7 @@ struct MotionPlan {
     int64_t last{};
     double phase{},carry{},mean{};
     bool saturated{};
+    double threshold=.68;
 
     void reset() { *this={}; }
     void schedule(unsigned span) {
@@ -36,8 +37,19 @@ struct MotionPlan {
         schedule(0);
         return dt;
     }
-    float advance(float elapsed,float filtered,int64_t period_ns) {
-        if (period_ns!=last) reset();
+    // 当第二张图取早了，驱动会等前一张图释放。适当推迟下次双步，
+    // 不改刷新周期，不把等待时间额外加进游戏时钟。-1 表示本次没有新样本。
+    void observe(int wait_us) {
+        if (wait_us<0) return;
+        if (wait_us>4500) threshold+=std::min(.12,(wait_us-4000)/70000.);
+        else if (wait_us<500) threshold-=.018;
+        threshold=std::clamp(threshold,.32,1.66);
+    }
+    float advance(float elapsed,float filtered,int64_t period_ns,int wait_us=-1) {
+        if (period_ns!=last) {
+            reset();
+            wait_us=-1;
+        }
         if (period_ns<16660000 || period_ns>16730000 ||
             !(elapsed>=.003f && elapsed<.0415f) ||
             !(filtered>=.003f && filtered<.0415f)) {
@@ -56,7 +68,8 @@ struct MotionPlan {
         if (saturated) return bypass(elapsed,filtered,due,limit);
         // 直接使用真实耗时判断下一张图要跨几个刷新点。把时间离散化的余数留给后续帧。
         phase+=elapsed-tick;
-        const bool pair=phase>=tick*.90;
+        observe(wait_us);
+        const bool pair=phase>=tick*threshold;
         if (pair) phase-=tick;
         if (phase<-tick) {
             carry+=phase+tick;
@@ -74,6 +87,7 @@ struct MotionPlan {
 };
 inline thread_local MotionPlan motion_plan;
 inline std::atomic<int64_t> motion_period{};
+inline std::atomic<int> image_wait_us{-1};
 inline std::atomic<unsigned> planned_span{};
 inline thread_local unsigned rendering_span{};
 struct MotionScope {

@@ -121,6 +121,35 @@ int main() {
             if(fps>=59.94) assert(pairs==0);
         }
     }
+    // 只有新收到的等待样本才改变双步时机。极端样本不能不断推迟或提前。
+    plan.reset();
+    plan.advance(.020f,.020f,refresh,20000);
+    assert(plan.threshold==.68);
+    for (int i=0;i<32;++i) plan.advance(.020f,.020f,refresh,15000);
+    assert(plan.threshold==1.66);
+    plan.advance(.020f,.020f,refresh,3000);
+    plan.advance(.020f,.020f,refresh);
+    assert(plan.threshold==1.66);
+    for (int i=0;i<100;++i) plan.advance(.020f,.020f,refresh,0);
+    assert(plan.threshold==.32);
+    plan.advance(.020f,.020f,0);
+    assert(plan.threshold==.68 && !plan.current);
+    for (int sample : {0,500,7000,20000}) {
+        plan.reset();
+        c.reset();
+        raw=applied=0;
+        int feedback=-1;
+        for (int i=0;i<120000;++i) {
+            float t=(i%2?.0238f:.0169f);
+            unsigned previous=plan.previous;
+            float dt=plan.advance(t,c.advance(t,true),refresh,feedback);
+            assert(plan.current==previous && plan.pending);
+            feedback=plan.current==2 ? sample : -1;
+            raw+=t;
+            applied+=dt;
+            assert(std::abs(applied-raw)<1.8*tick+1e-6);
+        }
+    }
     // 4K 实测的三个单帧波动。它们不能让已经安排好的两次更新丢失。
     for (float spike : {.033264f,.033809f,.033599f,.040f}) {
         plan.reset();

@@ -81,6 +81,7 @@ public:
     void reset(VkDevice dev) {
         fifo_stamp=0;
         motion_period=0;
+        image_wait_us=-1;
         fifo_ready=false;
         want_scene=false;
         monitor.clear_history();
@@ -289,15 +290,19 @@ public:
         pending=true;
         auto reserve=[&] {
             auto a=acquire[r.cur_slot];
-#ifdef XC_DEVTOOLS
-            const auto request=now();
-#endif
+            const auto request=span==2 ? now() : 0;
             // 只有已经按两个刷新周期推进的视图才等空闲图像。此时尚未持有提交锁。
             // 最多请求一个刷新周期，不循环等待。失败时仍然提交真实图像。
             const uint64_t timeout=span==2 ? uint64_t(fg_output_period(monitor.hz)) : 0;
             VkResult v=vkAcquireNextImageKHR(r.vk(),r.swapchain,timeout,a,VK_NULL_HANDLE,&index);
+            if (span==2) {
+                const auto waited=std::min<uint64_t>(20000,(now()-request)/1000);
+                image_wait_us.store(int(waited),std::memory_order_relaxed);
 #ifdef XC_DEVTOOLS
-            turn_detail|=uint32_t((now()-request)/1000)<<8;
+                turn_detail|=uint32_t(waited)<<8;
+#endif
+            }
+#ifdef XC_DEVTOOLS
             if (v==VK_NOT_READY || v==VK_TIMEOUT) turn_detail|=4;
 #endif
             skipped=true;
