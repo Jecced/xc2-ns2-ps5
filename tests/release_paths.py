@@ -20,6 +20,13 @@ def check(work, dev):
     assert "xc::sky::probe.cut ? 0.f : extras::pbr_vanilla_bloom_scale()" in bloom
     assert bloom.index("xc::sky::probe.extract(") < bloom.index("xc::sky::probe.applied()")
     replay = (rt/"gfx/nvn/nvn_replay.cpp").read_text(encoding="utf-8")
+    # 只有切换成功后才重置。上一段没有变化的值也要在新命令缓冲的首绘写入。
+    split = replay.split("if (!split_flush(*F)) return;", 1)[1].split("\n}", 1)[0]
+    for required in ("g_topo = VK_PRIMITIVE_TOPOLOGY_MAX_ENUM;", "g_restart_valid = false;",
+                     "g_vb_bound_in_cb = false;", "g_bound_pipeline = VK_NULL_HANDLE;",
+                     "g_pushed0.cb = VK_NULL_HANDLE;", "g_sets_cb = VK_NULL_HANDLE;",
+                     "invalidate_bound_state();", "g_dirty = kAllDirty;", "g_vb_dirty_mask = 0xFFFF;"):
+        assert required in split, (dev, required)
     assert replay.index("tex_begin_scene_color(t)") < replay.index("tex_mark_gpu_written(t);")
     assert replay.index("xc::sky::can_restore(") < replay.index("g_xc_scene_copy.restore(") < replay.index("vkCmdBeginRendering(F->cb, &ri)")
     assert replay.index("vkCmdEndRendering(F->cb);") < replay.index("g_xc_scene_copy.capture();")

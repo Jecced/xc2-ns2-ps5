@@ -80,6 +80,20 @@ def split_storage(s,once):
         replay_abort_submit();""")
 
 def plan(s,once):
+    # 新的主命令缓冲不继承动态状态。即使分段前后连续画同一种图元，首绘也
+    # 必须重新设置拓扑、图元重启和顶点步幅。保留来宾状态与本帧的资源跟踪。
+    split="    if (!split_flush(*F)) return;"
+    s=once(s,split,split+"""
+    g_topo = VK_PRIMITIVE_TOPOLOGY_MAX_ENUM;
+    g_restart_valid = false;
+    g_vb_bound_in_cb = false;
+    g_bound_pipeline = VK_NULL_HANDLE;
+    g_pushed0.cb = VK_NULL_HANDLE;
+    g_sets_cb = VK_NULL_HANDLE;
+    static unsigned xc_splits = 0;
+    if (++xc_splits <= 2 || xc_splits % 12000 == 0)
+        NXLOG_I(kTag, "xc2.split: new buffer count=%u draws=%llu",xc_splits,
+                static_cast<unsigned long long>(g_split_since));""")
     key='    static const int64_t n = nxrt::config_get_int("nvn", "split_draws", 0);'
     return once(s,key,"""
     if (!F || !xc::flow::current || g_trace || g_xfb_active || g_occ_active>=0 ||
