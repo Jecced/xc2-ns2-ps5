@@ -40,6 +40,26 @@ int main() {
         now+=300000000;
         run(100,59);
         assert(d.request==1440);
+        run(144,34);
+        assert(d.request==720);
+        // 关闭自动降档必须主动要求 1440p，覆盖还没取走的 720p 请求。
+        d.pending=0;
+        assert(!d.apply_menu(false) && d.request==720);
+        assert(d.apply_menu(true) && d.request==0 && d.target.exchange(-1)==1440);
+        run(150,34,true,1440);
+        assert(!d.request && d.target==-1);
+        d.pending=xc::ps5::dynamic_60;
+        assert(d.apply_menu(true) && d.request==1440 && !d.last && !d.backoff && !d.settle);
+        run(80,34,true,720);
+        assert(d.request==1440);
+        run(18,34);
+        assert(d.request==1080);
+        d.at60=false;
+        d.pending=xc::ps5::dynamic_60;
+        assert(d.apply_menu(true) && !d.request && d.target==1440);
+        d.supported=false;
+        d.pending=2;
+        assert(!d.apply_menu(true) && d.target==1440);
     }
     namespace fs=std::filesystem;
     using namespace xc::ps5;
@@ -136,8 +156,14 @@ int main() {
     m.logging=false;
     assert(!m.report(file.c_str(),1,"hit") && !fs::exists(file));
     m.logging=true;
+    note_render(1280,720);
+    temporal_cut=false;
+    reset_requested=false;
+    note_render(2560,1440);
+    assert(temporal_cut.exchange(false) && reset_requested.exchange(false));
     note_render(2560,1440);
     note_render(-1,0);
+    assert(!temporal_cut && !reset_requested);
     m.width=3840; m.height=2160;
     for (int i=0;i<6;i++) assert(m.report(file.c_str(),1,"hit",256));
     assert(fs::exists(file.string()+".prev") && fs::file_size(file)<768);

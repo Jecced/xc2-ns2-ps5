@@ -34,7 +34,7 @@ Default saves live in `/data/homebrew/PPSA89202/user/save/`. Personal settings l
 | Navigate settings | L1 / R1 switch tabs at the top. For two or three choices, move left or right and press × to confirm. For longer lists, change values with left or right or press × to open the list. Press ○ to go back. Gameplay defaults to ○ confirm and × back. |
 | Toggle quest guidance | R1 + touchpad or L1 + touchpad. Quick Settings → Quest guidance also offers the marker and route modes. |
 | Check frame rate | Quick Settings → Performance overlay separates rendered, generated and output FPS. Frame generation has adaptive and low-latency options. |
-| Change graphics | Graphics → Anti-Aliasing & Upscaling offers TAAU, FSR 3.1 or Off. Restart the application to change render resolution. |
+| Change graphics | In Graphics, pick TAAU, FSR 3.1 or Off. Render resolution changes when you close the panel. Output stays at 4K. Dynamic 60 FPS adjusts between 720p and 1440p at 60 FPS. Changing the game frame rate requires a restart. |
 | Adjust rewards | Assists offers separate multipliers up to 16× for EXP, money, Blade Trust, Weapon Points and common item pickups. Restarting resets them to 1×. Earned rewards stay in your save. |
 | Language and diagnostics | System controls game language and logging. The panel marks settings that need a restart. |
 | Manage saves | Press L1 once from Quick Settings to open Saves. Restoring or deleting your current save takes effect on next launch after an automatic backup. Cancel the request or save again to keep current progress. **Deleting an individual backup is immediate and permanent.** Backups default to `user/save.xc2-history/`. |

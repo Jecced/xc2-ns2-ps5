@@ -19,6 +19,7 @@ c++ -std=c++20 -Iengine -I"$ui" tests/index_art.cpp "$ui"/{imgui,imgui_widgets,i
 python3 tests/prompts.py "$work"
 python3 tests/nav_menu.py "$work"
 python3 -B tests/jitter_mode.py "$work"
+python3 -B tests/live_resolution.py "$work"
 python3 -B tests/settings_pause.py "$work"
 python3 tests/assists.py "$work"
 python3 -B tests/vamm_faults.py "$work"

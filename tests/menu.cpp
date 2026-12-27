@@ -108,7 +108,7 @@ int main(int argc,char** argv) {
     io.ConfigNavCursorVisibleAlways=true;
     auto* font=io.Fonts->AddFontFromFileTTF(argv[1],18);
     assert(font);
-    for (char32_t ch : U"格尔特蒙特返航港·ΔY推荐传送地标游戏已暂停删除当前进度确认取消天空白光对照泛光")
+    for (char32_t ch : U"格尔特蒙特返航港·ΔY推荐传送地标游戏已暂停删除当前进度确认取消天空白光对照泛光关闭面板后切换分辨率动态调整提前提交需重启游戏")
         if (ch) assert(font->IsGlyphInFont(ch));
     xc::ps5::route_available=true;
     OverlayTest s;
@@ -311,17 +311,23 @@ int main(int argc,char** argv) {
         assert(ini.at("xc2.native_res")==(i==3?"0":"2") && ini.at("xc2.res_class")==cls);
         assert(ini.at("xc2.native_w")==width && ini.at("xc2.native_h")==height);
     };
+    auto& sizes=xc::ps5::dynamic_resolution;
     choose_next();check(1,"1","3200","1800");
+    assert(sizes.pending==1 && s.status_msg==s.tr("关闭面板后切换分辨率","Resolution changes on close"));
     writable=false;
     choose_next();check(1,"1","3200","1800");
+    assert(sizes.pending==1 && sizes.target==-1);
     writable=true;
     choose_next();check(2,"1","3840","2160");
     choose_next();check(3,"0","0","0");
     choose_next();check(4,"2","2560","1440");
+    assert(!sizes.apply_menu(false) && sizes.pending==4 && sizes.target==-1);
     assert(!xc::ps5::save_resolution(-1) && !xc::ps5::save_resolution(5));
+    assert(sizes.apply_menu(true) && sizes.request==1440 && sizes.target.exchange(-1)==1440);
     assert(xc::ps5::save_resolution(0));
     s.res_idx=xc::ps5::resolution_index();
     check(0,"2","2560","1440");
+    assert(sizes.apply_menu(true) && !sizes.request && sizes.target.exchange(-1)==1440);
     assert(s.visible);
     writable=false;
     radio(s.tr("游戏帧率","Game frame rate"),3,1);
@@ -391,6 +397,7 @@ int main(int argc,char** argv) {
            s.lang_idx==10 && s.res_idx==2 && s.detailed_log && xc::builtin::session.exp==8 &&
            xc::builtin::session.protect && s.page==4);
     assert(cheats.trust==8 && cheats.wp==4 && cheats.pickup==2);
+    assert(sizes.pending==-1);
     writable=true;
     open_reset();tap(right);tap(press);
     assert(xc::ps5::restores==2 && s.page==4 && s.visible);
@@ -400,6 +407,7 @@ int main(int argc,char** argv) {
     assert(!xc::ps5::method && xc::ps5::adaptive && xc::ps5::low_latency && xc::ps5::split_hud);
     assert(!s.hud_pos && s.compact_hud && s.last_hud_pos==1 && s.show_frametime);
     assert(!s.res_idx && s.fps_idx==1 && !s.lang_idx && s.lead_one);
+    assert(sizes.pending==0);
     assert(xc::ps5::layout==2 && xc::ps5::strength==100 && !xc2::nav::enabled());
     assert(xc::ps5::nav_mode==1 && !xc::ps5::landmark_hint && !xc::ps5::nav_banner);
     assert(xc::ps5::temporal_mode==1 && xc::ps5::anti_ghost==2 && xc::ps5::temporal_dirty);

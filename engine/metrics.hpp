@@ -12,8 +12,11 @@
 namespace xc::ps5 {
 inline std::atomic<uint64_t> render_extent{};
 inline void note_render(int w,int h) {
-    if (w>0 && h>0 && w<=16384 && h<=16384)
-        render_extent.store((uint64_t(w)<<32)|uint32_t(h),std::memory_order_relaxed);
+    if (w>0 && h>0 && w<=16384 && h<=16384) {
+        const auto size=(uint64_t(w)<<32)|uint32_t(h);
+        const auto old=render_extent.exchange(size,std::memory_order_relaxed);
+        if (old && old!=size) scene_cut();
+    }
 }
 
 struct TurnStats {

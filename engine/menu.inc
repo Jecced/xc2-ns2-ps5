@@ -53,6 +53,7 @@ void reset_settings() {
     // 确认落盘后才同步各页。启动快照和运行中的图形资源状态仍由原有逻辑管理。
     sharp_dirty=volume_dirty=vibration_dirty=false;
     res_idx=fg::resolution_index();
+    fg::dynamic_resolution.pending.store(res_idx,std::memory_order_release);
     fps_idx=1;
     lang_idx=0;
     lead_one=true;
@@ -155,7 +156,8 @@ void draw_ps5_menu(const FrameInfo& f) {
         const ImVec4 aqua(.50f,.88f,.88f,1.f);
         const char* tabs[]={tr("快捷设置","Quick Settings"),tr("画面","Graphics"),tr("手柄","Controller"),tr("游戏辅助","Assists"),tr("系统","System"),tr("存档管理","Saves")};
         draw_tabs(tabs);
-        const bool pending=boot_res!=res_idx || boot_rate!=fps_idx || boot_lang!=lang_idx ||
+        const bool pending=(!fg::dynamic_resolution.supported && boot_res!=res_idx) ||
+                           boot_rate!=fps_idx || boot_lang!=lang_idx ||
                            initial_lead!=lead_one || initial_detail!=detailed_log;
         const char* notice=page==5?tr("本机存档","Local saves"):pending?tr("重启后生效","Restart required"):tr("自动保存","Auto-save");
         if (page==0) {
@@ -343,7 +345,9 @@ void draw_ps5_menu(const FrameInfo& f) {
             if (fg::temporal_dirty || active<0) ImGui::TextDisabled("%s",tr("切换中","Switching"));
             else if (active!=mode) ImGui::TextColored(gold,tr("已回退到 %s","Using %s as fallback"),modes[active]);
 
-            group_title(tr("渲染设置","Rendering"),tr("重启后生效","Restart required"));
+            const bool live_size=fg::dynamic_resolution.supported.load();
+            group_title(tr("渲染设置","Rendering"),live_size ?
+                tr("关闭面板后切换分辨率","Resolution changes on close") : tr("重启后生效","Restart required"));
             const auto current=fg::render_extent.load();
             if (current) ImGui::TextDisabled(tr("当前渲染 %u × %u     输出 %u × %u","Rendering %u × %u     Output %u × %u"),unsigned(current>>32),unsigned(current),f.extent.width,f.extent.height);
             const char* dims[]={"1440p","1800p",tr("原生 4K","Native 4K"),tr("自动","Auto"),
@@ -353,8 +357,13 @@ void draw_ps5_menu(const FrameInfo& f) {
             if (choices(tr("渲染分辨率","Render resolution"),&selected,dims)) {
                 bool ok=fg::save_resolution(selected);
                 if (ok) res_idx=selected;
-                saved(ok,true);
+                saved(ok,!live_size);
+                if (ok && live_size) status_msg=tr("关闭面板后切换分辨率","Resolution changes on close");
             }
+            if (res_idx==fg::dynamic_60 && !fg::dynamic_resolution.at60)
+                ImGui::TextDisabled("%s",tr("本次使用 1440p。设为 60 FPS 并重启后可动态调整。",
+                                             "Using 1440p. Set 60 FPS and restart for dynamic scaling."));
+            if (live_size) ImGui::TextDisabled("%s",tr("帧率和提前提交需重启游戏。","FPS and one-frame submission require a restart."));
             const char* rates[]={"30 FPS","60 FPS",tr("默认","Default")};
             int fps=fps_idx;
             if (choices(tr("游戏帧率","Game frame rate"),&fps,rates) &&

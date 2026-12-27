@@ -307,22 +307,55 @@ float sd_ps_touchpad(float px, float py) {
         s = '#include "dynamic_resolution.hpp"\n' + s
         anchor = "    g_xc2_live_res.nat_mode.store(ri.mode, std::memory_order_relaxed);"
         s = once(s, anchor, anchor + """
-    if (ri.mode==2 && ri.rcls==2 && ri.w==2560 && ri.h==1440 && !ri.ultrawide &&
-        nxrt::config_get_int("xc2","dynamic_60",0)==1 && nxrt::config_get_int("xc2","fps",60)==60) {
-        xc::ps5::dynamic_resolution.request.store(1440,std::memory_order_release);
+    auto& sizes=xc::ps5::dynamic_resolution;
+    sizes.supported=!ri.ultrawide && !operation_mode_is_handheld() && ri.rcls<=2 &&
+                    !g_xc2_live_res.explicit_scale_at_boot;
+    sizes.at60=nxrt::config_get_int("xc2","fps",60)==60;
+    if (ri.mode==2 && ri.rcls==2 && ri.w==2560 && ri.h==1440 && sizes.supported &&
+        nxrt::config_get_int("xc2","dynamic_60",0)==1 && sizes.at60) {
+        sizes.request.store(1440,std::memory_order_release);
         NXLOG_I("xc2","dynamic_60 enabled max=2560x1440");
     }""")
-        # 在游戏自己的显示更新中一次性接收新尺寸，沿用动态分辨率的重建计数。
-        anchor = "        xc2_tick_live_res_on_guest();"
+        # 「自动」复用原有的主视图重建及合成目标复位，不套用电脑端的二次缩放。
+        anchor = "    bool explicit_native_res_at_boot = false;"
+        s = once(s, anchor, anchor + "\n    bool menu_auto = false;")
+        anchor = "                                entering_path_a = true;"
         s = once(s, anchor, anchor + """
-        const int h=xc::ps5::dynamic_resolution.request.load(std::memory_order_acquire);
-        if (h && g_xc2_live_res.nat_h.load(std::memory_order_relaxed)!=h) {
-            const int w=xc::ps5::DynamicResolution::width(h);
-            g_xc2_live_res.nat_w.store(w,std::memory_order_relaxed);
-            g_xc2_live_res.nat_h.store(h,std::memory_order_relaxed);
-            g_xc2_live_res.nat_scale_gen.fetch_add(1,std::memory_order_release);
-            NXLOG_I("xc2","dynamic_60 request=%dx%d",w,h);
-        }""")
+                                if (g_xc2_live_res.menu_auto) {
+                                    g_xc2_live_res.menu_auto=false;
+                                    g_xc2_live_res.lock_720.store(lock_render_size());
+                                    g_xc2_live_res.rcls.store(0);
+                                    g_xc2_live_res.phase=Xc2LiveResState::Phase::Idle;
+                                    g_xc2_live_res.has_pending.store(false,std::memory_order_release);
+                                }""")
+        # 修改主视图的档位、目标宽高及缩放代数。真正的渲染尺寸仍由 rt_rebuild 回报。
+        anchor = "        xc2_tick_live_res_on_guest();"
+        s = once(s, anchor, """        auto& sizes=xc::ps5::dynamic_resolution;
+        if (sizes.target.load(std::memory_order_acquire)>=0) {
+            const int h=sizes.target.exchange(-1);
+            if (h>=0) {
+                auto& live=g_xc2_live_res;
+                std::lock_guard<std::mutex> lk(live.req_mu);
+                if (!h && live.nat_mode.load()!=0) {
+                    live.menu_auto=true;
+                    live.phase=Xc2LiveResState::Phase::ApplyPathA;
+                    live.has_pending.store(true,std::memory_order_release);
+                } else if (h>0) {
+                    live.menu_auto=false;
+                    live.phase=Xc2LiveResState::Phase::Idle;
+                    live.has_pending.store(false,std::memory_order_release);
+                    live.lock_720=false;
+                    live.nat_w=xc::ps5::DynamicResolution::width(h);
+                    live.nat_h=h;
+                    live.rcls=h>1440?1:2;
+                    live.effective_rcls=h>1440?0:2;
+                    live.nat_mode.store(2,std::memory_order_release);
+                    live.nat_scale_gen.fetch_add(1,std::memory_order_release);
+                }
+                NXLOG_I("xc2","resolution request=%d dynamic=%d",h,int(sizes.request.load()!=0));
+            }
+        }
+""" + anchor)
         # 生成本帧投影时还看不到本帧的渲染结果。与回放共用 PS5 设置，不能读电脑端的旧选项。
         s = section(s, "// True when the upscaler the runtime is actually running", "// Render context singleton", """
 static bool upscaler_is_spatial() {
