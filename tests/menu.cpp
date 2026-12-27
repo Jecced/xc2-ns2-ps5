@@ -307,7 +307,7 @@ int main(int argc,char** argv) {
     assert(s.sharp_pct==67 && nxrt::extras::current.upscale.sharpness==0.67);
     assert(s.audio_vol==50 && nxrt::audio::gain==0.5f && xc::ps5::strength==85);
     tap(prev);tap(prev);assert(s.page==4);
-    focus(s.tr("启动时预编译着色器和管线","Precompile shaders and pipelines"));tap(press);assert(s.boot_warm);
+    focus(s.tr("记录性能日志","Log performance"));
     choose(s.tr("游戏语言","Game language"),1,12,3);assert(s.lang_idx==0);
     writable=true;
     const bool original_ui=s.zh;
@@ -334,7 +334,7 @@ int main(int argc,char** argv) {
     ini["xc2.dual_aegis"]="true";
     s.lang_idx=10;
     s.res_idx=2;
-    s.boot_warm=false;
+    ini["nvn.prewarm_boot"]="false";
     s.detailed_log=true;
     s.sharp_pct=23;
     s.audio_vol=13;
@@ -354,7 +354,7 @@ int main(int argc,char** argv) {
     assert(xc::ps5::restores==1 && ini==before && xc::ps5::method==2 && xc::ps5::anti_ghost==3 &&
            xc::ps5::layout==3 && xc::ps5::nav_banner && s.audio_vol==13 && s.sharp_pct==23 &&
            s.lang_idx==10 && s.res_idx==2 && s.detailed_log && xc::builtin::session.exp==8 &&
-           xc::builtin::session.protect && !s.boot_warm && s.page==4);
+           xc::builtin::session.protect && s.page==4);
     writable=true;
     open_reset();tap(right);tap(press);
     assert(xc::ps5::restores==2 && s.page==4 && s.visible);
@@ -368,7 +368,8 @@ int main(int argc,char** argv) {
     assert(xc::ps5::temporal_mode==1 && xc::ps5::anti_ghost==2 && xc::ps5::temporal_dirty);
     assert(s.sharp_pct==80 && s.upscale_idx==1 && nxrt::extras::current.upscale.sharpness==0.8 &&
            nxrt::extras::current.upscale.mode==nxrt::extras::UpscaleMode::Fsr1);
-    assert(s.boot_warm && !s.detailed_log && xc::ps5::monitor.logging);
+    assert(ini.at("nvn.prewarm_boot")=="false");
+    assert(!s.detailed_log && xc::ps5::monitor.logging);
     assert(s.audio_vol==100 && nxrt::audio::gain==1.f);
     assert(!xc::builtin::session.protect && xc::builtin::session.exp==1 && xc::builtin::session.money==1);
     tap(right);

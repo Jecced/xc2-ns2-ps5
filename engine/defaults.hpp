@@ -29,6 +29,7 @@ inline void apply_defaults(bool native=false) {
     fallback("nvn","front_face_mode","2");
     // 旧版准备入口保持关闭。主机原包路径统一由 prewarm_boot 控制部件编译和整管线预热。
     fallback("nvn","auto_prepare","false");
+    if(native) fallback("nvn","prewarm_boot","true");
     // 上游为防止剧情回放异常使用英式英语。保留显式语言清单和地区设置。
     fallback("title","supported_languages","ja,en-GB,fr,de,it,es,zh-CN,zh-TW,ko,zh-Hans,zh-Hant");
     fallback("system","region","USA");

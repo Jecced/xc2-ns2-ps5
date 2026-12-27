@@ -31,7 +31,6 @@ int last_hud_pos=1;
 int page=0;
 bool menu_session=false,boot_captured=false;
 int boot_res{},boot_rate{},boot_lang{};
-bool initial_warm{};
 bool detailed_log{},initial_detail{};
 bool lead_one{},initial_lead{};
 double last_real{},last_gen{},last_out{},last_p99_ms{};
@@ -55,7 +54,7 @@ void reset_settings() {
     res_idx=fg::resolution_index();
     fps_idx=1;
     lang_idx=0;
-    lead_one=boot_warm=true;
+    lead_one=true;
     detailed_log=false;
     fg::monitor.logging=true;
     hud_pos=0;
@@ -94,7 +93,7 @@ void draw_ps5_menu(const FrameInfo& f) {
     float w=float(f.extent.width),h=float(f.extent.height);
     if (!boot_captured) {
         boot_res=res_idx; boot_rate=fps_idx; boot_lang=lang_idx;
-        initial_warm=boot_warm; initial_lead=lead_one; initial_detail=detailed_log; boot_captured=true;
+        initial_lead=lead_one; initial_detail=detailed_log; boot_captured=true;
     }
     bool focus=!menu_session;
     if (focus) {
@@ -160,7 +159,7 @@ void draw_ps5_menu(const FrameInfo& f) {
         ImGui::TextUnformatted(tabs[page]);
         ImGui::PopFont();
         const bool pending=boot_res!=res_idx || boot_rate!=fps_idx || boot_lang!=lang_idx ||
-                           initial_warm!=boot_warm || initial_lead!=lead_one || initial_detail!=detailed_log;
+                           initial_lead!=lead_one || initial_detail!=detailed_log;
         const char* notice=pending?tr("重启后生效","Restart required"):tr("自动保存","Auto-save");
         ImGui::SameLine(ImGui::GetWindowWidth()-34*ui_scale-ImGui::CalcTextSize(notice).x);
         ImGui::TextColored(pending?gold:aqua,"%s",notice);
@@ -419,17 +418,14 @@ void draw_ps5_menu(const FrameInfo& f) {
             group_title(tr("启动与日志","Startup and logs"));
             ImGui::Text(tr("P99 帧时间 %.1f ms    内存映射 %u MiB    分配失败 %u 次","P99 %.1f ms    Mapped %u MiB    Allocation failures %u"),last_p99_ms,
                 fg::vamm_mib.load(),fg::dmem_failures.load());
-            if (focus) ImGui::SetKeyboardFocusHere();
-            bool warm=boot_warm;
-            if (ImGui::Checkbox(tr("启动时预编译着色器和管线","Precompile shaders and pipelines"),&warm) &&
-                save("nvn","prewarm_boot",warm?"true":"false",true)) boot_warm=warm;
             ImGui::Text(tr("管线缓存    %s","Pipeline cache    %s"),local_status(fg::cache_status.load()));
+            if (focus) ImGui::SetKeyboardFocusHere();
             option(tr("记录性能日志","Log performance"),"debug_log",fg::monitor.logging);
             if (fg::monitor.logging && fg::log_failed) ImGui::TextUnformatted(tr("日志写入失败","Could not write log"));
             bool detail=detailed_log;
             if (ImGui::Checkbox(tr("详细调试日志","Detailed debug logs"),&detail) &&
                 save("ps5","detailed_log",detail?"true":"false",true)) detailed_log=detail;
-            ImGui::TextDisabled("%s",tr("预加载和详细日志重启后生效。","Restart to apply preloading and debug logs."));
+            ImGui::TextDisabled("%s",tr("详细日志重启后生效。","Restart to apply detailed logging."));
             group_title(tr("声音","Audio"));
             int volume=audio_vol;
             if (percent(tr("主音量","Master volume"),&volume)) {
@@ -494,7 +490,6 @@ void draw_ps5_menu(const FrameInfo& f) {
     ImGui::PopFont();
 }
 static constexpr const char* language_keys[12]={"auto","es-419","es","en-US","en-GB","fr","de","it","ja","ko","zh-Hans","zh-Hant"};
-bool boot_warm=true;
 bool sharp_dirty=false,volume_dirty=false,vibration_dirty=false;
 int old_sharp{},old_volume{},old_vibration{};
 void flush_sliders() {

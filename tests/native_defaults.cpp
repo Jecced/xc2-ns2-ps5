@@ -21,7 +21,7 @@ static void test_restore(const std::filesystem::path& dir) {
     const auto path=dir/"xc2ns2.ini", link=dir/"link.ini";
     std::ofstream(path)<<"# keep\n[FS]\nsave_dir = /keep/progress\n[system]\nlanguage = ja\n"
         "[XC2]\nnative_res = 0\nfps = 30\nparty_switch = true\n[ps5]\nframegen = 2 ; keep note\n"
-        "[unknown]\nitem = a\n[nvn]\nshader_cache = /keep/cache\n[ps5]\nframegen = 1\n";
+        "[unknown]\nitem = a\n[nvn]\nprewarm_boot = false\nshader_cache = /keep/cache\n[ps5]\nframegen = 1\n";
     assert(config_load_file(path.c_str()));
     config_set("memory","custom","runtime-only");
     assert(restore_menu_settings());
@@ -35,6 +35,7 @@ static void test_restore(const std::filesystem::path& dir) {
     for (auto v:display_defaults) assert(config_get_str(v.section,v.key)==v.value);
     assert(config_get_str("fs","save_dir")=="/keep/progress");
     assert(config_get_str("nvn","shader_cache")=="/keep/cache");
+    assert(config_get_str("nvn","prewarm_boot")=="false");
     assert(config_get_str("unknown","item")=="a");
     assert(restore_menu_settings() && read(path)==first);
     fs::create_symlink(path,link);
@@ -74,6 +75,7 @@ int main(int argc,char** argv) {
         };
         if(seed) check_profile();
         apply_defaults(true);
+        assert(config_get_bool("nvn","prewarm_boot",false));
         check_profile();
         assert(config_get_str("system","language")=="auto" && config_get_bool("fs","require_nup",false));
         assert(!config_has("fs","save_dir") && !config_has("nvn","shader_cache"));

@@ -18,7 +18,6 @@ inline constexpr MenuDefault menu_defaults[]={
     {"nvn","present_ahead","1"},
     {"nvn","acquire_wait","true"},
     {"nvn","snapshot_instances","true"},
-    {"nvn","prewarm_boot","true"},
     {"ps5","fps_hud_pos","0"},
     {"ps5","compact_hud","true"},
     {"ps5","show_frametime","true"},
