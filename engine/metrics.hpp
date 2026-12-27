@@ -18,6 +18,11 @@ inline void note_render(int w,int h) {
 
 struct TurnStats {
     unsigned valid{},turns{},holds{},gap_us{},cuts{};
+    double vertical{};
+    // 用窗口平均的观察方向垂直分量估计倾角。无有效视图时不可当成平视。
+    double tilt() const {
+        return valid ? std::asin(std::min(1.0,vertical/valid))*57.29577951308232 : -1.0;
+    }
 };
 struct Monitor {
     TurnStats turning{},camera{};
@@ -38,6 +43,7 @@ struct Monitor {
         }
         if (!usable || !v.valid) return;
         ++turning.valid;
+        turning.vertical+=std::abs(v.y);
         if (v.cut) ++turning.cuts;
         if (!v.turned) {
             if (last_turn) ++pending_holds;
@@ -165,7 +171,7 @@ struct Monitor {
             "avg_ms replay=%.2f fence=%.2f submit=%.2f upload=%.2f pipeline=%.2f lock=%.2f "
             "limit=%.2f acquire=%.2f pressure=%.2f sync=%.2f "
             "cam_valid=%u cam_turn=%u cam_hold=%u cam_max_us=%u cam_cut=%u "
-            "split_us=%u plain_us=%u consecutive=%u guard=%u protected=%u outside=%u unknown=%u\n",
+            "split_us=%u plain_us=%u consecutive=%u guard=%u protected=%u outside=%u unknown=%u cam_tilt_deg=%.1f\n",
             span/1e9,method,hz,unsigned(dims>>32),unsigned(dims),source_w,source_h,width,height,
             real,gen,rep,out,summary.p99_us,present_ms,fg_ms,queued,deferred,cache,reason,
             summary.median_us,summary.p95_us,summary.over_budget,summary.samples,summary.low_fps,
@@ -173,7 +179,7 @@ struct Monitor {
             camera.valid,camera.turns,camera.holds,camera.gap_us,camera.cuts,
             pairs.split ? unsigned(pairs.split_us/pairs.split) : 0,
             pairs.plain ? unsigned(pairs.plain_us/pairs.plain) : 0,pairs.consecutive,
-            unsigned(guard),protected_hits,outside_hits,unknown_hits);
+            unsigned(guard),protected_hits,outside_hits,unknown_hits,camera.tilt());
         return std::fclose(file)==0 && bytes>0;
     }
 };

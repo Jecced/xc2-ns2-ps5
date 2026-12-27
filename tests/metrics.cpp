@@ -41,6 +41,18 @@ int main() {
     m.logging=true;
     Camera cam;
     float vp[16]{};
+    {
+        Monitor tilted{};
+        assert(tilted.turning.tilt()==-1);
+        Camera down{};
+        vp[7]=-0.5f;
+        vp[11]=std::sqrt(0.75f);
+        down.jump(vp);
+        tilted.view(1,down,true);
+        tilted.view(2,down,false);
+        assert(tilted.turning.valid==1 && std::abs(tilted.turning.tilt()-30)<1e-5);
+        vp[7]=0;
+    }
     vp[11]=1;
     auto view=[&](uint64_t ms,float dir,bool usable=true) {
         vp[3]=dir;
@@ -98,6 +110,7 @@ int main() {
     std::getline(in,row);
     assert(row.find("cam_valid=8 cam_turn=4 cam_hold=1 cam_max_us=40000 cam_cut=1")!=std::string::npos);
     assert(row.find("guard=1 protected=5 outside=9 unknown=1")!=std::string::npos);
+    assert(row.find(" cam_tilt_deg=0.0")!=std::string::npos);
     assert(row.find("render=2560x1440")!=std::string::npos && row.find("out=3840x2160")!=std::string::npos);
     in.close();
     Reporter writer;
