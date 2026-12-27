@@ -40,6 +40,26 @@ int main() {
     static_assert(preview_parts(true,13,2,100,20,3) && !preview_parts(true,14,2,100,0,1));
     static_assert(!preview_parts(true,10,9,100,21,3) && !preview_parts(true,10,9,310,9,1));
     static_assert(link_room(384,0) && !link_room(384,1) && !link_room(381,4));
+    for(unsigned mask=0;mask<16;mask++) {
+        unsigned freed=0;
+        auto release=[&](unsigned handle){
+            assert((handle&mask) && !(freed&handle));
+            freed|=handle;
+        };
+        auto link=[&](bool fail) {
+            LinkParts<unsigned,decltype(release)> tmp(release);
+            for(unsigned i=0;i<4;i++) {
+                if(mask&(1u<<i)) tmp.owned[i]=1u<<i;
+                if(fail && i==1) return;
+            }
+            assert(!freed);
+        };
+        link(true);
+        assert(freed==(mask&3));
+        freed=0;
+        link(false);
+        assert(freed==mask);
+    }
     struct Job { int st[3]; int id; };
     std::deque<Job> cold={{{1,2,0},1},{{1,2,3},2},{{1,2,0},3},{{1,4,0},4}};
     std::deque<Job> hot={{{1,5,0},5}};

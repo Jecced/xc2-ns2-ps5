@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "part_workers.hpp"
+#include "vertex_variants.hpp"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -21,12 +22,13 @@ constexpr unsigned batch_end(unsigned base) {
     return base<singles ? std::min(base+12,singles) : std::min(jobs,(base/128+1)*128);
 }
 struct Work {
-    std::atomic<bool> cancel{},finished{},compiling{};
+    std::atomic<bool> cancel{},finished{},compiling{},supplement{};
     std::atomic<unsigned> done{};
     void (*trim)()=nullptr;
 };
 // 独立程序限制为两路，普通图形组合继续四路。分阶段加权，保留真实完成数。
-constexpr double fraction(unsigned done) {
+constexpr double fraction(unsigned done,bool supplement=false) {
+    if(supplement) return double(std::min(done,jobs))/jobs;
     return done<=singles ? .8*done/singles : .8+.2*double(std::min(done,jobs)-singles)/groups;
 }
 struct Program {
@@ -80,6 +82,10 @@ inline uint64_t schema(std::istream& source,const std::string& policy) {
     for(auto b:manifest) value=(value^b)*1099511628211ull;
     for(unsigned char b:policy) value=(value^b)*1099511628211ull;
     return value;
+}
+// 仅沿用清单、驱动、设备和旧策略都匹配的部件库。无效清单保持无效。
+constexpr uint64_t variant_schema(uint64_t previous) {
+    return previous ? previous^0x5843325f56415231ull : 0;
 }
 }
 namespace nxrt::nvn::be::gpu {

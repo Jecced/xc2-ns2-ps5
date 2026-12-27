@@ -201,7 +201,28 @@ def first_use(s, once):
         return;
     }
     g_rasters.push_back(r);''')
-    s = once(s, '    Entry& e = g_libs[key];', '''    if (xc::ps5::first_use && g_libs.size()>=xc::ps5::part_limit) return VK_NULL_HANDLE;
+    # 只有同步链接的四个部件可以临时超出常驻表。先在锁内处理命中及在途工作，
+    # 仅缺失时由本次链接持有新对象。后台任务和保留句柄的异步升级不借用它们。
+    s = once(s, 'VkPipeline get_part(const std::string& key, bool render, const std::function<VkPipeline()>& build) {',
+             '''VkPipeline get_part(const std::string& key, bool render, const std::function<VkPipeline()>& build,
+                    VkPipeline* temporary=nullptr) {''')
+    s = once(s, '    Entry& e = g_libs[key];', '''    if (xc::ps5::first_use && g_libs.size()>=xc::ps5::part_limit) {
+        if(!render || !temporary || g_stop || g_up_mode!=UpMode::Off) return VK_NULL_HANDLE;
+        lk.unlock();
+        const auto start=Clock::now();
+        *temporary=build();
+        const double elapsed=ms_since(start);
+        lk.lock();
+        ++g_stats.parts_at_draw;
+        g_stats.draw_part_ms+=elapsed;
+        static unsigned temporary_count=0;
+        const auto count=++temporary_count;
+        if(count==1 || count%128==0) {
+            lk.unlock();
+            NXLOG_I(kTag,"bounded link temporary=%u",count);
+        }
+        return *temporary;
+    }
     Entry& e = g_libs[key];''')
     # 演出期间在程序设定时就准备，实际绑定后将未开始的工作提到热队列，不重复提交。
     s = once(s, '    if (!g_seen.insert(prog).second) return;', '''
@@ -231,19 +252,27 @@ def first_use(s, once):
         const auto pk=pre_key(sm,layout,r), fk=fs_key(sm,layout);
         std::lock_guard<std::mutex> lk(g_mu);
         const auto missing=4-g_libs.count(pk)-g_libs.count(fk)-g_libs.count(vi_key(key))-g_libs.count(fo_key(key));
-        if (g_stop || !xc::ps5::link_room(g_libs.size(),missing) ||
+        if (g_stop ||
             (part_done_locked(pk) && !g_libs.at(pk).pipe) ||
             (part_done_locked(fk) && !g_libs.at(fk).pipe)) return VK_NULL_HANDLE;
         // 缺两块时，工作线程优先编译确定的片元部件，渲染线程可同时处理顶点部件。
         // get_part 在同一把锁下认领；任务尚未开始时绘制方也能先拿到，不等普通队列。
-        if (!g_libs.count(pk) && !g_libs.count(fk) && !g_workers.empty() &&
+        if (xc::ps5::link_room(g_libs.size(),missing) && !g_libs.count(pk) && !g_libs.count(fk) && !g_workers.empty() &&
             g_hot_q.size()+g_cold_q.size()+g_exact_q.size()<64) {
             const auto shader=sm.m[1];
             const auto* pl=&layout;
             queue_exact_locked(fk,[shader,pl]{ return build_fs(shader,*pl); });
         }
     }
+    auto drop=[](VkPipeline p){vkDestroyPipeline(vkdev(),p,nullptr);};
+    xc::ps5::LinkParts<VkPipeline,decltype(drop)> transient(drop);
     t_link_key = &key;''')
+    for i in range(4):
+        begin = s.index(f'    parts[{i}] = get_part(')
+        line = s[begin:s.index('\n',begin)]
+        if not line.endswith('});'):
+            raise ValueError("管线部件链接入口已变更")
+        s = once(s,line,line[:-2]+f', &transient.owned[{i}]);')
     return s
 
 

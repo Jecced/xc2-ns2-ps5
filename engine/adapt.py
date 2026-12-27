@@ -97,6 +97,7 @@ def adapt(path, s, developer=False):
         s = cache.key_writer(cache.prewarm(s, once), once)
     elif name == "nvn_gpl.cpp":
         s = cache.first_use(s, once)
+        s = vertex_input.prediction(s, once)
     elif name == "vk_device.cpp":
         s = render.device(s, once)
         s = '#include "first_use.hpp"\n' + s

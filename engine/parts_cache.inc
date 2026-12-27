@@ -2,7 +2,7 @@
 // 仅在后端已就绪、整管线预热和游戏线程尚未开始时调用。
 static bool xc_parts_ready=false;
 static xc::ps5::PipelineKey xc_parts_key;
-int xc_start_parts(const std::string& path,uint64_t schema,bool compact) {
+int xc_start_parts(const std::string& path,uint64_t schema,bool compact,uint64_t previous) {
     ensure_cache();
     std::lock_guard<std::mutex> lk(g_cache_mu);
     if(!schema || !g_cache || !g_cache_save_on.load() || g_cache_path.empty() ||
@@ -11,7 +11,8 @@ int xc_start_parts(const std::string& path,uint64_t schema,bool compact) {
     xc_parts_key.schema=schema;
     const auto status=xc::ps5::cache_status.load();
     std::unique_ptr<uint8_t[]> bytes;
-    const auto data=xc_parts_key.restore(path.c_str(),bytes);
+    bool supplement=false;
+    auto data=xc_parts_key.restore_parts(path.c_str(),bytes,previous,supplement);
     xc::ps5::cache_status=status;
     VkPipelineCacheCreateInfo ci{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
     VkPipelineCache cache=VK_NULL_HANDLE;
@@ -24,7 +25,7 @@ int xc_start_parts(const std::string& path,uint64_t schema,bool compact) {
             if(vkGetPipelineCacheData(vkdev(),cache,&restored,nullptr)==VK_SUCCESS &&
                restored>sizeof(xc::ps5::PipelineHeader)) {
                 xc_parts_ready=true;
-                NXLOG_I("package","shader parts %s=1 bytes=%zu restored=%zu",compact?"reload":"reuse",data.size(),restored);
+                NXLOG_I("package","shader parts %s=1 bytes=%zu restored=%zu",compact?"reload":supplement?"upgrade":"reuse",data.size(),restored);
             } else vkDestroyPipelineCache(vkdev(),cache,nullptr);
         }
     }
@@ -37,7 +38,7 @@ int xc_start_parts(const std::string& path,uint64_t schema,bool compact) {
     g_gpl_cache=cache;
     g_gpl_cache_tried=true;
     g_gpl_cache_ready.store(true,std::memory_order_release);
-    return xc_parts_ready?1:0;
+    return xc_parts_ready?(supplement?2:1):0;
 }
 void xc_release_parts() {
     // 整管线预热尚未开始。驱动缓存中长寿命的二进制对象会把编译期的堆段钉住，

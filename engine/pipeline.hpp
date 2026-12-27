@@ -61,5 +61,17 @@ struct PipelineKey {
         cache_status="校验通过";
         return dst;
     }
+    // 仅允许调用方明确指定的前一版。设备、驱动以及文件校验仍由 restore 负责。
+    std::span<uint8_t> restore_parts(const char* path,std::unique_ptr<uint8_t[]>& bytes,
+                                     uint64_t previous,bool& supplement) const {
+        supplement=false;
+        auto data=restore(path,bytes);
+        if(!data.empty() || !previous || !schema) return data;
+        auto legacy=*this;
+        legacy.schema=previous;
+        data=legacy.restore(path,bytes);
+        supplement=!data.empty();
+        return data;
+    }
 };
 }

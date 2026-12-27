@@ -5,6 +5,28 @@
 #include <iostream>
 using namespace xc::ps5::full;
 int main(int argc,char** argv) {
+    xc::ps5::ScalarInputs candidates;
+    candidates.read(0,0); candidates.read(1,0); candidates.read(0,2);
+    candidates.read(15,4); candidates.read(15,0); candidates.read(16,0);
+    assert(candidates.mask()==2);
+    std::set<std::pair<unsigned,unsigned>> variants;
+    auto add=[&](unsigned slots,unsigned sign) {
+        assert(slots && !(sign&~slots));
+        return variants.emplace(slots,sign).second;
+    };
+    assert(xc::ps5::vertex_variants(0x10000,add) && variants.empty());
+    assert(xc::ps5::vertex_variants(2,add) && variants.size()==2);
+    assert(variants.count({2,0}) && variants.count({2,2}));
+    variants.clear();
+    assert(xc::ps5::vertex_variants(0x12,add) && variants.size()==8);
+    assert(variants.count({0x12,2}) && variants.count({0x12,0x10}));
+    variants.clear();
+    assert(xc::ps5::vertex_variants(0xffff,add) && variants.size()==32);
+    unsigned calls=0;
+    assert(!xc::ps5::vertex_variants(0x12,[&](auto,auto){++calls;return false;}) && calls==1);
+    assert(!variant_schema(0) && variant_schema(1)!=1 && variant_schema(1)!=variant_schema(2));
+    assert(fraction(0,true)==0 && fraction(singles,true)<.01 && fraction(jobs+1,true)==1);
+    for(unsigned i=1;i<=jobs;++i) assert(fraction(i,true)>fraction(i-1,true));
     assert(fraction(0)==0 && fraction(singles)>.65 && fraction(jobs)==1 && fraction(jobs+1)==1);
     for(unsigned i=1;i<=jobs;++i) assert(fraction(i)>fraction(i-1));
     for(unsigned limit:{0u,1u,3u}) {

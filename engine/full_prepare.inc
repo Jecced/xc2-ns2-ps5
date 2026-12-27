@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-int xc_start_parts(const std::string&,uint64_t,bool);
+int xc_start_parts(const std::string&,uint64_t,bool,uint64_t);
 bool xc_save_parts(const std::string&);
 void xc_drop_layouts();
 void xc_release_parts();
@@ -9,7 +9,7 @@ namespace {
 struct PartBatch {
     std::mutex lock;
     std::unordered_set<std::string> seen;
-    std::atomic<unsigned> vertex{},fragment{},compute{};
+    std::atomic<unsigned> vertex{},fragment{},compute{},variants{};
     template<class Build>
     bool part(std::string key,Build make,std::atomic<unsigned>& counter) {
         {
@@ -23,16 +23,21 @@ struct PartBatch {
         ++counter;
         return true;
     }
-    bool build(xc::ps5::full::Program program) {
+    bool build(xc::ps5::full::Program program,bool supplement) {
         const auto* vs=shader_cache().load_stub(hex16(program.vs));
         if(!vs || vs->spirv.empty()) return false;
         if(!program.fs && vs->stage==ShaderStage::Compute) {
+            if(supplement) return true;
             const ShaderInfo* stages[6]={nullptr,nullptr,nullptr,nullptr,nullptr,vs};
             auto* pl=prog_layout(stages);
             if(!pl || !pl->layout || !xc_prepare_compute(vs,*pl)) return false;
             ++compute;
             return true;
         }
+        GraphicsKey key{};
+        key.stage[0]=vs;
+        const auto scalar=predict_int_attributes(key);
+        if(supplement && !scalar) return true;
         auto* fs=program.fs?shader_cache().load_stub(hex16(program.fs)):nullptr;
         auto* gs=program.gs?shader_cache().load_stub(hex16(program.gs)):nullptr;
         if(vs->stage!=ShaderStage::Vertex ||
@@ -41,17 +46,27 @@ struct PartBatch {
         const ShaderInfo* stages[6]={vs,fs,gs,nullptr,nullptr,nullptr};
         auto* pl=prog_layout(stages);
         if(!pl || !pl->layout) return false;
-        GraphicsKey key{};
-        key.stage[0]=vs;
         key.stage[1]=fs;
         key.stage[2]=gs;
-        predict_int_attributes(key);
-        StageModules sm{};
-        if(!resolve_stage_modules(key,&sm) || !sm.m[0] || (fs && !sm.m[1]) || (gs && !sm.m[2])) return false;
         RasterKey raster{};
         raster.clamp=0;
-        if(!part(pre_key(sm,*pl,raster),[&]{return build_pre(sm.m[0],sm.m[2],*pl,raster);},vertex)) return false;
-        return !fs || part(fs_key(sm,*pl),[&]{return build_fs(sm.m[1],*pl);},fragment);
+        auto prepare=[&](bool extra) {
+            StageModules sm{};
+            if(!resolve_stage_modules(key,&sm) || !sm.m[0] || (fs && !sm.m[1]) || (gs && !sm.m[2])) return false;
+            if(!part(pre_key(sm,*pl,raster),[&]{return build_pre(sm.m[0],sm.m[2],*pl,raster);},
+                     extra?variants:vertex)) return false;
+            return extra || !fs || part(fs_key(sm,*pl),[&]{return build_fs(sm.m[1],*pl);},fragment);
+        };
+        if(!supplement && !prepare(false)) return false;
+        if(!scalar) return true;
+        if(key.attr_count) {
+            key.attr_count=0;
+            if(!prepare(true)) return false;
+        }
+        return xc::ps5::vertex_variants(scalar,[&](uint32_t slots,uint32_t sign){
+            xc_vertex_slots(key,slots,sign);
+            return prepare(true);
+        });
     }
 };
 }
@@ -66,19 +81,22 @@ void xc_prepare_all(xc::ps5::full::Work& work) {
     const auto dir=std::filesystem::path(shader_cache().dir()).parent_path().string();
     const auto path=dir+"/shader_parts.bin.xc2-v1";
     std::ifstream source(dir+"/source.bin",std::ios::binary);
-    const auto key=schema(source,prepare_key(groups));
-    const int reuse=xc_start_parts(path,key,false);
+    const auto previous=schema(source,prepare_key(groups));
+    const auto key=variant_schema(previous);
+    const int reuse=xc_start_parts(path,key,false,previous);
     if(reuse<0) NXLOG_W("package","shader parts skipped: cache unavailable or disabled");
-    if(reuse!=0) return;
+    const bool supplement=reuse==2;
+    if(reuse!=0 && !supplement) return;
     std::vector<xc::ps5::full::Program> programs;
     if(!xc::ps5::full::read(dir,programs)) {
         NXLOG_W("package","shader parts invalid manifest");
         return;
     }
+    work.supplement=supplement;
     work.compiling=true;
-    NXLOG_I("package","shader parts reuse=0 groups=%u singles=%u modules=%u jobs=%u",groups,singles,modules,jobs);
+    NXLOG_I("package","shader parts reuse=0 groups=%u singles=%u modules=%u jobs=%u supplement=%d",groups,singles,modules,jobs,int(supplement));
     std::atomic<unsigned> failed{};
-    unsigned pre=0,fs=0,cs=0;
+    unsigned pre=0,fs=0,cs=0,extra=0;
     {
         xc::ps5::full::Workers workers;
         NXLOG_I("package","shader workers=%u singles_workers=%u persistent=1",workers.size(),std::min(2u,workers.size()));
@@ -92,7 +110,7 @@ void xc_prepare_all(xc::ps5::full::Work& work) {
                     unsigned i=next++;
                     if(i>=end) return;
                     bool ok=false;
-                    try { ok=parts.build(programs[i]); } catch(...) {}
+                    try { ok=parts.build(programs[i],supplement); } catch(...) {}
                     if(!ok && failed++<4) NXLOG_W("package","shader part failed job=%u",i);
                     ++work.done;
                 }
@@ -101,6 +119,7 @@ void xc_prepare_all(xc::ps5::full::Work& work) {
             pre+=parts.vertex.load();
             fs+=parts.fragment.load();
             cs+=parts.compute.load();
+            extra+=parts.variants.load();
             // 本批没有未完成的句柄使用者。先清除所有指针键，再释放反射和中间代码。
             module_cache_clear();
             xc_drop_layouts();
@@ -117,13 +136,15 @@ void xc_prepare_all(xc::ps5::full::Work& work) {
             }
         }
     }
-    bool complete=!work.cancel && !failed && work.done==jobs && cs==33 && pre && fs;
+    const bool complete=!work.cancel && !failed && work.done==jobs && extra &&
+                        (supplement || (cs==33 && pre && fs));
+    NXLOG_I("package","shader variant pass supplement=%d built=%u complete=%d",int(supplement),extra,int(complete));
     std::vector<xc::ps5::full::Program>().swap(programs);
     const bool saved=complete && xc_save_parts(path);
     xc_release_parts();
     if(work.trim) work.trim();
-    if(saved && !work.cancel) {
-        const int restored=xc_start_parts(path,key,true);
+    if((saved || supplement) && !work.cancel) {
+        const int restored=xc_start_parts(path,key,true,saved?0:previous);
         NXLOG_I("package","shader parts compact restored=%d",restored);
     }
     NXLOG_I("package","shader parts finished=%d saved=%d cancelled=%d failed=%u elapsed_ms=%.0f",

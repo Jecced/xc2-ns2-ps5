@@ -38,4 +38,5 @@ cmake --build "$work" --parallel "${JOBS:-8}"
 ctest --test-dir "$work" --output-on-failure --no-tests=error
 if [[ ${XC_TEST_SHADERS:-0} == 1 ]]; then
     bash tests/shader_predicate.sh "$build" "$work"
+    python3 -B tests/vertex_input.py "$build/engine"
 fi

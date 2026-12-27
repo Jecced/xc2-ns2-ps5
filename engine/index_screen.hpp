@@ -199,7 +199,7 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
                         nxrt::log_flush();
                     }
                     if(work.compiling.load()) compact=false;
-                    v={"",stages,stages,ps5::full::fraction(done)*.9,1.,duration<double>(tick-start).count(),
+                    v={"",stages,stages,ps5::full::fraction(done,work.supplement.load())*.9,1.,duration<double>(tick-start).count(),
                        false,false,Step::parts,zh,done,ps5::full::jobs,duration<double>(tick-part_begin).count()};
                     present();
                     std::this_thread::sleep_until(tick+milliseconds(33));
