@@ -2,6 +2,65 @@
 """保持原有 GPU 资源生命周期。按提交携带采样，不跨帧猜测等待归属。"""
 
 
+def submit(s, once):
+    """PS5 的自动模式保留首包，合并演出及慢提交期间已排队的后续命令。"""
+    s = '#include "submit_policy.hpp"\n#include "scene.hpp"\n' + s
+    s = once(s, '    uint32_t batch_max = 1;', '''    uint32_t batch_max = 1;
+    xc::ps5::SubmitPolicy xc_submit;''')
+    s = once(s, '        if (b == "auto") b = wine ? "frame" : "1";', '''        gp->xc_submit.automatic=b=="auto";
+        if (gp->xc_submit.automatic) b = std::to_string(xc::ps5::SubmitPolicy::limit);''')
+    s = once(s, '(wine ? "auto, Wine" : "auto, not Wine")', '"PS5 auto, bounded"')
+    s = once(s, '        HMODULE nt = GetModuleHandleW(L"ntdll.dll");\n        const bool wine = nt && GetProcAddress(nt, "wine_get_version");', '')
+    s = once(s, '    if (!g->frame_batch || serial <= g->flushed_pub.load()) return;', '''
+    if ((!g->frame_batch && !g->xc_submit.automatic) || serial<=g->flushed_pub.load()) return;''')
+    s = once(s, '        if (g->batch.size() >= g->batch_max) flush_batch();', '''
+        if (g->xc_submit.automatic ?
+            g->xc_submit.dispatch(unsigned(g->batch.size()),xc::ps5::in_event.load(std::memory_order_relaxed),
+                                  g->flush_wanted.load()) :
+            g->batch.size()>=g->batch_max) flush_batch();''')
+    # 复用热路径的存储。仍由原有逻辑构造前导命令、等待项和末尾的时间线信号。
+    s = once(s, '    std::vector<Slot*> batch;', '''    std::vector<Slot*> batch;
+    std::vector<VkCommandBufferSubmitInfo> xc_submit_info;''')
+    s = once(s, '''    std::vector<VkCommandBufferSubmitInfo> cbi;
+    cbi.reserve(g->batch.size() * 2);''', '''    auto& cbi=g->xc_submit_info;
+    cbi.clear();
+    cbi.reserve(g->batch.size()*2);''')
+    s = once(s, '''        nxrt::hitch_phase_add(nxrt::kHpRenderLockWait, nxrt::hitch_ticks() - tl);
+        r = vkQueueSubmit2(g->dev->queue(), 1, &si, VK_NULL_HANDLE);''', '''        const auto locked=nxrt::hitch_ticks();
+        nxrt::hitch_phase_add(nxrt::kHpRenderLockWait,locked-tl);
+        const auto begun=std::chrono::steady_clock::now();
+        r = vkQueueSubmit2(g->dev->queue(), 1, &si, VK_NULL_HANDLE);
+        if(g->xc_submit.automatic) {
+            const auto spent=std::chrono::steady_clock::now()-begun;
+            g->xc_submit.submitted(unsigned(g->batch.size()),
+                unsigned(std::chrono::duration_cast<std::chrono::microseconds>(begun-xc_lock_begin).count()),
+                unsigned(std::chrono::duration_cast<std::chrono::microseconds>(spent).count()));
+        }''')
+    s = once(s, '''        const uint64_t tl = nxrt::hitch_ticks();
+        std::lock_guard<std::mutex> lk(g->dev->queue_mutex());
+        const auto locked''', '''        const auto xc_lock_begin=std::chrono::steady_clock::now();
+        const uint64_t tl = nxrt::hitch_ticks();
+        std::lock_guard<std::mutex> lk(g->dev->queue_mutex());
+        const auto locked''')
+    # 在获取交换链图像之前交付尾包。显式 frame 模式仍由上游在送显时合并。
+    s = once(s, 'void submit_recorded() {', '''static void xc_submit_before_present() {
+    auto& policy=g->xc_submit;
+    if(!policy.automatic) return;
+    flush_batch();
+    if(policy.present()) {
+        NXLOG_I(kTag,"submit window frames=%u records=%u calls=%u largest=%u slow=%u max_lock_us=%u max_driver_us=%u",
+                policy.frames,policy.records,policy.calls,policy.largest,policy.slow,policy.max_lock,policy.max_driver);
+        policy.reported();
+    }
+}
+
+void submit_recorded() {''')
+    for args in ('window, index', 'keep.get(), index', 'keep.get(), index, true'):
+        line = f'            present_on_render_thread({args});'
+        s = once(s, line, '            xc_submit_before_present();\n' + line)
+    return s
+
+
 def sync(name, s, once, developer=False):
     s = '#include "gpu_wait.hpp"\n' + s
     if name == "api_device.cpp":
@@ -15,6 +74,7 @@ def sync(name, s, once, developer=False):
         const auto us=std::chrono::duration_cast<std::chrono::microseconds>(GuestNvnProf::clk::now()-wait_begin).count();
         xc::ps5::pending_slot={w,slot,slot_serial && wait_on ? uint64_t(us) : 0};
     }""")
+    s = submit(s, once)
     s = once(s, """    if (v > g->completed.load()) g->completed.store(v);
     return g->completed.load();""", "    return xc::ps5::publish_completed(g->completed,v);")
     # serial_done 返回 false 前已经请求刷新。保留等待后的异常计数器检查。

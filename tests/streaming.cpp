@@ -1,12 +1,33 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../engine/upload_budget.hpp"
 #include "../engine/gpu_wait.hpp"
+#include "../engine/submit_policy.hpp"
 #include "../engine/first_use.hpp"
 #include <cassert>
 #include <deque>
 #include <array>
 using namespace xc::ps5;
 int main() {
+    SubmitPolicy q;
+    q.automatic=true;
+    assert(q.dispatch(1,true,false));
+    q.submitted(1,10000,80);
+    assert(q.dispatch(1,false,false) && !q.dispatch(1,true,false));
+    assert(q.dispatch(2,true,true) && q.dispatch(4,true,false));
+    q.submitted(4,0,11000);
+    assert(!q.dispatch(2,false,false) && q.dispatch(2,false,true));
+    assert(!q.present() && q.slow==1 && q.dispatch(1,false,false));
+    for(unsigned i=0;i<8;i++) {
+        q.submitted(1,0,50);
+        assert(!q.dispatch(2,false,false));
+        q.present();
+    }
+    q.submitted(1,0,50);
+    assert(q.dispatch(1,false,false));
+    assert(q.records==14 && q.calls==11 && q.max_driver==11000 && q.max_lock==10000);
+    q.reported();
+    assert(q.records==0 && q.slow==0 && q.automatic);
+    for(unsigned i=1;i<=300;i++) assert(q.present()==(i==300));
     static_assert(use_parts(false,true,true,true));
     static_assert(!use_parts(true,true,true,true) && !use_parts(false,true,false,true));
     static_assert(!use_parts(false,false,true,true) && !use_parts(false,true,true,false));
