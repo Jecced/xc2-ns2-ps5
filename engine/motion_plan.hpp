@@ -12,6 +12,8 @@ struct MotionPlan {
     unsigned pending{},previous{},current{};
     int64_t last{};
     double phase{},carry{},mean{};
+    // 主循环一度停止时已经错过的时间，不能再算成显示队列欠下的帧。
+    double late{};
     bool saturated{};
     double threshold=.68;
 
@@ -51,23 +53,33 @@ struct MotionPlan {
             wait_us=-1;
         }
         if (period_ns<16660000 || period_ns>16730000 ||
-            !(elapsed>=.003f && elapsed<.0415f) ||
-            !(filtered>=.003f && filtered<.0415f)) {
+            (!last && elapsed>=.0415f) ||
+            !(elapsed>=.003f && elapsed<.0665f) ||
+            !(filtered>=.003f && filtered<.0665f)) {
             reset();
             return filtered;
         }
         last=period_ns;
         const double tick=period_ns*1e-9;
-        // 4K 常见的 45 到 52 帧仍按同一个计划处理。瞬时 33 到 41 毫秒的
-        // 波动保留队列。双步过密时单步无法摊完时间差，按时间调度，恢复后再接管。
+        // 4K 常见的 45 到 52 帧仍按同一个计划处理。双步过密时单步
+        // 无法摊完时间差，按时间调度，恢复后再接管。
         if (!mean) mean=tick;
         mean+=(elapsed-mean)/48;
         saturated=mean>tick*(saturated ? 1.50 : 1.65);
-        const double due=phase+carry+elapsed;
+        // 约 40 毫秒的等待可能漏过两个刷新点。把额外耗时和正常节奏分开，
+        // 避免紧接着连续申请多组图像，导致渲染线程越等越久。
+        double adjusted=elapsed;
+        if (!saturated && elapsed>=.0415f) {
+            const double lost=tick*std::clamp(int((elapsed-mean)/tick+.5),1,3);
+            if (late+lost>4*tick) return bypass(elapsed,filtered,phase+carry+elapsed,1.8*tick);
+            late+=lost;
+            adjusted-=lost;
+        }
+        const double due=phase+carry+adjusted;
         const double limit=1.8*tick;
         if (saturated) return bypass(elapsed,filtered,due,limit);
         // 直接使用真实耗时判断下一张图要跨几个刷新点。把时间离散化的余数留给后续帧。
-        phase+=elapsed-tick;
+        phase+=adjusted-tick;
         observe(wait_us);
         const bool pair=phase>=tick*threshold;
         if (pair) phase-=tick;
@@ -77,10 +89,14 @@ struct MotionPlan {
         }
         // 过于接近 1/30 会让一部分双步视图只前进半步。把短少的部分分摊回单帧。
         const double repayment=carry>.001 ? .00125 : .0003;
-        const float applied=pair ? .03275f : float(tick+std::clamp(carry,-.0003,repayment));
-        carry+=(pair?2:1)*tick-applied;
-        if (carry<-.004 || carry>.004 || due-applied<-limit || due-applied>limit)
-            return bypass(elapsed,filtered,due,limit);
+        const double correction=std::clamp(carry,-.0003,repayment);
+        // 只给单步缓慢补回时间。每步总校正仍不超过 1.25 毫秒。
+        const double bonus=pair ? 0 : std::min({late,.00055,.00125-correction});
+        const float applied=pair ? .03275f : float(tick+correction+bonus);
+        carry+=(pair?2:1)*tick-applied+bonus;
+        if (carry<-.004 || carry>.004 || due+bonus-applied<-limit || due+bonus-applied>limit)
+            return bypass(float(adjusted),filtered,due,limit);
+        late-=bonus;
         schedule(pair?2:1);
         return applied;
     }

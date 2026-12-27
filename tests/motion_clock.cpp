@@ -169,6 +169,55 @@ int main() {
         plan.advance(.018f,c.advance(.018f,true),refresh);
         assert(plan.current==second && plan.pending);
     }
+    // 模拟主线程在场景不变时停顿一小段。连续画面已经包含之前的步长，
+    // 必须按原顺序送出。持续超载或真正的暂停仍应退出。
+    for (float spike : {.0495f,.0558f,.0572f,.065f}) {
+        for (int wait : {0,2000,11000}) {
+            c.reset();
+            plan.reset();
+            raw=applied=0;
+            int feedback=-1;
+            for (int i=0;i<120000;++i) {
+                unsigned previous=plan.previous;
+                float t=i%200==75 ? spike : (i%2?.0214f:.0179f);
+                float dt=plan.advance(t,c.advance(t,true),refresh,feedback);
+                feedback=plan.current==2 ? wait : -1;
+                assert(plan.pending && plan.current==previous);
+                assert(plan.late>=0 && plan.late<=4*tick);
+                assert(dt>=.016f && dt<=.03275f);
+                raw+=t;
+                applied+=dt;
+                assert(std::abs(applied-raw)<4.86*tick);
+                assert(std::abs(applied-raw+plan.phase+plan.carry+plan.late)<1e-6);
+                if (i%200==195) assert(std::abs(applied-raw)<1.8*tick);
+            }
+        }
+    }
+    // 离开场景会丢弃旧时间差。首帧尚无连续视图，不能追补暂停期间的缺口。
+    plan.reset();
+    assert(plan.advance(.056f,.056f,refresh)==.056f && !plan.late);
+    for (int i=0;i<30;++i) plan.advance(.020f,.020f,refresh);
+    plan.advance(.056f,.056f,refresh);
+    assert(plan.late>0);
+    plan.advance(.020f,.020f,0);
+    assert(!plan.late && !plan.previous && !plan.pending && !plan.current);
+    assert(plan.advance(.052f,.052f,refresh)==.052f && !plan.late);
+    // 连续过载时限制待回收的总量。减负和恢复正常节奏后必须能重新接管。
+    for (int freq : {4,24,200}) {
+        plan.reset();
+        c.reset();
+        raw=applied=0;
+        for (int i=0;i<120000;++i) {
+            float t=i<119000 && i%freq==2 ? .056f : (i%2?.0214f:.0179f);
+            float dt=plan.advance(t,c.advance(t,true),refresh);
+            raw+=t;
+            applied+=dt;
+            assert(plan.late>=0 && plan.late<=4*tick);
+            assert(std::abs(raw-applied)<5.81*tick);
+            if (i>=119500) assert(plan.current && !plan.late && !plan.saturated);
+        }
+        assert(std::abs(raw-applied)<1.8*tick);
+    }
     // 在负载边界来回波动时不要反复改变调度。高负载时只沿用滤波和原有自适应送显。
     plan.reset();
     for (int i=0;i<300;++i) {
@@ -227,7 +276,7 @@ int main() {
     for (auto hz : {0,8333333,20000000,33333333}) {
         assert(plan.advance(.023f,.018f,hz)==.018f && !plan.current);
     }
-    for (float v : {0.f,-.02f,.001f,.042f,.5f,std::numeric_limits<float>::quiet_NaN()}) {
+    for (float v : {0.f,-.02f,.001f,.067f,.5f,std::numeric_limits<float>::quiet_NaN()}) {
         for(int i=0;i<4;i++) plan.advance(.022f,.020f,refresh);
         assert(plan.current);
         assert(plan.advance(v,.021f,refresh)==.021f && !plan.current);
