@@ -53,13 +53,15 @@ void draw_sidebar(const char* const* tabs) const {
         }
         label(76,y-12,24,current?ink:bright,tabs[i]);
     }
-    pen->AddLine(pt(30,height-186),pt(224,height-186),IM_COL32(56,83,106,210),u);
-    label(32,height-155,20,accent,"L1 / R1");
-    label(120,height-155,20,muted,tr("切换页面","Tabs"));
-    label(32,height-110,22,bright,"×");
-    label(76,height-109,20,muted,tr("确认","Select"));
-    label(32,height-67,22,bright,"○");
-    label(76,height-66,20,muted,tr("返回","Back"));
+    pen->AddLine(pt(30,height-221),pt(224,height-221),IM_COL32(56,83,106,210),u);
+    label(32,height-193,20,accent,"L1 / R1");
+    label(120,height-193,20,muted,tr("切换页面","Tabs"));
+    label(32,height-150,20,bright,"<   >");
+    label(100,height-150,20,muted,tr("调整选项","Adjust"));
+    label(32,height-108,22,bright,"×");
+    label(100,height-107,20,muted,tr("列表 / 确认","List / OK"));
+    label(32,height-65,22,bright,"○");
+    label(100,height-64,20,muted,tr("返回","Back"));
 }
 void group_title(const char* name,const char* note=nullptr) {
     ImGui::Spacing();
@@ -72,25 +74,58 @@ void group_title(const char* name,const char* note=nullptr) {
     ImGui::Separator();
 }
 
-// 同行单选用方向键移动，确认后才修改当前值。长列表按列对齐，避免遮住相邻行。
-bool choices(const char* label,int* current,const char* const* names,int count,
-             int columns=0,bool focus_current=false) {
-    const int cols=columns?columns:count;
-    const float x=ImGui::GetCursorPosX();
-    const float offset=columns?0.f:230.f*ui_scale;
-    const float step=(ImGui::GetContentRegionAvail().x-offset)/cols;
-    if (!columns) {
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextDisabled("%s",label);
+// 每行只有一个焦点。左右单步切换，按确认可直接从列表选择，浏览时不写设置。
+template<int N>
+bool choices(const char* label,int* current,const char* const (&names)[N],bool focus=false) {
+    static_assert(N>=2);
+    const int original=(*current>=0 && *current<N)?*current:0;
+    int selected=original;
+    const auto id=std::string("##")+label;
+    if (focus) ImGui::SetKeyboardFocusHere();
+    const float u=ui_scale;
+    ImGui::PushStyleColor(ImGuiCol_Button,ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered,ImVec4(.11f,.32f,.41f,1.f));
+    const bool open=ImGui::Button(id.c_str(),{-1,44*u});
+    ImGui::PopStyleColor(2);
+    const auto a=ImGui::GetItemRectMin(), b=ImGui::GetItemRectMax();
+    const bool focused=ImGui::IsItemFocused();
+    if (open) ImGui::OpenPopup(label);
+    if (focused && !ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup) &&
+        !ImGui::IsKeyDown(ImGuiKey_GamepadDpadUp) && !ImGui::IsKeyDown(ImGuiKey_GamepadDpadDown)) {
+        const int dir=int(ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight,false))-
+                      int(ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft,false));
+        selected=(original+dir+N)%N;
     }
-    int selected=*current;
-    for (int i=0;i<count;++i) {
-        if (i%cols || (!i && !columns)) ImGui::SameLine(x+offset+step*(i%cols));
-        if (focus_current && i==*current) ImGui::SetKeyboardFocusHere();
-        const auto id=std::string(names[i])+"###"+label+"-"+std::to_string(i);
-        if (ImGui::RadioButton(id.c_str(),*current==i)) selected=i;
+    auto* pen=ImGui::GetWindowDrawList();
+    const float cy=(a.y+b.y)*.5f, y=cy-ImGui::GetFontSize()*.5f;
+    const auto text=ImGui::GetColorU32(ImGuiCol_Text);
+    const auto accent=ImGui::GetColorU32(ImGuiCol_CheckMark);
+    pen->AddText({a.x+16*u,y},text,label);
+    const char* value=names[original];
+    pen->AddText({b.x-242*u-ImGui::CalcTextSize(value).x*.5f,y},accent,value);
+    if (focused) {
+        for (int side : {-1,1}) {
+            const float x=b.x-(242-218*side)*u;
+            pen->AddLine({x-6*side*u,cy-7*u},{x,cy},text,2*u);
+            pen->AddLine({x,cy},{x-6*side*u,cy+7*u},text,2*u);
+        }
     }
-    if (selected==*current) return false;
+    const auto screen=ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowPos({screen.x*.5f,screen.y*.5f},ImGuiCond_Always,{.5f,.5f});
+    ImGui::SetNextWindowSize({580*u,0},ImGuiCond_Always);
+    if (ImGui::BeginPopupModal(label,nullptr,ImGuiWindowFlags_AlwaysAutoResize |
+            ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::TextColored({.40f,.89f,.83f,1.f},"%s",label);
+        ImGui::Separator();
+        const bool back=ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight,false);
+        for (int i=0;i<N;++i) {
+            if (ImGui::Selectable(names[i],i==original,0,{0,32*u}) && !back) selected=i;
+            if (i==original) ImGui::SetItemDefaultFocus();
+        }
+        if (back) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+    if (selected==original) return false;
     *current=selected;
     return true;
 }

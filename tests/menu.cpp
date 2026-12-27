@@ -153,20 +153,25 @@ int main(int argc,char** argv) {
     auto right=ImGuiKey_GamepadDpadRight, left=ImGuiKey_GamepadDpadLeft;
     auto down=ImGuiKey_GamepadDpadDown, press=ImGuiKey_GamepadFaceDown;
     frame();frame();frame();
-    tap(right);tap(press);
+    // 单步切换不需要按确认，摇杆持续推到一侧也只提交一次。
+    io.AddKeyEvent(right,true);
+    for (int i=0;i<45;++i) frame();
+    io.AddKeyEvent(right,false);frame();frame();
     assert(xc::ps5::method==1 && ini.at("ps5.framegen")=="1");
-    tap(right);tap(press);
+    tap(right);
     assert(xc::ps5::method==2 && ini.at("ps5.framegen")=="2");
-    tap(left);tap(left);tap(press);
+    tap(right);
     assert(!xc::ps5::method);
-    tap(down);tap(press);
+    tap(left);assert(xc::ps5::method==2);
+    tap(right);assert(!xc::ps5::method);
+    tap(down);tap(right);
     assert(!s.hud_pos && ini.at("ps5.fps_hud_pos")=="0");
-    tap(right);tap(press);
+    tap(right);
     assert(s.hud_pos==1 && s.compact_hud && ini.at("ps5.compact_hud")=="true");
-    tap(right);tap(press);
+    tap(right);
     assert(!s.compact_hud && s.hud_pos==1);
     writable=false;
-    tap(left);tap(press);
+    tap(left);
     assert(!s.compact_hud && s.hud_pos==1 && ini.at("ps5.compact_hud")=="false");
     writable=true;
     auto focus=[&](const char* label) {
@@ -176,31 +181,26 @@ int main(int argc,char** argv) {
         if(GImGui->NavId!=window->GetID(label)) fprintf(stderr,"missing: %s\n",label);
         assert(GImGui->NavId==window->GetID(label));
     };
-    auto choose=[&](const char* label,int target,int count,int cols=0) {
-        auto* window=ImGui::FindWindowByName(s.tr("异度之刃 2   /   PS5 设置","Xenoblade Chronicles 2   /   PS5 Settings"));
-        auto index=[&] {
-            for (int i=0;i<count;++i) {
-                auto name=std::string("###")+label+"-"+std::to_string(i);
-                if (GImGui->NavId==window->GetID(name.c_str())) return i;
-            }
-            return -1;
-        };
-        if (!cols) cols=count;
-        for (int i=0;i<18 && index()<0;++i) tap(down);
-        if (index()<0) fprintf(stderr,"radio missing: %s\n",label);
-        assert(index()>=0);
-        for (int i=0;i<5 && index()/cols!=target/cols;++i)
-            tap(index()/cols<target/cols?down:ImGuiKey_GamepadDpadUp);
-        for (int i=0;i<5 && index()!=target;++i) tap(index()<target?right:left);
-        assert(index()==target);
+    auto choose=[&](const char* label,int from,int target) {
+        const auto row=std::string("##")+label;
+        focus(row.c_str());
+        const auto id=GImGui->NavId;
+        const auto old=ini;
+        tap(press);
+        auto* list=ImGui::FindWindowByName(label);
+        assert(list && list->Active && !list->ScrollMax.x && !list->ScrollMax.y);
+        assert(ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup));
+        for (int i=from;i!=target;i+=from<target?1:-1) tap(from<target?down:ImGuiKey_GamepadDpadUp);
+        assert(ini==old);
         tap(press);
         assert(!ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup));
+        assert(GImGui->NavId==id);
     };
     assert(!xc::ps5::landmark_hint);
-    choose(s.tr("导航模式","Guidance mode"),1,2);
+    choose(s.tr("导航模式","Guidance mode"),0,1);
     assert(xc::ps5::nav_mode==2 && ini.at("xc2.nav_mode")=="2");
     writable=false;
-    choose(s.tr("导航模式","Guidance mode"),0,2);
+    choose(s.tr("导航模式","Guidance mode"),1,0);
     assert(xc::ps5::nav_mode==2 && ini.at("xc2.nav_mode")=="2");
     writable=true;
     focus(s.tr("推荐传送地标","Fast travel hints"));tap(press);
@@ -237,15 +237,15 @@ int main(int argc,char** argv) {
     assert(!s.lead_one && ini.at("nvn.present_ahead")=="0");
     tap(prev);tap(next);
     tap(next);assert(s.page==2);
-    choose(s.tr("游戏按键布局","In-game layout"),2,4,2);
+    choose(s.tr("游戏按键布局","In-game layout"),0,2);
     assert(xc::ps5::layout==2 && ini.at("ps5.button_layout")=="2");
     xc::builtin::session.ready=true;
     tap(next);assert(s.page==3);
     focus(s.tr("战斗无敌（己方）","Party invincibility"));tap(press);
     assert(xc::builtin::session.protect);
-    choose(s.tr("经验倍率","EXP multiplier"),1,5);
+    choose(s.tr("经验倍率","EXP multiplier"),0,1);
     assert(xc::builtin::session.exp==2);
-    choose(s.tr("金钱倍率","Money multiplier"),2,5);
+    choose(s.tr("金钱倍率","Money multiplier"),0,2);
     assert(xc::builtin::session.money==4);
     focus(s.tr("关闭内置金手指","Disable built-in cheats"));tap(press);
     assert(!xc::builtin::session.protect && xc::builtin::session.exp==1 && xc::builtin::session.money==1);
@@ -256,7 +256,7 @@ int main(int argc,char** argv) {
     tap(prev);tap(prev);assert(s.page==1);
     auto up=ImGuiKey_GamepadDpadUp;
     auto temporal=[&](ImGuiKey direction) {
-        choose(s.tr("超分方式","Upscaling method"),xc::ps5::temporal_mode+(direction==down?1:-1),3);
+        choose(s.tr("超分方式","Upscaling method"),xc::ps5::temporal_mode,xc::ps5::temporal_mode+(direction==down?1:-1));
     };
     writable=false;
     temporal(down);
@@ -269,16 +269,16 @@ int main(int argc,char** argv) {
     assert(xc::ps5::temporal_mode==0 && ini.at("ps5.temporal_mode")=="0");
     temporal(down);
     assert(xc::ps5::temporal_mode==1 && xc::ps5::anti_ghost==2);
-    choose(s.tr("减少拖影","Ghosting reduction"),3,4);
+    choose(s.tr("减少拖影","Ghosting reduction"),2,3);
     assert(xc::ps5::anti_ghost==3 && ini.at("ps5.anti_ghost")=="3");
     writable=false;
-    choose(s.tr("减少拖影","Ghosting reduction"),2,4);
+    choose(s.tr("减少拖影","Ghosting reduction"),3,2);
     assert(xc::ps5::anti_ghost==3 && ini.at("ps5.anti_ghost")=="3");
     writable=true;
-    choose(s.tr("减少拖影","Ghosting reduction"),2,4);
+    choose(s.tr("减少拖影","Ghosting reduction"),3,2);
     assert(xc::ps5::anti_ghost==2 && ini.at("ps5.anti_ghost")=="2");
     auto choose_next=[&] {
-        choose(s.tr("渲染分辨率","Render resolution"),s.res_idx+1,4);
+        choose(s.tr("渲染分辨率","Render resolution"),s.res_idx,s.res_idx+1);
     };
     auto check=[&](int i,const char* cls,const char* width,const char* height) {
         assert(s.res_idx==i && xc::ps5::resolution_index()==i);
@@ -297,9 +297,9 @@ int main(int argc,char** argv) {
     check(0,"2","2560","1440");
     assert(s.visible);
     writable=false;
-    choose(s.tr("游戏帧率","Game frame rate"),1,3);
+    choose(s.tr("游戏帧率","Game frame rate"),0,1);
     assert(s.fps_idx==0 && !ini.count("xc2.fps"));
-    choose(s.tr("画面放大","Image upscaling"),1,2);
+    focus(s.tr("FSR 1 画面放大","FSR 1 upscaling"));tap(press);
     assert(s.upscale_idx==0 && !ini.count("upscale.mode"));
     s.old_sharp=67;s.old_volume=50;s.old_vibration=85;
     s.sharp_dirty=s.volume_dirty=s.vibration_dirty=true;
@@ -308,12 +308,19 @@ int main(int argc,char** argv) {
     assert(s.audio_vol==50 && nxrt::audio::gain==0.5f && xc::ps5::strength==85);
     tap(prev);tap(prev);assert(s.page==4);
     focus(s.tr("记录性能日志","Log performance"));
-    choose(s.tr("游戏语言","Game language"),1,12,3);assert(s.lang_idx==0);
+    const auto language=s.tr("游戏语言","Game language");
+    focus((std::string("##")+language).c_str());
+    const auto prior=ini;
+    tap(press);tap(down);tap(next);
+    assert(s.page==4 && ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup));
+    tap(ImGuiKey_GamepadFaceRight);
+    assert(!ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup) && s.visible && prior==ini);
+    choose(language,0,1);assert(s.lang_idx==0);
     writable=true;
     const bool original_ui=s.zh;
-    choose(s.tr("游戏语言","Game language"),10,12,3);
+    choose(language,0,10);
     assert(s.lang_idx==10 && ini.at("system.language")=="zh-Hans" && s.zh==original_ui);
-    choose(s.tr("游戏语言","Game language"),0,12,3);
+    choose(language,10,0);
     assert(!s.lang_idx && ini.at("system.language")=="auto");
     const auto reset=s.tr("恢复默认值","Restore defaults");
     auto open_reset=[&] {
@@ -391,6 +398,8 @@ int main(int argc,char** argv) {
     xc::ps5::method=2;
     xc::ps5::running_method=2;
     xc::ps5::status="界面分离";
+    s.hud_pos=1;s.compact_hud=false;
+    xc2::nav::set_enabled(true);
     xc::ps5::temporal_dirty=false;
     s.upscale_idx=1;
     xc::ps5::temporal_active=1;
@@ -410,7 +419,11 @@ int main(int argc,char** argv) {
             assert(win->ContentSize.x<=win->InnerRect.GetWidth()-2*win->WindowPadding.x+1);
             assert(!win->ScrollMax.y);
             if (i==4) {
-                // 来源行固定显示，且在两档字号下仍能稳定容纳整页。
+                choose(language,0,11);
+                assert(s.lang_idx==11);
+                choose(language,11,0);
+                assert(!s.lang_idx);
+                // 在各档字号下均应能容纳整页。
                 const float full=win->ContentSize.y;
                 frame();frame();
                 assert(win->ContentSize.y==full && !win->ScrollMax.y);

@@ -189,55 +189,36 @@ void draw_ps5_menu(const FrameInfo& f) {
         } else ImGui::TextDisabled("%s",tr("等待帧率数据","Waiting for FPS data"));
         const auto dims=fg::render_extent.load();
         if (dims) ImGui::TextDisabled(tr("渲染 %u × %u     输出 %u × %u","Render %u × %u     Output %u × %u"),unsigned(dims>>32),unsigned(dims),f.extent.width,f.extent.height);
-        group_title(tr("帧生成","Frame generation"));
-        const char* methods[]={tr("关闭##fg","Off##fg"),"MihawkGen",tr("小黄鸭 LSFG","LSFG")};
-        for (int i=0;i<3;i++) {
-            if (i) ImGui::SameLine((288+210*i)*ui_scale);
-            if (focus && fg::method==i) ImGui::SetKeyboardFocusHere();
-            if (ImGui::RadioButton(methods[i],fg::method==i) && fg::method!=i) {
-                bool ok=config_write("ps5","framegen",std::to_string(i));
-                if (ok) fg::method=i;
-                saved(ok);
-            }
-            if (fg::method==i) ImGui::SetItemDefaultFocus();
-        }
-        ImGui::BeginDisabled(!fg::method);
-        option(tr("自适应补帧至 60 FPS","Adaptive 60 FPS"),"adaptive",fg::adaptive);
-        ImGui::SameLine(610*ui_scale);
-        option(tr("低延迟模式","Low latency"),"low_latency",fg::low_latency);
-        ImGui::SameLine(930*ui_scale);
-        option(tr("分离游戏界面","Separate HUD"),"split_hud",fg::split_hud);
-        ImGui::EndDisabled();
+        group_title(tr("帧率与显示","Frame rate and display"));
+        const char* methods[]={tr("关闭","Off"),"MihawkGen",tr("小黄鸭 LSFG","LSFG")};
+        int method=fg::method;
+        if (choices(tr("帧生成","Frame generation"),&method,methods,focus) &&
+            save("ps5","framegen",std::to_string(method))) fg::method=method;
         if (fg::method) {
+            option(tr("自适应补帧至 60 FPS","Adaptive 60 FPS"),"adaptive",fg::adaptive);
+            ImGui::SameLine(610*ui_scale);
+            option(tr("低延迟模式","Low latency"),"low_latency",fg::low_latency);
+            ImGui::SameLine(930*ui_scale);
+            option(tr("分离游戏界面","Separate HUD"),"split_hud",fg::split_hud);
             const char* running=fg::running_method==2?tr("小黄鸭 LSFG","LSFG"):fg::running_method==1?"MihawkGen":tr("未启用","Off");
             ImGui::Text(tr("当前  %s    %s","Active  %s    %s"),running,local_status(fg::status));
         }
-        group_title(tr("性能显示","Performance overlay"));
-        const char* views[]={tr("关闭##hud","Off##hud"),tr("仅帧率","FPS only"),tr("详细信息","Detailed")};
-        const int mode=!hud_pos ? 0 : compact_hud ? 1 : 2;
-        for (int i=0;i<3;i++) {
-            if (i) ImGui::SameLine((288+210*i)*ui_scale);
-            if (ImGui::RadioButton(views[i],mode==i) && mode!=i) {
-                const int pos=i?last_hud_pos:0;
-                const bool compact=i?i==1:compact_hud;
-                bool ok=config_write_keys("ps5",{{"fps_hud_pos",std::to_string(pos)},
-                                                 {"compact_hud",compact?"true":"false"}});
-                if (ok) { hud_pos=pos; compact_hud=compact; }
-                saved(ok);
-            }
-        }
-        if (hud_pos && !compact_hud) {
-            ImGui::SameLine(930*ui_scale);
-            option(tr("显示帧时间","Frame time"),"show_frametime",show_frametime);
+        const char* views[]={tr("关闭","Off"),tr("仅帧率","FPS only"),tr("详细信息","Detailed")};
+        int mode=!hud_pos ? 0 : compact_hud ? 1 : 2;
+        if (choices(tr("性能显示","Performance overlay"),&mode,views)) {
+            const int pos=mode?last_hud_pos:0;
+            const bool compact=mode?mode==1:compact_hud;
+            bool ok=config_write_keys("ps5",{{"fps_hud_pos",std::to_string(pos)},
+                                             {"compact_hud",compact?"true":"false"}});
+            if (ok) { hud_pos=pos; compact_hud=compact; }
+            saved(ok);
         }
         if (hud_pos) {
             const char* positions[]={tr("左上","Top left"),tr("顶部居中","Top middle"),tr("右上","Top right"),tr("左下","Lower left"),tr("右下","Lower right")};
             int pos=hud_pos-1;
-            if (choices(tr("显示位置","Position"),&pos,positions,5)) {
-                bool ok=config_write("ps5","fps_hud_pos",std::to_string(pos+1));
-                if (ok) last_hud_pos=hud_pos=pos+1;
-                saved(ok);
-            }
+            if (choices(tr("显示位置","Position"),&pos,positions) &&
+                save("ps5","fps_hud_pos",std::to_string(pos+1))) last_hud_pos=hud_pos=pos+1;
+            if (!compact_hud) option(tr("显示帧时间","Frame time"),"show_frametime",show_frametime);
         }
         group_title(tr("任务导航","Quest guidance"),
                     tr("移植自 GitHub   weile10000/xc2-ns2-recomp","Ported from GitHub   weile10000/xc2-ns2-recomp"));
@@ -247,28 +228,27 @@ void draw_ps5_menu(const FrameInfo& f) {
         }
         ImGui::SameLine(518*ui_scale);
         ImGui::TextDisabled("%s",tr("游戏中按 R1 + 触摸板或 L1 + 触摸板切换","Toggle with R1 + Touchpad or L1 + Touchpad"));
-        ImGui::BeginDisabled(!navigation);
-        int nav_style=fg::route_available?fg::nav_mode.load()-1:0;
-        const char* nav_styles[]={tr("仅目标标记","Marker only"),tr("目标标记和地面引导线","Marker and route")};
-        if (choices(tr("导航模式","Guidance mode"),&nav_style,nav_styles,fg::route_available?2:1) &&
-            save("xc2","nav_mode",std::to_string(nav_style+1))) {
-            fg::nav_mode=nav_style+1;
+        if (navigation) {
+            if (fg::route_available) {
+                int nav_style=fg::nav_mode.load()-1;
+                const char* nav_styles[]={tr("仅目标标记","Marker only"),tr("目标标记和地面引导线","Marker and route")};
+                if (choices(tr("导航模式","Guidance mode"),&nav_style,nav_styles) &&
+                    save("xc2","nav_mode",std::to_string(nav_style+1))) fg::nav_mode=nav_style+1;
+            } else ImGui::TextDisabled("%s",tr("当前仅支持目标标记","Only markers are available."));
+            option(tr("推荐传送地标","Fast travel hints"),"landmark_hint",fg::landmark_hint);
+            ImGui::SameLine(518*ui_scale);
+            ImGui::TextDisabled("%s",tr("在距离下方显示附近的传送点","Show a nearby landmark below the distance."));
+            option(tr("顶部导航提示","Guidance banner"),"nav_banner",fg::nav_banner);
+            ImGui::SameLine(518*ui_scale);
+            ImGui::TextDisabled("%s",tr("显示进场和跨地图提示","Show area and destination hints."));
         }
-        if (!fg::route_available) ImGui::TextDisabled("%s",tr("当前仅支持目标标记","Only markers are available."));
-        option(tr("推荐传送地标","Fast travel hints"),"landmark_hint",fg::landmark_hint);
-        ImGui::SameLine(518*ui_scale);
-        ImGui::TextDisabled("%s",tr("在距离下方显示附近的传送点","Show a nearby landmark below the distance."));
-        option(tr("顶部导航提示","Guidance banner"),"nav_banner",fg::nav_banner);
-        ImGui::SameLine(518*ui_scale);
-        ImGui::TextDisabled("%s",tr("显示进场和跨地图提示","Show area and destination hints."));
-        ImGui::EndDisabled();
         if (ImGui::Button(tr("返回游戏","Resume"),{-1,0})) visible.store(false,std::memory_order_release);
         }
         if (page==2) {
             group_title(tr("按键布局","Button layout"));
             const char* layouts[]={tr("自动（沿用原设置）","Auto"),tr("PS5 位置  × 确认","PS5 layout    × confirm"),tr("任天堂位置  ○ 确认，PS 图标","Nintendo    ○ confirm, PS icons"),tr("任天堂位置  ○ 确认，ABXY 图标","Nintendo    ○ confirm, ABXY icons")};
             int layout=fg::layout.load();
-            if (choices(tr("游戏按键布局","In-game layout"),&layout,layouts,4,2,focus)) {
+            if (choices(tr("游戏按键布局","In-game layout"),&layout,layouts,focus)) {
                 bool ok=config_write("ps5","button_layout",std::to_string(layout));
                 if (ok) fg::layout=layout;
                 saved(ok);
@@ -309,7 +289,7 @@ void draw_ps5_menu(const FrameInfo& f) {
                     int index=0;
                     const unsigned current=factor.load();
                     for (int i=1;i<5;i++) if (xc::builtin::factors[i]==current) index=i;
-                    if (choices(label,&index,labels,5)) factor=xc::builtin::factors[index];
+                    if (choices(label,&index,labels)) factor=xc::builtin::factors[index];
                 };
                 multiplier(tr("经验倍率","EXP multiplier"),builtin.exp);
                 multiplier(tr("金钱倍率","Money multiplier"),builtin.money);
@@ -349,13 +329,13 @@ void draw_ps5_menu(const FrameInfo& f) {
             const char* modes[]={tr("关闭（双线性）","Off (Bilinear)"),"TAAU","FSR 3.1.4"};
             const char* levels[]={tr("原版","Original"),tr("低","Low"),tr("中","Medium"),tr("高","High")};
             int mode=fg::temporal_mode.load(),level=fg::anti_ghost.load();
-            if (choices(tr("超分方式","Upscaling method"),&mode,modes,IM_ARRAYSIZE(modes),0,focus)) {
+            if (choices(tr("超分方式","Upscaling method"),&mode,modes,focus)) {
                 bool ok=config_write("ps5","temporal_mode",std::to_string(mode));
                 if (ok) fg::select_temporal(mode,level);
                 else mode=fg::temporal_mode.load();
                 saved(ok);
             }
-            if (mode==1 && choices(tr("减少拖影","Ghosting reduction"),&level,levels,IM_ARRAYSIZE(levels))) {
+            if (mode==1 && choices(tr("减少拖影","Ghosting reduction"),&level,levels)) {
                 bool ok=config_write("ps5","anti_ghost",std::to_string(level));
                 if (ok) fg::select_temporal(mode,level);
                 saved(ok);
@@ -371,14 +351,14 @@ void draw_ps5_menu(const FrameInfo& f) {
             const char* dims[]={"1440p","1800p",tr("原生 4K","Native 4K"),tr("自动","Auto")};
             static_assert(IM_ARRAYSIZE(dims)==fg::automatic+1);
             int selected=res_idx;
-            if (choices(tr("渲染分辨率","Render resolution"),&selected,dims,IM_ARRAYSIZE(dims))) {
+            if (choices(tr("渲染分辨率","Render resolution"),&selected,dims)) {
                 bool ok=fg::save_resolution(selected);
                 if (ok) res_idx=selected;
                 saved(ok,true);
             }
             const char* rates[]={"30 FPS","60 FPS",tr("默认","Default")};
             int fps=fps_idx;
-            if (choices(tr("游戏帧率","Game frame rate"),&fps,rates,3) &&
+            if (choices(tr("游戏帧率","Game frame rate"),&fps,rates) &&
                 save("xc2","fps",fps==2?"0":fps?"60":"30",true)) fps_idx=fps;
             bool lead=lead_one;
             if (ImGui::Checkbox(tr("提前提交一帧（实验）","Submit one frame ahead (experimental)"),&lead)) {
@@ -389,29 +369,27 @@ void draw_ps5_menu(const FrameInfo& f) {
             }
             ImGui::TextDisabled("%s",tr("可减少等待。画面闪烁或模型异常时请关闭。","May reduce stalls. Turn off if you see flicker or distorted models."));
             group_title(tr("输出缩放","Output scaling"));
-            const char* scales[]={tr("关闭","Off"),"FSR 1"};
-            int spatial=upscale_idx;
-            if (choices(tr("画面放大","Image upscaling"),&spatial,scales,2) &&
+            bool spatial=upscale_idx!=0;
+            if (ImGui::Checkbox(tr("FSR 1 画面放大","FSR 1 upscaling"),&spatial) &&
                 save("upscale","mode",spatial?"fsr1":"off")) {
                 upscale_idx=spatial;
                 auto es=nxrt::extras::settings();
                 es.upscale.mode=upscale_idx?nxrt::extras::UpscaleMode::Fsr1:nxrt::extras::UpscaleMode::Off;
                 nxrt::extras::set_settings(es);
             }
-            if (upscale_idx)
+            if (upscale_idx) {
                 ImGui::TextDisabled("%s",fg::clock_ms()-fg::spatial_last_ms.load()<1000
-                    ? tr("FSR 1 正在放大画面","FSR 1 is active.") : tr("仅在输出分辨率更高时启用 FSR 1。","FSR 1 runs only when upscaling is needed."));
-            int sharp=sharp_pct;
-            ImGui::BeginDisabled(!upscale_idx);
-            if (percent(tr("锐化强度","Sharpness"),&sharp)) {
-                if (!sharp_dirty) old_sharp=sharp_pct;
-                sharp_pct=sharp;
-                auto es=nxrt::extras::settings();
-                es.upscale.sharpness=sharp_pct/100.;
-                nxrt::extras::set_settings(es);
-                sharp_dirty=true;
+                        ? tr("FSR 1 正在放大画面","FSR 1 is active.") : tr("仅在输出分辨率更高时启用 FSR 1。","FSR 1 runs only when upscaling is needed."));
+                int sharp=sharp_pct;
+                if (percent(tr("锐化强度","Sharpness"),&sharp)) {
+                    if (!sharp_dirty) old_sharp=sharp_pct;
+                    sharp_pct=sharp;
+                    auto es=nxrt::extras::settings();
+                    es.upscale.sharpness=sharp_pct/100.;
+                    nxrt::extras::set_settings(es);
+                    sharp_dirty=true;
+                }
             }
-            ImGui::EndDisabled();
             if (sharp_dirty && !ImGui::IsItemActive()) flush_sliders();
         }
         if (page==4) {
@@ -426,7 +404,7 @@ void draw_ps5_menu(const FrameInfo& f) {
             if (ImGui::Checkbox(tr("详细调试日志","Detailed debug logs"),&detail) &&
                 save("ps5","detailed_log",detail?"true":"false",true)) detailed_log=detail;
             ImGui::TextDisabled("%s",tr("详细日志重启后生效。","Restart to apply detailed logging."));
-            group_title(tr("声音","Audio"));
+            group_title(tr("声音与语言","Audio and language"));
             int volume=audio_vol;
             if (percent(tr("主音量","Master volume"),&volume)) {
                 if (!volume_dirty) old_volume=audio_vol;
@@ -437,10 +415,11 @@ void draw_ps5_menu(const FrameInfo& f) {
             if (volume_dirty && !ImGui::IsItemActive()) flush_sliders();
             const char* langs[]={tr("自动","Auto"),tr("西班牙语（拉美）","Spanish (Latin America)"),tr("西班牙语（西班牙）","Spanish (Spain)"),tr("英语（美国）","English (US)"),tr("英语（英国）","English (UK)"),
                                  tr("法语","French"),tr("德语","German"),tr("意大利语","Italian"),tr("日语","Japanese"),tr("韩语","Korean"),tr("简体中文","Simplified Chinese"),tr("繁体中文","Traditional Chinese")};
-            group_title(tr("游戏语言","Game language"),tr("重启后生效","Restart required"));
             int lang=lang_idx;
-            if (choices(tr("游戏语言","Game language"),&lang,langs,12,3) &&
+            if (choices(tr("游戏语言","Game language"),&lang,langs) &&
                 save("system","language",language_keys[lang],true)) lang_idx=lang;
+            ImGui::TextDisabled("%s",tr("游戏语言重启后生效。","Restart to apply the game language."));
+            ImGui::Spacing();
             ImGui::TextDisabled("PS5 Port  |  %s",legal_notice.credit_url);
             ImGui::Separator();
             const auto reset=tr("恢复默认值","Restore defaults");

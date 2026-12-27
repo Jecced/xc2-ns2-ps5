@@ -31,7 +31,7 @@ Default saves live in `/data/xc2-ns2-ps5/save/`. Player settings live in `/data/
 | Task | Control |
 | --- | --- |
 | Open settings and pause | **Click and hold the touchpad for about 0.65 seconds.** A short click opens the map. Options opens the game's own menu. |
-| Navigate settings | L1 / R1 switch tabs. Use the D-pad or left stick, × to confirm and ○ to go back. Gameplay uses Nintendo button positions with PS icons by default (○ confirm, × back). Change these under Controller. |
+| Navigate settings | L1 / R1 switch tabs. Use the D-pad or left stick to move up or down. Left or right changes a choice immediately. Press × to open a list or confirm, ○ to cancel or go back. Gameplay uses Nintendo button positions with PS icons by default (○ confirm, × back). Change these under Controller. |
 | Toggle quest guidance | R1 + touchpad or L1 + touchpad. Quick Settings → Quest guidance also offers the marker and route modes. |
 | Check frame rate | Quick Settings → Performance overlay separates rendered, generated and output FPS. Frame generation has adaptive and low-latency options. |
 | Change graphics | Graphics → Anti-Aliasing & Upscaling offers TAAU, FSR 3.1 or Off. Restart the application to change render resolution. |
