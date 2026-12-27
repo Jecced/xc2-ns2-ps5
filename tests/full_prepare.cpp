@@ -5,6 +5,8 @@
 #include <iostream>
 using namespace xc::ps5::full;
 int main(int argc,char** argv) {
+    assert(fraction(0)==0 && fraction(singles)>.65 && fraction(jobs)==1 && fraction(jobs+1)==1);
+    for(unsigned i=1;i<=jobs;++i) assert(fraction(i)>fraction(i-1));
     for(unsigned limit:{0u,1u,3u}) {
         Workers pool(limit);
         std::array<unsigned,jobs> hits{};

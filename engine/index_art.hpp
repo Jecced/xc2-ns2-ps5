@@ -21,7 +21,12 @@ struct View {
     unsigned graphics=0;
     uint8_t blackout=0;
     uint8_t cover_alpha=255;
+    bool compact=false;
 };
+
+inline bool compact_load(const View& v) {
+    return v.compact && !v.failed && !v.blocked;
+}
 
 // 复用原先的完成停留时间。按单调时钟计算透明度，在 30、60 和 120 Hz 下时长相同。
 inline constexpr int fade_ms=320;
@@ -179,6 +184,21 @@ inline void draw(ImDrawList& d,ImFont* font,float width,float height,const View&
             d.AddRectFilledMultiColor(pt(734,y),pt(1122,y+22),0,a,b,0);
             d.AddRectFilledMultiColor(pt(1122,y),pt(1920,y+22),a,a,b,b);
         }
+    }
+    if(compact_load(v)) {
+        // 日常启动只有一行状态与流动光带。没有可靠总耗时，避免显示虚假百分比。
+        constexpr float left=1352,right=1776,y=910;
+        text(right,843,35,white,v.zh?"正在加载游戏":"Loading game",true);
+        rect(left,y-1,right,y+2,IM_COL32(147,204,217,96));
+        const float pulse=.5f-.5f*std::cos(t*3.1f);
+        const float center=left+60+(right-left-120)*pulse;
+        const C glow=IM_COL32(128,233,238,240);
+        d.AddRectFilledMultiColor(pt(center-60,y-1),pt(center,y+2),0,glow,glow,0);
+        d.AddRectFilledMultiColor(pt(center,y-1),pt(center+60,y+2),glow,0,0,glow);
+        dot(center,y,13,IM_COL32(255,215,145,32));
+        star(center,y,11+2*std::sin(t*4),gold);
+        if(v.blackout) d.AddRectFilled({0,0},{width,height},IM_COL32(0,0,0,v.blackout));
+        return;
     }
     const double local=std::clamp(v.done/std::max(1.,v.total),0.,1.);
     const double shaders=v.paired?std::min(v.graphics,100u)*.01:0.;

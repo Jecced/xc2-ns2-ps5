@@ -27,6 +27,10 @@ int main(int argc,char** argv) {
         boot::NativeSession session{&calls,fail,success,&dir,
             [](void*,unsigned,const void*,uint32_t,uint64_t,const uint64_t*,uint64_t*){return true;}};
         boot::local_session=&session;
+        assert(!session.rebuilding.load());
+        boot::mark_rebuilding();
+        assert(session.rebuilding.load());
+        session.rebuilding=false;
         loading::Setup failed(false,{},nullptr,nullptr,false);
         failed.run();
         assert(failed.blocked() && failed.finished && !calls && !failed.current);

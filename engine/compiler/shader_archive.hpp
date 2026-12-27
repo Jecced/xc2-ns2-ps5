@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 原包直编供引擎加载的三份文件。先独立提交和复核，再清理同源且已证实损坏的旧产物。
 #pragma once
+#include "native_session.hpp"
 #include "bindings.hpp"
 #include "cache_lifecycle.hpp"
 #include "shader_jobs.hpp"
@@ -153,6 +154,7 @@ public:
         }
         if(stop) return false;
         const auto vacant=cache::ShaderSlots::path(root,slots.gap);
+        xc::boot::mark_rebuilding();
         Builder build;
         std::vector<shaders::Program> programs;
         shaders::Stats stats;

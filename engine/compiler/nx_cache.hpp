@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 加载时把每片放入进程持有的缓冲区。整套校验通过后直接用这些缓冲区，不再按路径重读。
 #pragma once
+#include "native_session.hpp"
 #include "nx_archive.hpp"
 #include "nx_inputs.hpp"
 #include "nx_build_id.hpp"
@@ -65,6 +66,7 @@ public:
             }
         }
         // 丢失部分文件时，先用同源的旧片补齐。整套结果不符，强制从已验证的模块重编。
+        xc::boot::mark_rebuilding();
         for(bool fresh:{false,true}) {
             progress=0;
             NativeProducts products(progress,stop,count,fresh);

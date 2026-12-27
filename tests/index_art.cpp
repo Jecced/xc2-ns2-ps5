@@ -31,16 +31,24 @@ int main(int argc,char** argv) {
             std::fprintf(stderr,"missing glyph U+%04X\n",unsigned(c));
             return 1;
         }
+    View hot{};
+    hot.compact=true;
+    assert(compact_load(hot));
+    hot.failed=true;
+    assert(!compact_load(hot));
+    hot.failed=false;
+    hot.blocked=true;
+    assert(!compact_load(hot));
     const xc::loading::View states[]={
         {"主世界",1,10,0,32000000000.,0,false,false},
         {"角色语音",4,9,4.667e9,7.554e9,4.12,false,false},
         {"追加内容",10,10,1,1,55,true,false},
         {"环境音效",2,3,1,1,90,false,true}
     };
-    for (ImTextureID cover:{0,7})
+    for (bool compact:{true,false}) for (ImTextureID cover:{0,7})
     for (int h:{720,1080,1440,2160}) for (auto v:states) for (bool zh:{false,true})
     for (Step step:{Step::index,Step::startup,Step::audio,Step::buttons,Step::art,Step::shaders,Step::program,Step::graphics,Step::parts,Step::pipelines}) {
-        v.zh=zh; v.step=step; v.stage_seconds=v.seconds;
+        v.compact=compact; v.zh=zh; v.step=step; v.stage_seconds=v.seconds;
         v.blocked=v.failed && (step==Step::program || step==Step::graphics);
         v.item=1; v.items=3;
         v.paired=step==Step::program && h!=1080;

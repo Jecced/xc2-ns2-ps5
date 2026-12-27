@@ -16,7 +16,11 @@ struct NativeSession {
     std::atomic<bool>* inputsReady=nullptr;
     // 仅在所有部件线程均已退出、且未向游戏交付任何句柄时归还空闲堆段。
     void (*trimParts)()=nullptr;
+    std::atomic<bool> rebuilding{};
     bool valid() const { return owner && cpu && shaders && shaderDirectory && unwind; }
 };
 inline NativeSession* local_session=nullptr;
+inline void mark_rebuilding() {
+    if(local_session) local_session->rebuilding=true;
+}
 }

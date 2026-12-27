@@ -75,6 +75,7 @@ void xc_prepare_all(xc::ps5::full::Work& work) {
         NXLOG_W("package","shader parts invalid manifest");
         return;
     }
+    work.compiling=true;
     NXLOG_I("package","shader parts reuse=0 groups=%u singles=%u modules=%u jobs=%u",groups,singles,modules,jobs);
     std::atomic<unsigned> failed{};
     unsigned pre=0,fs=0,cs=0;

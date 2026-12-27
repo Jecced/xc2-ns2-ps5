@@ -21,10 +21,14 @@ constexpr unsigned batch_end(unsigned base) {
     return base<singles ? std::min(base+30,singles) : std::min(jobs,(base/128+1)*128);
 }
 struct Work {
-    std::atomic<bool> cancel{},finished{};
+    std::atomic<bool> cancel{},finished{},compiling{};
     std::atomic<unsigned> done{};
     void (*trim)()=nullptr;
 };
+// 首轮实测独立程序约占耗时的三分之二。进度按阶段赋权，数量仍用真实完成数。
+constexpr double fraction(unsigned done) {
+    return done<=singles ? (2.*done/singles)/3. : (2.+double(std::min(done,jobs)-singles)/groups)/3.;
+}
 struct Program {
     uint64_t vs,fs,gs;
 };

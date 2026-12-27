@@ -97,7 +97,13 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
             ++painted;
         }
     });
+    // 普通启动先用简洁加载页。只有缓存校验明确要求重建时才切到详细进度。
+    bool compact=setup.count==2 && setup.paired_at(0);
+    unsigned compact_frames=0,detail_frames=0;
     auto present=[&] {
+        v.compact=compact;
+        if(compact_load(v)) ++compact_frames;
+        else ++detail_frames;
         nxrt::diag_progress();
         nxrt::gfx::FrameInfo frame{};
         if(!renderer.begin_frame(&frame)) return false;
@@ -120,6 +126,7 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
             NXLOG_I("package","loader artwork ready elapsed_ms=%lld",
                 (long long)duration_cast<milliseconds>(now-start).count());
         }
+        if(compact && setup.session->rebuilding.load()) compact=false;
         const auto step=setup.steps[i];
         if (last!=i) {
             last=i;
@@ -191,15 +198,17 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
                                 (long long)duration_cast<milliseconds>(tick-part_begin).count());
                         nxrt::log_flush();
                     }
-                    v={"",stages,stages,double(done)*.9,double(ps5::full::jobs),duration<double>(tick-start).count(),
+                    if(work.compiling.load()) compact=false;
+                    v={"",stages,stages,ps5::full::fraction(done)*.9,1.,duration<double>(tick-start).count(),
                        false,false,Step::parts,zh,done,ps5::full::jobs,duration<double>(tick-part_begin).count()};
                     present();
                     std::this_thread::sleep_until(tick+milliseconds(33));
                 }
-                if(work.done.load()) base=9;
+                if(work.done.load()) { base=9; compact=false; }
             }
             const auto begin=steady_clock::now();
             if(ps5::prime::begin()) {
+                compact=false;
                 ps5::prime::Budget budget;
                 for(;;) {
                     const auto tick=steady_clock::now();
@@ -238,6 +247,7 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
                 const auto tick=steady_clock::now();
                 nxrt::platform::pump_events();
                 if(nxrt::platform::quit_requested()) { plan.stop=1; break; }
+                v.seconds=duration<double>(tick-start).count();
                 v.blackout=fade_alpha(duration_cast<microseconds>(tick-begin).count());
                 black=present() && v.blackout==255;
                 if(black || tick>=end+milliseconds(100)) break;
@@ -257,6 +267,7 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
         if(frames) ps5::flight.last_setup_frame=ps5::flight.frame.load();
         publish();
     }
+    NXLOG_I("package","loading screen compact=%u detailed=%u",compact_frames,detail_frames);
     if(setup.stats.records) NXLOG_I("package","shader sources records=%u distinct=%u embedded=%u",
         setup.stats.records,setup.stats.distinct,setup.stats.embedded);
     NXLOG_I("package","setup finish failures=%u cancelled=%d bytes=%llu presented=%u painted=%u elapsed_ms=%lld",
