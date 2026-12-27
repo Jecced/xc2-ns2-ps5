@@ -15,14 +15,22 @@
 #include <vector>
 
 namespace xc::saves {
-enum class Result { idle, saved, scheduled, cancelled, restored, changed, busy, invalid, error };
+enum class Result { idle, saved, scheduled, cancelled, restored, deleted, removed, changed, busy, invalid, error };
 struct Entry {
     uint64_t id{},size{};
     std::time_t modified{};
+    uint64_t inode{},nanos{};
+    bool operator==(const Entry&) const =default;
     bool automatic() const { return id%2; }
+};
+struct Selection {
+    uint64_t owner{};
+    Entry row{};
 };
 struct Request {
     uint64_t id{},expected{},target{};
+    // 保持旧版恢复记录的三字段布局。全 1 不作为备份编号分配。
+    bool deleting() const { return id==UINT64_MAX; }
 };
 using Bytes=std::vector<uint8_t>;
 inline uint64_t fingerprint(std::span<const uint8_t> data) {
@@ -44,6 +52,7 @@ inline bool ordinary(const std::string& path,Entry& e,uint64_t prefix=0) {
     if(::lstat(path.c_str(),&s) || !S_ISREG(s.st_mode) || s.st_size<=int64_t(prefix) ||
        s.st_size>int64_t(prefix+(32u<<20))) return false;
     e.size=uint64_t(s.st_size)-prefix;e.modified=s.st_mtime;
+    e.inode=s.st_ino;e.nanos=s.st_mtim.tv_nsec;
     return true;
 }
 inline bool current_bytes(const std::string& file,Bytes& bytes) {
@@ -70,6 +79,8 @@ struct Library {
     Request pending{};
     Result result=Result::idle;
     bool available=false;
+    bool has_current() const { return available && current.size!=0; }
+    Selection select(const Entry& row) const { return {owner,row}; }
 private:
     std::string profile,file,folder;
     uint64_t owner{};
@@ -98,7 +109,8 @@ private:
             if(name.size()!=32 || name.find_first_not_of("0123456789abcdefABCDEF")!=std::string::npos) continue;
             const auto candidate=accounts+"/"+name;
             if(!directory(candidate)) return false;
-            if(absent(candidate+"/bf2savefile.sav")) continue;
+            // 删除当前进度后仍要能从本账号的备份恢复。
+            if(absent(candidate+"/bf2savefile.sav") && absent(base+".xc2-history/"+name)) continue;
             // 未能唯一确定账号时禁止跨账号备份和恢复。
             if(!uid.empty()) return false;
             uid=name;
@@ -108,7 +120,7 @@ private:
         profile=accounts+"/"+uid;
         file=profile+"/bf2savefile.sav";
         folder=base+".xc2-history/"+uid;
-        if(!stable() || !ordinary(file,current)) return false;
+        if(!stable() || (!absent(file) && !ordinary(file,current))) return false;
         if(absent(base+".xc2-history")) return available=true;
         if(!directory(base+".xc2-history")) return false;
         if(absent(folder)) return available=true;
@@ -124,7 +136,7 @@ private:
             Entry e{};
             const char* end=name.data()+name.size()-8;
             auto r=std::from_chars(name.data(),end,e.id);
-            if(r.ec!=std::errc{} || r.ptr!=end || !e.id || name!=std::to_string(e.id)+".xc2save") continue;
+            if(r.ec!=std::errc{} || r.ptr!=end || !e.id || e.id==UINT64_MAX || name!=std::to_string(e.id)+".xc2save") continue;
             if(ordinary(path(e.id),e,cache_header_size)) list.push_back(e);
         }
         std::sort(list.begin(),list.end(),[](auto a,auto b){return a.id>b.id;});
@@ -149,7 +161,7 @@ private:
         uint64_t n=list.empty()?0:list.front().id;
         if(n>=UINT64_MAX-3) return false;
         const uint64_t id=(n/2+1)*2+unsigned(automatic);
-        if(!absent(path(id)) || save_cache(path(id).c_str(),{format,owner,id},data)==WriteResult::failed) return false;
+        if(id==UINT64_MAX || !absent(path(id)) || save_cache(path(id).c_str(),{format,owner,id},data)==WriteResult::failed) return false;
         Bytes verify;
         return snapshot(id,verify) && verify==data;
     }
@@ -159,18 +171,38 @@ private:
         pending=q;
         return true;
     }
+    // 同样的内容再次落盘也算新存档。用文件身份和写入时间约束删除请求。
+    static uint64_t revision(const Entry& e) {
+        const uint64_t v[]={e.inode,e.size,uint64_t(e.modified),e.nanos};
+        return fingerprint({reinterpret_cast<const uint8_t*>(v),sizeof v});
+    }
+    bool unchanged(const Bytes& data) const {
+        Entry now;
+        Bytes disk;
+        return stable() && ordinary(file,now) && now==current && current_bytes(file,disk) && disk==data;
+    }
     Result apply() {
         if(!pending.id) return Result::idle;
         auto q=pending;
         Bytes old,target;
         // 请求限一次。任何中断都不能在未来某次启动中覆盖新进度。
         if(!record({})) return Result::error;
+        if(q.deleting()) {
+            if(!has_current() || revision(current)!=q.target ||
+               !current_bytes(file,old) || fingerprint(old)!=q.expected) return Result::changed;
+            if(!archive(old,true)) return Result::error;
+            if(!unchanged(old)) return Result::changed;
+            // 只移除已经备份并回读验证过的进度文件，保留账号和游戏选项。
+            return ::unlink(file.c_str())==0 ? Result::deleted : Result::error;
+        }
         if(!snapshot(q.id,target) || fingerprint(target)!=q.target) return Result::invalid;
-        if(!current_bytes(file,old) || fingerprint(old)!=q.expected) return Result::changed;
-        if(old==target) return Result::restored;
-        if(!archive(old,true) || !stable()) return Result::error;
+        if(has_current()) {
+            if(!q.expected || !current_bytes(file,old) || fingerprint(old)!=q.expected) return Result::changed;
+            if(old==target) return Result::restored;
+            if(!archive(old,true)) return Result::error;
+            if(!unchanged(old)) return Result::changed;
+        } else if(q.expected || !stable() || !absent(file)) return Result::changed;
         Bytes check;
-        if(!current_bytes(file,check) || check!=old) return Result::changed;
         if(replace_file(file.c_str(),target)==WriteResult::failed) return Result::error;
         return current_bytes(file,check) && check==target ? Result::restored : Result::error;
     }
@@ -180,7 +212,8 @@ private:
             if(!lock) {result=Result::busy;return;}
             if(!discover()) {result=Result::invalid;return;}
             result=action();
-            if(result==Result::saved || result==Result::restored) discover();
+            if(result==Result::saved || result==Result::restored || result==Result::deleted ||
+               result==Result::removed) discover();
         } catch(...) {available=false;result=Result::error;}
     }
 public:
@@ -200,14 +233,41 @@ public:
     void schedule(uint64_t id) noexcept {
         const auto expected=owner;
         run([&]{
-            if(owner!=expected || pending.id) return Result::changed;
+            if(owner!=expected || pending.id || id==UINT64_MAX) return Result::changed;
             Bytes old,target;
-            if(!current_bytes(file,old) || !snapshot(id,target)) return Result::invalid;
-            return record({id,fingerprint(old),fingerprint(target)})?Result::scheduled:Result::error;
+            if((has_current() && !current_bytes(file,old)) || !snapshot(id,target)) return Result::invalid;
+            const auto prior=has_current()?fingerprint(old):0;
+            if(has_current() && !prior) return Result::invalid;
+            return record({id,prior,fingerprint(target)})?Result::scheduled:Result::error;
+        });
+    }
+    void schedule_delete(Selection selected) noexcept {
+        run([&]{
+            if(owner!=selected.owner || pending.id || !has_current() || selected.row!=current)
+                return Result::changed;
+            Bytes old;
+            if(!current_bytes(file,old) || !unchanged(old)) return Result::changed;
+            if(!directory(base+".xc2-history",true) || !directory(folder,true)) return Result::error;
+            return record({UINT64_MAX,fingerprint(old),revision(current)})?Result::scheduled:Result::error;
+        });
+    }
+    void remove_backup(Selection selected) noexcept {
+        run([&]{
+            const auto& row=selected.row;
+            if(owner!=selected.owner || pending.id || !row.id ||
+               std::find(list.begin(),list.end(),row)==list.end()) return Result::changed;
+            Entry disk{row.id};
+            const auto name=path(row.id);
+            if(!stable() || !ordinary(name,disk,cache_header_size) || disk!=row) return Result::changed;
+            return ::unlink(name.c_str())==0 ? Result::removed : Result::error;
         });
     }
     void cancel() noexcept {
-        run([&]{return record({})?Result::cancelled:Result::error;});
+        const auto expected=owner,request=pending.id;
+        run([&]{
+            if(expected!=owner || !request || request!=pending.id) return Result::changed;
+            return record({})?Result::cancelled:Result::error;
+        });
     }
 };
 inline Library library;

@@ -426,6 +426,17 @@ int main(int argc,char** argv) {
     for(int i=0;i<5;++i) lib.backup();
     assert(lib.list.size()==6);
     frame();frame();
+    auto popup=[] {return ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup);};
+    tap(right);tap(right);tap(press);
+    assert(popup() && s.save_action==OverlayTest::SaveAction::erase_progress);
+    tap(press);
+    assert(!popup() && !lib.pending.id);
+    tap(press);tap(right);tap(press);
+    assert(lib.pending.deleting() && std::filesystem::exists(profile/"bf2savefile.sav"));
+    focus(s.tr("手动备份","Back up now"));
+    tap(right);tap(right);tap(press);
+    assert(!lib.pending.id);
+    focus(s.tr("手动备份","Back up now"));
     tap(down);tap(right);
     focus(s.tr("下一页","Next"));tap(press);assert(s.save_page==1);
     tap(down);
@@ -434,8 +445,17 @@ int main(int argc,char** argv) {
         if(!ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup)) tap(down);
     }
     assert(ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup));
+    assert(s.save_action==OverlayTest::SaveAction::restore);
     tap(ImGuiKey_GamepadFaceRight);
     assert(!lib.pending.id);
+    tap(right);tap(press);
+    assert(popup() && s.save_action==OverlayTest::SaveAction::erase_backup);
+    tap(ImGuiKey_GamepadFaceRight);
+    assert(lib.list.size()==6);
+    tap(press);tap(right);tap(press);
+    assert(lib.list.size()==5 && !lib.pending.id && lib.has_current());
+    focus(s.tr("手动备份","Back up now"));
+    tap(down);tap(down);
     tap(press);tap(right);tap(press);
     assert(lib.pending.id);
     tap(next);assert(s.page==0);
@@ -473,6 +493,7 @@ int main(int argc,char** argv) {
                 win->ContentSize.x,win->ContentSize.y,win->InnerRect.GetWidth(),win->InnerRect.GetHeight());
             assert(win->ContentSize.x<=win->InnerRect.GetWidth()-2*win->WindowPadding.x+1);
             assert(!win->ScrollMax.y);
+            assert(win->ContentSize.y+win->WindowPadding.y+55*s.ui_scale<=win->InnerRect.GetHeight());
             if (i==4) {
                 choose(language,0,11);
                 assert(s.lang_idx==11);
