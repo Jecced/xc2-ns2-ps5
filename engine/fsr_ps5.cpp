@@ -5,6 +5,7 @@
 #include "nxrt/gfx.h"
 #include "nxrt/log.h"
 #include "fsr3.h"
+#include "dynamic_resolution.hpp"
 
 extern "C" bool vk_shader_fp16() { return false; }
 extern "C" void xc_fsr_log(const char* fmt, ...) {
@@ -37,6 +38,9 @@ struct Backend final : TemporalBackend {
         d.output = image(f.output);
         d.render_width = f.render.width;
         d.render_height = f.render.height;
+        d.dynamic_resolution = xc::ps5::dynamic_resolution.request.load() &&
+            f.out.width==2560 && f.out.height==1440 &&
+            f.color.width==f.out.width && f.color.height==f.out.height;
         for (int i = 0; i < 2; ++i) {
             d.jitter[i] = f.jitter_px[i];
             d.motion_scale[i] = f.mv_scale[i];

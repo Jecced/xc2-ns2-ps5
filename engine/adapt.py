@@ -332,6 +332,18 @@ static bool upscaler_is_spatial() {
     if ((p.fsr1 || p.nis) && origin_ok""")
     elif name == "api_dlss_replay.cpp":
         s = '#include "guide_state.hpp"\n#include "guide_record.hpp"\n' + s
+        # 动态档为 FSR 预留最大输入纹理。准备、抖动、运动向量和有效区域仍按本帧尺寸计算。
+        s = '#include "dynamic_resolution.hpp"\n' + s
+        a = s.index("    if (!ensure(n, n.sdk[0], in,", s.index("bool run_sdk("))
+        b = s.index("    VkDescriptorSet set =", a)
+        alloc = s[a:b]
+        for i in range(3):
+            alloc = once(alloc, f"n.sdk[{i}], in,", f"n.sdk[{i}], allocation,")
+        s = once(s, s[a:b], """
+    const bool dynamic = u==Upscaler::Fsr3 && xc::ps5::dynamic_resolution.request.load() &&
+        out.width==2560 && out.height==1440 && in.width<=out.width && in.height<=out.height;
+    const VkExtent2D allocation = dynamic ? out : in;
+""" + alloc)
         s = once(s, "void feed_framegen(Frame& f,", '#include "guide_replay.inc"\n\nvoid feed_framegen(Frame& f,')
         s = once(s, "    if (!extras::framegen_requested()) return;", """
     guide_replay.capture(f, n, prep, in, jitter, reset, depth_inverted);
