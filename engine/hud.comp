@@ -19,8 +19,9 @@ bool stationary(vec2 uv) {
     vec2 d=1.5/vec2(textureSize(firstFrame,0));
     if(change(uv)>0.095) return false;
     float dx=max(change(uv+vec2(d.x,0)),change(uv-vec2(d.x,0)));
+    if(dx>=0.16) return false;
     float dy=max(change(uv+vec2(0,d.y)),change(uv-vec2(0,d.y)));
-    return max(dx,dy)<0.16;
+    return dy<0.16;
 }
 void main() {
     ivec2 p=ivec2(gl_GlobalInvocationID.xy);
@@ -35,7 +36,9 @@ void main() {
             return;
         }
     }
-    vec4 base=upscale?textureLod(generated,uv,0.0):imageLoad(target,p);
+    // 原尺寸时目标里已有完整生成帧。只有需要修正的像素才读写它。
+    vec3 correction=vec3(0.0);
+    float weight=0.0;
     if((pc.flags&2u)!=0u && !ui) {
         // 速度指向上一帧。采最近的速度，防止把前景和树木的速度做双线性混合。
         ivec2 extent=textureSize(field,0);
@@ -48,8 +51,12 @@ void main() {
             vec3 b=textureLod(secondFrame,uv-halfStep,0.0).rgb;
             // 只有两端重投影后基本相同才采信，遮挡发生变化时保留生成结果。
             float confidence=1.0-smoothstep(0.055,0.18,peak(abs(a-b)));
-            base.rgb=mix(base.rgb,0.5*(a+b),0.94*protect*confidence);
+            correction=0.5*(a+b);
+            weight=0.94*protect*confidence;
         }
     }
+    if(!upscale && weight==0.0) return;
+    vec4 base=upscale?textureLod(generated,uv,0.0):imageLoad(target,p);
+    if(weight>0.0) base.rgb=mix(base.rgb,correction,weight);
     imageStore(target,p,base);
 }

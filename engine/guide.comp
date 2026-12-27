@@ -22,12 +22,18 @@ void main() {
     ivec2 mv=ivec2(pc.motionBase+floor(tc*pc.motionRatio));
     vec2 v=texelFetch(velocity,clamp(mv,ivec2(0),textureSize(velocity,0)-1),0).rg*pc.scale+pc.bias;
     if(pc.flip!=0) v.y=-v.y;
+    // 速度场最终以半精度存储。超过保护范围的运动无需读取五处深度，边界留出舍入余量。
+    vec2 motion=v*vec2(1280.0,720.0);
+    if(!all(lessThan(abs(v),vec2(0.08))) || dot(motion,motion)>6.05*6.05) {
+        imageStore(field,p,vec4(0.0));
+        return;
+    }
     // 只在前景与远处景物交界附近纠偏，不能把围绕角色移动的草木锁在原地。
     vec2 r=pc.size*vec2(6.0/1280.0,6.0/720.0);
     float z=depthAt(tc);
     float farZ=min(min(depthAt(tc-vec2(r.x,0)),depthAt(tc+vec2(r.x,0))),
                    min(depthAt(tc-vec2(0,r.y)),depthAt(tc+vec2(0,r.y))));
     float edge=smoothstep(0.06,0.3,(z-farZ)/max(z,0.00001));
-    bool ok=all(lessThan(abs(v),vec2(0.08))) && z>0.0 && z<=1.0 && farZ>=0.0 && farZ<=1.0;
+    bool ok=z>0.0 && z<=1.0 && farZ>=0.0 && farZ<=1.0;
     imageStore(field,p,ok ? vec4(v,edge,1.0) : vec4(0));
 }
