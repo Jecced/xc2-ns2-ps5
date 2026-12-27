@@ -57,6 +57,9 @@ int main(int argc,char** argv) {
     seen={digest(last)};
     index.clear();
     assert(add()==std::size(recipes)-1 && !std::memcmp(&records.front(),&last,sizeof last));
+    records.resize(1715);
+    seen.clear();
+    assert(add()==std::size(recipes) && records.size()==1715+std::size(recipes));
     records.resize(limit-1);
     seen.clear();
     assert(add()==1 && records.size()==limit);

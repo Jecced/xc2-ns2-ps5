@@ -22,17 +22,18 @@ struct State {
 };
 struct Recipe {
     uint64_t stages[3], samplers;
-    uint16_t state;
+    uint32_t state;
 };
 static_assert(sizeof(State)==280 && sizeof(Attribute)==8 && offsetof(State,raster)==260);
 
 #include "pipeline_recipes.inc"
 
-inline constexpr size_t limit=1024;
+// 与上游文件读取边界一致。实际并行度和常驻数量由编译队列控制。
+inline constexpr size_t limit=400000;
 static_assert(std::size(recipes)<=limit && std::size(states)<=std::size(recipes));
 
 // 先载入玩家已有的记录，补入清单缺项。新增的内置项不回写到个人文件，
-// 以后首次绘制的其他组合仍由原保存线程独立追加。已有大清单不截断、不扩容。
+// 以后首次绘制的其他组合仍由原保存线程独立追加。不因旧清单超过 1024 而跳过剩余内置记录。
 template<class Record,class Records,class Seen,class Index,class Digest>
 size_t merge(Records& records,Seen& seen,Index& index,Digest digest) {
     const auto old=records.size();

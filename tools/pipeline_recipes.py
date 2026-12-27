@@ -6,7 +6,7 @@ import re
 import struct
 from pathlib import Path
 
-LIMIT = 1024
+LIMIT = 400000
 HEADER = struct.Struct("<8sII")
 STAGES = struct.Struct("<4Q")
 TARGETS = struct.Struct("<13I")
@@ -58,7 +58,7 @@ def generate(data, shaders):
         index = states.setdefault(state, len(states))
         records.setdefault((vs, fs, gs, mask, index), None)
         if len(records) > LIMIT:
-            raise ValueError("组合超过上限，请先筛选常用场景")
+            raise ValueError("去重后超出运行时清单容量")
     lines = ["// SPDX-License-Identifier: GPL-3.0-or-later",
              "// 用 tools/pipeline_recipes.py 生成。仅含绘制参数和阶段编号，按首次出现顺序排列。",
              "inline constexpr State states[] = {"]

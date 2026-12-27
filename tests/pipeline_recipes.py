@@ -23,6 +23,11 @@ class Recipes(unittest.TestCase):
         with self.assertRaises(ValueError):
             generate(data, {7})
 
+    def test_over_1024(self):
+        rows = [struct.pack("<Q", n)+self.row[8:] for n in range(1, 1501)]
+        out = generate(self.header+b"".join(rows), set(range(1, 1501)))
+        self.assertEqual(out.count("{{0x"), 1500)
+
     def test_boundaries(self):
         data = self.header + self.row
         for bad in (data[:-1], data+b"x", b"!" + data[1:], self.header):
