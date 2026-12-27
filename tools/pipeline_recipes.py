@@ -44,21 +44,34 @@ def state_fields(raw):
                   group(map(group, blend)), group(flags), "{}"))
 
 
-def generate(data, shaders):
+def checked_rows(data, shaders):
     if (len(data) <= HEADER.size or len(data) > HEADER.size + STRIDE * 400000
             or (len(data) - HEADER.size) % STRIDE
             or HEADER.unpack_from(data) != (b"NXPKEYS2", 280, 0)):
         raise ValueError("需要完整的 3.0.1 图形管线记录")
-    states, records = {}, {}
     for i in range(HEADER.size, len(data), STRIDE):
         vs, fs, gs, mask = STAGES.unpack_from(data, i)
         if not vs or any(h and h not in shaders for h in (vs, fs, gs)):
             raise ValueError("组合未命中本地着色器索引")
         state = state_fields(data[i + STAGES.size:i + STRIDE])
-        index = states.setdefault(state, len(states))
-        records.setdefault((vs, fs, gs, mask, index), None)
-        if len(records) > LIMIT:
-            raise ValueError("去重后超出运行时清单容量")
+        yield vs, fs, gs, mask, state
+
+
+def generate(data, shaders):
+    return merge((data,), shaders)
+
+
+def merge(sources, shaders):
+    # 顺序固定为基础清单、依次追加的实玩清单。全部核验通过后才允许发布文件。
+    states, records = {}, {}
+    for data in sources:
+        for vs, fs, gs, mask, state in checked_rows(data, shaders):
+            index = states.setdefault(state, len(states))
+            records.setdefault((vs, fs, gs, mask, index), None)
+            if len(records) > LIMIT:
+                raise ValueError("去重后超出运行时清单容量")
+    if not records:
+        raise ValueError("缺少实玩记录")
     lines = ["// SPDX-License-Identifier: GPL-3.0-or-later",
              "// 用 tools/pipeline_recipes.py 生成。仅含绘制参数和阶段编号，按首次出现顺序排列。",
              "inline constexpr State states[] = {"]
@@ -75,13 +88,29 @@ def main():
     parser.add_argument("records", type=Path)
     parser.add_argument("index", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--add", type=Path, action="append", default=[], help="追加实玩清单，可重复指定")
     args = parser.parse_args()
     with args.index.open(encoding="utf-8") as source:
         ids = {int(s[:16], 16) for s in source if re.match(r"[0-9a-fA-F]{16}\t", s)}
-    if args.records.stat().st_size > HEADER.size + STRIDE * 400000 or args.output.suffix != ".inc":
-        parser.error("输入过大或输出不是 .inc")
-    text = generate(args.records.read_bytes(), ids)
-    args.output.write_text(text, encoding="utf-8", newline="\n")
+    inputs = [args.records, *args.add]
+    if args.output.suffix != ".inc" or any(args.output.resolve() == p.resolve() for p in (args.index, *inputs)):
+        parser.error("输出须为独立的 .inc 文件")
+    def read():
+        for path in inputs:
+            if path.stat().st_size > HEADER.size + STRIDE * LIMIT:
+                parser.error("单份记录过大")
+            yield path.read_bytes()
+    text = merge(read(), ids)
+    import tempfile
+    temp = None
+    try:
+        with tempfile.NamedTemporaryFile("w", dir=args.output.parent, delete=False, encoding="utf-8", newline="\n") as f:
+            temp = Path(f.name)
+            f.write(text)
+        temp.replace(args.output)
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

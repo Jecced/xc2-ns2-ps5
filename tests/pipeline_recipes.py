@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from pipeline_recipes import generate, HEADER, STRIDE
+from pipeline_recipes import generate, HEADER, STRIDE, merge
 
 
 class Recipes(unittest.TestCase):
@@ -16,6 +16,16 @@ class Recipes(unittest.TestCase):
         self.row = bytearray(STRIDE)
         struct.pack_into("<QQ", self.row, 0, 7, 8)
         struct.pack_into("<I", self.row, 32+44, 1)
+
+    def test_merge(self):
+        a = self.header + self.row
+        b = bytearray(a)
+        b[16+32+196] = 1
+        self.assertEqual(merge([a, b, a], {7, 8}), generate(a + b[16:], {7, 8}))
+        with self.assertRaises(ValueError):
+            merge([a, b[:-1]], {7, 8})
+        with self.assertRaises(ValueError):
+            merge([], {7, 8})
 
     def test_duplicates(self):
         data = self.header + self.row
