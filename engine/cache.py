@@ -51,6 +51,14 @@ def pool(s, once):
 
 
 def pipeline(s, once, section):
+    # 驱动缓存是否被实际接受，以 Vulkan 创建结果为准。禁用保存时不在每次启动都阻塞。
+    anchor = 'VkPipelineCache pipeline_cache_handle() {'
+    s = once(s, anchor, '''bool xc_cold_cache() {
+    ensure_cache();
+    return g_cache && !g_cache_path.empty() && g_cache_save_on.load() && !xc::ps5::snapshot_ready.load();
+}
+
+''' + anchor)
     s = '#include <nmmintrin.h>\n#include "pipeline.hpp"\n' + s
     # 只选择本进程的查找桶，命中后仍逐字节比较整份状态。磁盘键格式不变。
     s = section(s, "// Word by word:", "\n}\n", """
@@ -265,6 +273,30 @@ def key_writer(s, once):
 
 def prewarm(s, once):
     s = '#include "pipeline.hpp"\n#include "pipeline_seed.hpp"\n#include "native_session.hpp"\n' + s
+    s = '#include "pipeline_boot.hpp"\n' + s + '''
+namespace nxrt::nvn::be::gpu { bool xc_cold_cache(); }
+namespace xc::ps5::prime {
+bool begin() {
+    using namespace nxrt::nvn::be::gpu;
+    if(!nxrt::config_get_bool("nvn","prewarm",true) ||
+       !nxrt::config_get_bool("nvn","prewarm_boot",true) ||
+       nxrt::config_get_str("nvn","pipeline_keys","pipeline_keys.bin").empty()) return false;
+    const bool cold=xc_cold_cache();
+    prewarm_init();
+    const auto p=progress();
+    NXLOG_I("package","pipeline boot cold=%d jobs=%u",int(cold),p.total);
+    return cold && p.total;
+}
+Progress progress() {
+    const auto s=nxrt::nvn::be::gpu::prewarm_stats();
+    return {unsigned(s.queued),unsigned(s.built),unsigned(s.failed)};
+}
+void persist() {
+    nxrt::nvn::be::gpu::pipeline_cache_save();
+    NXLOG_I("package","pipeline boot snapshot ready=%d",int(snapshot_ready.load()));
+}
+}
+'''
     # 只有通过原包校验且使用对应着色器目录的正式入口才接入清单。
     anchor = '        const bool boot = config_get_bool("nvn", "prewarm_boot", true);'
     s = once(s, anchor, anchor + '''

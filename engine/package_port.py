@@ -5,14 +5,15 @@ def apply(path, s, once, section):
     name = path.name
     if name == "xc2_boot.cpp":
         s = '#include "module_bind.hpp"\n#include "index_screen.hpp"\n' + s
-        # 安装 NVN 时就会首次打开着色器目录。动态版先绘制准备页，返回后再安装后端。
+        # 安装 NVN 时就会首次打开着色器目录。原包版在加载界面交接时安装，保留首启预热进度。
         anchor = '        if (!nxrt::nvn::install_backend(bd))'
         s = once(s, anchor, '''
         if (auto* session=xc::boot::local_session) {
-            // 尚未接入 NVN 后端。先停绘制与设备，再等运行时的监控线程退出。
+            bool installed=false;
             auto abort_setup=[&](int rc) {
                 NXLOG_E("package","initialization stopped code=%d",rc);
                 nxrt::log_flush();
+                if(installed) nxrt::nvn::shutdown_backend();
                 nxrt::play::stop();
                 gfx_renderer.reset();
                 gfx_device.reset();
@@ -27,22 +28,25 @@ def apply(path, s, once, section):
             early.window=early.overlay=true;
             early.external_frame_boundary=nxrt::config_get_bool("xc2","frame_boundary",true);
             if(!nxrt::play::start(early)) return abort_setup(5);
-            if(!xc::loading::prepare(*gfx_renderer,xc_audio_missing,nxrt::config_get_bool("fs","full_index",true)) ||
-                    !g_modules || g_module_count!=7 || session->shaderDirectory->empty()) {
-                return abort_setup(6);
-            }
-            for(const auto& m:module_table()) if(!m.file || !m.nx || !m.abi) return abort_setup(7);
-            nxrt::config_set("nvn","shader_cache",(*session->shaderDirectory+"/spirv").c_str());
-            // 管线预热键仅按原指令编号索引，无法区分不同生成器的描述符及程序。
-            // 两份缓存随当前有效着色器目录切换，保留用户显式关闭磁盘缓存的选择。
-            for (const char* key: {"pipeline_keys","pipeline_cache"}) {
-                if (!nxrt::config_get_str("nvn",key,key).empty())
-                    nxrt::config_set("nvn",key,(*session->shaderDirectory+"/"+key+".bin").c_str());
-            }
-            programs_file=*session->shaderDirectory+"/programs.bin";
-            NXLOG_I("package","native modules=%d shader directory ready",g_module_count);
-        }
-''' + anchor)
+            // 原包任务全部交接后、加载画面淡出前，在主线程安装一次后端。
+            auto start_backend=[&] {
+                if(!g_modules || g_module_count!=7 || session->shaderDirectory->empty()) return false;
+                for(const auto& m:module_table()) if(!m.file || !m.nx || !m.abi) return false;
+                nxrt::config_set("nvn","shader_cache",(*session->shaderDirectory+"/spirv").c_str());
+                // 管线预热键仅按原指令编号索引，无法区分不同生成器的描述符及程序。
+                // 两份缓存随当前有效着色器目录切换，保留用户显式关闭磁盘缓存的选择。
+                for (const char* key: {"pipeline_keys","pipeline_cache"}) {
+                    if (!nxrt::config_get_str("nvn",key,key).empty())
+                        nxrt::config_set("nvn",key,(*session->shaderDirectory+"/"+key+".bin").c_str());
+                }
+                programs_file=*session->shaderDirectory+"/programs.bin";
+                NXLOG_I("package","native modules=%d shader directory ready",g_module_count);
+                installed=nxrt::nvn::install_backend(bd);
+                return installed;
+            };
+            if(!xc::loading::prepare(*gfx_renderer,xc_audio_missing,nxrt::config_get_bool("fs","full_index",true),
+                                     start_backend) || !installed) return abort_setup(6);
+        } else ''' + anchor.lstrip())
         anchor = '        nxrt::play::start(po);'
         s = once(s, anchor, '''
         if (!xc::boot::local_session) {

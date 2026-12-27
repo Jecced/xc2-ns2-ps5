@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../engine/pipeline_seed.hpp"
+#include "../engine/pipeline_boot.hpp"
 #include <cassert>
 #include <cstdio>
 #include <unordered_map>
@@ -16,6 +17,14 @@ static uint64_t digest(const Record& r) {
     return h;
 }
 int main(int argc,char** argv) {
+    xc::ps5::prime::Budget budget;
+    assert(!budget.wait({0,0,0},0));
+    assert(budget.wait({925,0,0},30));
+    assert(budget.wait({925,924,0},11000));
+    assert(!budget.wait({925,924,0},23000));
+    assert(!xc::ps5::prime::Budget{}.wait({925,924,1},11010));
+    assert(!xc::ps5::prime::Budget{}.wait({925,924,0},75000));
+    assert(!xc::ps5::prime::Budget{}.wait({925,925,0},31000));
     std::vector<Record> records;
     std::unordered_set<uint64_t> seen;
     std::unordered_multimap<uint64_t,size_t> index;

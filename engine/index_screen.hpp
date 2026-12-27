@@ -3,6 +3,8 @@
 #include "index_art.hpp"
 #include "initial_setup.hpp"
 #include "flight.hpp"
+#include "pipeline_boot.hpp"
+#include <functional>
 #include "nxrt/diag.h"
 #include "nxrt/config.h"
 extern "C" const char* xc3n2_ps5_writable_root();
@@ -15,7 +17,8 @@ extern "C" const char* xc3n2_ps5_writable_root();
 #include <thread>
 
 namespace xc::loading {
-inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool optional=true) {
+inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool optional=true,
+                    const std::function<bool()>& start_backend={}) {
     using namespace std::chrono;
     std::string cache;
     if(!boot::local_session) {
@@ -44,9 +47,10 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
                 NXLOG_W("package","home registration pending status=%d",int(result));
         } catch (...) { NXLOG_W("package","home registration failed"); }
     };
-    if (!setup.count) { publish(); return true; }
+    if (!setup.count) { publish(); return !start_backend || start_backend(); }
     const bool zh=use_chinese();
-    NXLOG_I("package","setup begin steps=%u locale=%s",setup.count,zh?"zh":"en");
+    const unsigned stages=setup.count+unsigned(bool(start_backend));
+    NXLOG_I("package","setup begin steps=%u locale=%s",stages,zh?"zh":"en");
     auto start=steady_clock::now();
     unsigned frames=0,painted=0;
     View v{};
@@ -120,7 +124,7 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
             last=i;
             nextMark=10;
             changed=now;
-            NXLOG_I("package","setup step=%u/%u kind=%u",i+1,setup.count,unsigned(step));
+            NXLOG_I("package","setup step=%u/%u kind=%u",i+1,stages,unsigned(step));
         }
         const bool indexing=step==Step::index;
         const auto done=setup.progress[i].load();
@@ -142,12 +146,40 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
         const bool percent=step==Step::shaders || step==Step::program || step==Step::graphics;
         const unsigned count=percent?100:step==Step::art?21:step==Step::buttons?buttons:step==Step::audio?pack::audio_count:pack::startup_count;
         const bool failed=finished && setup.failures.load()!=0;
-        v={indexing?plan.jobs[plan.current.load()].label:"",i+1,setup.count,
+        v={indexing?plan.jobs[plan.current.load()].label:"",i+1,stages,
             indexing?double(plan.scanned()):double(done),indexing?double(plan.total):double(count),
             duration<double>(now-start).count(),finished && !failed,failed,step,zh,done,count,
             duration<double>(now-changed).count(),setup.blocked(),paired,graphics};
         if(revealed!=steady_clock::time_point{})
             v.cover_alpha=fade_alpha(duration_cast<microseconds>(now-revealed).count());
+        if(finished && !setup.blocked() && start_backend) {
+            // CPU、着色器和资源任务都已交接，不让新后端读到半成品。
+            worker.join();
+            if(!start_backend()) return false;
+            const auto begin=steady_clock::now();
+            if(ps5::prime::begin()) {
+                ps5::prime::Budget budget;
+                for(;;) {
+                    const auto tick=steady_clock::now();
+                    nxrt::platform::pump_events();
+                    if(nxrt::platform::quit_requested()) return false;
+                    const auto p=ps5::prime::progress();
+                    const auto elapsed=duration_cast<milliseconds>(tick-begin).count();
+                    if(!budget.wait(p,elapsed)) {
+                        if(p.complete() && p.built) ps5::prime::persist();
+                        NXLOG_I("package","pipeline boot built=%u failed=%u jobs=%u background=%d elapsed_ms=%lld",
+                            p.built,p.failed,p.total,int(!p.complete()),(long long)elapsed);
+                        break;
+                    }
+                    v={"",stages,stages,double(p.done()),double(p.total),duration<double>(tick-start).count(),
+                       false,false,Step::pipelines,zh,p.done(),p.total,duration<double>(tick-begin).count()};
+                    present();
+                    std::this_thread::sleep_until(tick+milliseconds(33));
+                }
+            }
+            v={"",stages,stages,1.,1.,duration<double>(steady_clock::now()-start).count(),
+               !failed,failed,Step::pipelines,zh};
+        }
         present();
         if (finished) {
             if(!painted) break;
@@ -178,7 +210,7 @@ inline bool prepare(nxrt::gfx::Renderer& renderer,bool audio_missing,bool option
     }
     const bool cancelled=plan.stop.load()!=0;
     plan.stop=1;
-    worker.join();
+    if(worker.joinable()) worker.join();
     if(!cancelled && !setup.blocked()) {
         if(frames) ps5::flight.last_setup_frame=ps5::flight.frame.load();
         publish();
