@@ -99,7 +99,7 @@ int main() {
         assert(interval.sample(.003f,stamp+=2900000)==.003f);
         assert(std::isnan(interval.sample(std::numeric_limits<float>::quiet_NaN(),stamp+=17000000)));
     }
-    for (double fps : {60.,59.94,57.,55.,53.}) {
+    for (double fps : {60.,59.94,57.,55.,53.,50.,48.,45.,40.,37.}) {
         for (double wobble : {0.,.005}) {
             c.reset();
             plan.reset();
@@ -121,19 +121,42 @@ int main() {
             if(fps>=59.94) assert(pairs==0);
         }
     }
+    // 4K 实测的三个单帧波动。它们不能让已经安排好的两次更新丢失。
+    for (float spike : {.033264f,.033809f,.033599f,.040f}) {
+        plan.reset();
+        c.reset();
+        for (int i=0;i<80;i++) {
+            const float t=.0204f;
+            plan.advance(t,c.advance(t,true),refresh);
+        }
+        for (int i=0;i<8 && plan.pending!=2;++i)
+            plan.advance(.0204f,c.advance(.0204f,true),refresh);
+        assert(plan.pending==2);
+        const auto first=plan.previous;
+        const auto second=plan.pending;
+        const float applied_spike=plan.advance(spike,c.advance(spike,true),refresh);
+        assert(plan.current==first && !plan.saturated);
+        assert(applied_spike<=.03275f && plan.pending);
+        plan.advance(.018f,c.advance(.018f,true),refresh);
+        assert(plan.current==second && plan.pending);
+    }
     // 在负载边界来回波动时不要反复改变调度。高负载时只沿用滤波和原有自适应送显。
     plan.reset();
-    for (int i=0;i<300;++i) plan.advance(.0196f,.0196f,refresh);
+    for (int i=0;i<300;++i) {
+        unsigned previous=plan.previous;
+        plan.advance(.0315f,.0315f,refresh);
+        assert(plan.current==previous);
+    }
     assert(plan.saturated && !plan.current);
     for (int i=0;i<300;++i) {
-        float t=plan.advance(i&1?.0238f:.0138f,.0188f,refresh);
+        float t=plan.advance(i&1?.029f:.023f,.026f,refresh);
         assert(plan.saturated && !plan.current);
-        if(i>100) assert(std::abs(t-.0188f)<1e-6);
+        if(i>100) assert(std::abs(t-.026f)<1e-6);
     }
     for (int i=0;i<300;++i) plan.advance(.0175f,.0175f,refresh);
     assert(!plan.saturated && plan.current);
     for (int i=0;i<300;++i) {
-        plan.advance(i&1?.0238f:.0138f,.0188f,refresh);
+        plan.advance(i&1?.029f:.023f,.026f,refresh);
         assert(!plan.saturated && plan.current);
     }
     // 连续运行多次轻重负载切换，跨分支的时间尾差也不能累计。
@@ -148,14 +171,38 @@ int main() {
             assert(std::abs(debt)<tick*1.25);
         }
     }
+    // 累计误差要与原始时间比较。滤波器遇到超过 1/30 的输入会自行复位。
+    // 即使在连续过载、限幅和重新接管之间反复切换，也不能丢掉之前的余量。
+    for (int length : {48,100,161,320}) {
+        for (int series=0;series<4;++series) {
+            plan.reset();
+            c.reset();
+            double elapsed=0,used=0;
+            for (int i=0;i<120000;++i) {
+                bool slow=(i/length)%2;
+                float t=series==0 ? (slow?.0316f:.0178f)+(i%2?.0015f:-.0015f) :
+                        series==1 ? (slow?.0355f:.0196f)+(i%2?.0015f:-.0015f) :
+                        series==2 ? (slow?.0326f:.023f) :
+                                    (i%length?.0204f:.033809f);
+                unsigned previous=plan.previous;
+                float dt=plan.advance(t,c.advance(t,true),refresh);
+                assert(plan.current==previous);
+                assert(dt>=.003f && dt<=std::max(t,1.f/30));
+                elapsed+=t;
+                used+=dt;
+                assert(std::abs(elapsed-used)<=tick*1.8+1e-6);
+                assert(std::abs(elapsed-used-plan.phase-plan.carry)<1e-6);
+            }
+        }
+    }
     for (auto hz : {0,8333333,20000000,33333333}) {
         assert(plan.advance(.023f,.018f,hz)==.018f && !plan.current);
     }
-    for (float v : {0.f,-.02f,.001f,1.f/30,.034f,.5f,std::numeric_limits<float>::quiet_NaN()}) {
+    for (float v : {0.f,-.02f,.001f,.042f,.5f,std::numeric_limits<float>::quiet_NaN()}) {
         for(int i=0;i<4;i++) plan.advance(.022f,.020f,refresh);
         assert(plan.current);
         assert(plan.advance(v,.021f,refresh)==.021f && !plan.current);
-        for(int i=0;i<80;i++) plan.advance(.031f,.031f,refresh);
+        for(int i=0;i<240;i++) plan.advance(.031f,.031f,refresh);
         assert(plan.advance(.031f,.031f,refresh)==.031f && !plan.current);
         plan.reset();
     }

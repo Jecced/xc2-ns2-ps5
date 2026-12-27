@@ -11,38 +11,49 @@ namespace xc::ps5 {
 struct MotionPlan {
     unsigned pending{},previous{},current{};
     int64_t last{};
-    double phase{},carry{},mean{},balance{};
+    double phase{},carry{},mean{};
     bool saturated{};
 
     void reset() { *this={}; }
-    float bypass(float filtered) {
-        phase=carry=0;
-        pending=previous=current=0;
-        return filtered;
+    void schedule(unsigned span) {
+        current=previous;
+        previous=pending;
+        pending=span;
+    }
+    float bypass(float elapsed,float filtered,double due,double limit) {
+        // 只保留一笔时间差。切换调度时延续它，不能让反复经过边界的误差累加。
+        float dt=elapsed;
+        if (elapsed<1.f/30 && filtered<1.f/30) {
+            // 滤波本身允许短长帧抵消。仅在差额超过 5 毫秒后才缓慢校正。
+            const double error=due-filtered;
+            const double adjust=error-std::clamp(error,-.005,.005);
+            const auto smooth=float(std::clamp(filtered+std::clamp(adjust,-.00045,.00045),.003,1./30));
+            if (due-smooth>=-limit && due-smooth<=limit) dt=smooth;
+        }
+        phase=due-dt;
+        carry=0;
+        // 负载改变不会取消已经送入渲染队列的两张视图。
+        schedule(0);
+        return dt;
     }
     float advance(float elapsed,float filtered,int64_t period_ns) {
         if (period_ns!=last) reset();
         if (period_ns<16660000 || period_ns>16730000 ||
-            !(elapsed>=.003f && elapsed<.03325f)) {
+            !(elapsed>=.003f && elapsed<.0415f) ||
+            !(filtered>=.003f && filtered<.0415f)) {
             reset();
             return filtered;
         }
         last=period_ns;
         const double tick=period_ns*1e-9;
-        // 高负载时很难提前两次更新预测哪一帧能拿到空闲图像。平均每七张或更少
-        // 就需要补一张时，由送显端按实际时间决定；回到每九张才补一张再联动。
-        // 此时仍然平滑镜头并正常生成帧，两条路径都不等待额外的交换链图像。
+        // 4K 常见的 45 到 52 帧仍按同一个计划处理。瞬时 33 到 41 毫秒的
+        // 波动保留队列。双步过密时单步无法摊完时间差，按时间调度，恢复后再接管。
         if (!mean) mean=tick;
         mean+=(elapsed-mean)/48;
-        saturated=mean>tick*(saturated ? 10./9. : 8./7.);
-        if (!(filtered>=.003f && filtered<=1.f/30)) return bypass(filtered);
-        // 切换时不丢掉相对于平滑时钟的余量。摊回后续帧，防止反复跨越边界后游戏变慢。
-        if (saturated) {
-            const auto dt=static_cast<float>(std::clamp(filtered+std::clamp(balance,-.00045,.00045),
-                                                       .003,1./30));
-            balance+=double(filtered)-dt;
-            return bypass(dt);
-        }
+        saturated=mean>tick*(saturated ? 1.50 : 1.65);
+        const double due=phase+carry+elapsed;
+        const double limit=1.8*tick;
+        if (saturated) return bypass(elapsed,filtered,due,limit);
         // 直接使用真实耗时判断下一张图要跨几个刷新点。把时间离散化的余数留给后续帧。
         phase+=elapsed-tick;
         const bool pair=phase>=tick*.90;
@@ -51,15 +62,13 @@ struct MotionPlan {
             carry+=phase+tick;
             phase=-tick;
         }
-        // 恰好传 1/30 会让原更新器抛掉半步余量。把短少的部分分摊回后续单帧。
+        // 过于接近 1/30 会让一部分双步视图只前进半步。把短少的部分分摊回单帧。
         const double repayment=carry>.001 ? .00125 : .0003;
         const float applied=pair ? .03275f : float(tick+std::clamp(carry,-.0003,repayment));
         carry+=(pair?2:1)*tick-applied;
-        if (!(carry>=-.004 && carry<=.004)) return bypass(filtered);
-        balance+=double(filtered)-applied;
-        current=previous;
-        previous=pending;
-        pending=pair?2:1;
+        if (carry<-.004 || carry>.004 || due-applied<-limit || due-applied>limit)
+            return bypass(elapsed,filtered,due,limit);
+        schedule(pair?2:1);
         return applied;
     }
 };
