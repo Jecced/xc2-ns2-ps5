@@ -78,12 +78,28 @@ void group_title(const char* name,const char* note=nullptr) {
     ImGui::Separator();
 }
 
-// 每行只有一个焦点。左右单步切换，按确认可直接从列表选择，浏览时不写设置。
+// 短选项直接并排显示，移动焦点不写配置。长列表保留左右快调和确认展开。
 template<int N>
 bool choices(const char* label,int* current,const char* const (&names)[N],bool focus=false) {
     static_assert(N>=2);
     const int original=(*current>=0 && *current<N)?*current:0;
     int selected=original;
+    if constexpr (N<=3) {
+        const float x=ImGui::GetCursorPosX();
+        const float offset=std::max(260.f*ui_scale,ImGui::CalcTextSize(label).x+20.f*ui_scale);
+        const float step=(ImGui::GetContentRegionAvail().x-offset)/N;
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("%s",label);
+        for(int i=0;i<N;++i) {
+            ImGui::SameLine(x+offset+i*step);
+            if(focus && i==original) ImGui::SetKeyboardFocusHere();
+            const auto key=std::string(names[i])+"###"+label+"-"+std::to_string(i);
+            if(ImGui::RadioButton(key.c_str(),i==original)) selected=i;
+        }
+        if(selected==original) return false;
+        *current=selected;
+        return true;
+    }
     const auto id=std::string("##")+label;
     if (focus) ImGui::SetKeyboardFocusHere();
     const float u=ui_scale;

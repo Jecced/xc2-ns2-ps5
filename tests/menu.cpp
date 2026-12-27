@@ -156,25 +156,23 @@ int main(int argc,char** argv) {
     auto right=ImGuiKey_GamepadDpadRight, left=ImGuiKey_GamepadDpadLeft;
     auto down=ImGuiKey_GamepadDpadDown, press=ImGuiKey_GamepadFaceDown;
     frame();frame();frame();
-    // 单步切换不需要按确认，摇杆持续推到一侧也只提交一次。
-    io.AddKeyEvent(right,true);
-    for (int i=0;i<45;++i) frame();
-    io.AddKeyEvent(right,false);frame();frame();
+    // 并排单选只在确认时写入，焦点经过另一档不触发帧生成重建。
+    tap(right);
+    assert(!xc::ps5::method && !ini.count("ps5.framegen"));
+    tap(press);
     assert(xc::ps5::method==1 && ini.at("ps5.framegen")=="1");
-    tap(right);
+    tap(right);tap(press);
     assert(xc::ps5::method==2 && ini.at("ps5.framegen")=="2");
-    tap(right);
-    assert(!xc::ps5::method);
-    tap(left);assert(xc::ps5::method==2);
-    tap(right);assert(!xc::ps5::method);
-    tap(down);tap(right);
+    tap(left);tap(left);tap(press);
+    assert(!xc::ps5::method && !ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup));
+    tap(down);tap(press);
     assert(!s.hud_pos && ini.at("ps5.fps_hud_pos")=="0");
-    tap(right);
+    tap(right);tap(press);
     assert(s.hud_pos==1 && s.compact_hud && ini.at("ps5.compact_hud")=="true");
-    tap(right);
+    tap(right);tap(press);
     assert(!s.compact_hud && s.hud_pos==1);
     writable=false;
-    tap(left);
+    tap(left);tap(press);
     assert(!s.compact_hud && s.hud_pos==1 && ini.at("ps5.compact_hud")=="false");
     writable=true;
     auto focus=[&](const char* label) {
@@ -183,6 +181,23 @@ int main(int argc,char** argv) {
         for (int i=0;i<16 && GImGui->NavId!=window->GetID(label);++i) tap(down);
         if(GImGui->NavId!=window->GetID(label)) fprintf(stderr,"missing: %s\n",label);
         assert(GImGui->NavId==window->GetID(label));
+    };
+    auto radio=[&](const char* label,int count,int target) {
+        auto* window=ImGui::FindWindowByName(s.tr("异度之刃 2   /   PS5 设置","Xenoblade Chronicles 2   /   PS5 Settings"));
+        auto index=[&] {
+            for(int i=0;i<count;++i) {
+                const auto key=std::string("###")+label+"-"+std::to_string(i);
+                if(GImGui->NavId==window->GetID(key.c_str())) return i;
+            }
+            return -1;
+        };
+        auto old=ini;
+        for(int i=0;i<18 && index()<0;++i) tap(down);
+        assert(index()>=0);
+        for(int i=0;i<count && index()!=target;++i) tap(index()>target?left:right);
+        assert(index()==target && old==ini);
+        tap(press);
+        assert(!ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup));
     };
     auto choose=[&](const char* label,int from,int target) {
         const auto row=std::string("##")+label;
@@ -200,10 +215,10 @@ int main(int argc,char** argv) {
         assert(GImGui->NavId==id);
     };
     assert(!xc::ps5::landmark_hint);
-    choose(s.tr("导航模式","Guidance mode"),0,1);
+    radio(s.tr("导航模式","Guidance mode"),2,1);
     assert(xc::ps5::nav_mode==2 && ini.at("xc2.nav_mode")=="2");
     writable=false;
-    choose(s.tr("导航模式","Guidance mode"),1,0);
+    radio(s.tr("导航模式","Guidance mode"),2,0);
     assert(xc::ps5::nav_mode==2 && ini.at("xc2.nav_mode")=="2");
     writable=true;
     focus(s.tr("推荐传送地标","Fast travel hints"));tap(press);
@@ -266,7 +281,7 @@ int main(int argc,char** argv) {
     tap(prev);tap(prev);assert(s.page==1);
     auto up=ImGuiKey_GamepadDpadUp;
     auto temporal=[&](ImGuiKey direction) {
-        choose(s.tr("超分方式","Upscaling method"),xc::ps5::temporal_mode,xc::ps5::temporal_mode+(direction==down?1:-1));
+        radio(s.tr("超分方式","Upscaling method"),3,xc::ps5::temporal_mode+(direction==down?1:-1));
     };
     writable=false;
     temporal(down);
@@ -308,7 +323,7 @@ int main(int argc,char** argv) {
     check(0,"2","2560","1440");
     assert(s.visible);
     writable=false;
-    choose(s.tr("游戏帧率","Game frame rate"),0,1);
+    radio(s.tr("游戏帧率","Game frame rate"),3,1);
     assert(s.fps_idx==0 && !ini.count("xc2.fps"));
     focus(s.tr("FSR 1 画面放大","FSR 1 upscaling"));tap(press);
     assert(s.upscale_idx==0 && !ini.count("upscale.mode"));
