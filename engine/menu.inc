@@ -418,7 +418,7 @@ void draw_ps5_menu(const FrameInfo& f) {
                 visible.store(false,std::memory_order_release);
             }
             ImGui::SameLine();
-            ImGui::TextDisabled("%s",tr("保持镜头不动。原画、关闭泛光、原画各 4 秒。","Hold still. Normal, bloom off, normal. 4 s each."));
+            ImGui::TextDisabled("%s",tr("保持镜头不动。原画、减弱泛光、恢复各 4 秒。","Hold still. Normal, reduced bloom, normal. 4 s each."));
             group_title(tr("声音与语言","Audio and language"));
             int volume=audio_vol;
             if (percent(tr("主音量","Master volume"),&volume)) {

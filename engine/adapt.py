@@ -72,6 +72,27 @@ def adapt(path, s, developer=False):
         s = '#include <cstdlib>\n' + render_memory.command_header(s, once)
     elif name in ("nvn_texprep.h", "nvn_texprep.cpp", "nvn_replay.cpp"):
         s = streaming.adapt(name, s, once)
+        if name == "nvn_replay.cpp":
+            s = '#include "sky_probe.hpp"\n' + s
+            anchor = 'bool end_pass(bool to_pass = false) {'
+            s = once(s,anchor,'#include "sky_readback.inc"\n\n'+anchor)
+            anchor = '    vkCmdEndRendering(F->cb);\n    P.open = false;\n    P.targets_clean = false;'
+            s = once(s,anchor,anchor+'''
+    if(g_xc_sky.pass.stage) {
+        g_pass_unsafe=true;
+        g_xc_sky.finish();
+    }''')
+            anchor = 'bool begin_draw(int mode, bool indexed, int index_type, VkPrimitiveTopology* topo_out) {'
+            s = once(s,anchor,'#include "sky_draw.inc"\n\n'+anchor)
+            anchor = '    if (g_fb_seen || (g_dirty & (kDesc | kPipe))) feedback_prepare(*pl);'
+            s = once(s,anchor,'''    SkyReadback::Tag xc_sky_tag{};
+    if(xc::sky::request.load(std::memory_order_relaxed)) xc_sky_tag=xc_sky_draw(*pl);
+''' + anchor)
+            anchor = '    replay_vanilla_bloom_finish_draw();'
+            s = once(s,anchor,'''    if(xc_sky_tag.stage) g_xc_sky.pass=xc_sky_tag;
+''' + anchor)
+            anchor = '    if (g_rt_rb_buf) { device().destroy_buffer(g_rt_rb_buf);'
+            s = once(s,anchor,'    g_xc_sky.shutdown();\n'+anchor)
     elif name == "nvn_gpu_texture.cpp":
         s = streaming.render_retry(s, once)
     elif name == "nvn_objects.cpp":
@@ -80,15 +101,24 @@ def adapt(path, s, developer=False):
         s = cache.memory_log(s, once)
     elif name == "nvn_replay_pbr_hdr.cpp":
         s = '#include "sky_probe.hpp"\n#include "tone_cache.hpp"\n' + s
+        anchor = '    if (!is_generic_tm && !is_xc2_tm) return;'
+        s = once(s,anchor,anchor+'''
+    if(xc::sky::request.load(std::memory_order_relaxed)) xc::sky::tone_shader=fs;''')
         # 只在玩家主动诊断时比较原生泛光，保留原始场景、自动曝光及其余合成。
         s = once(s, '    const float vbloom_scale = extras::pbr_vanilla_bloom_scale();', '''
     if(is_vbloom_extract) {
         if(xc::sky::request.load(std::memory_order_relaxed)) {
-            xc::sky::probe.extract(xc::sky::now_ms(),[&](unsigned sec,bool cut,unsigned matches,unsigned count) {
+            const auto xc_time=xc::sky::now_ms();
+            xc::sky::probe.extract(xc_time,[&](unsigned sec,bool cut,unsigned matches,unsigned count) {
                 NXLOG_I(kTag, "xc2.sky: sec=%u cut=%d applied=%u extracts=%u shader=%s ubo=%d exp=%.5g threshold=%.5g rt1=%.5g",
                         sec,int(cut),matches,count,fs->hash.c_str(),int(xc_sample_ok),
                         double(xc_sample[3]),double(xc_sample[0]),double(xc_sample[2]));
             });
+            const auto& xc_probe=xc::sky::probe;
+            if(xc_probe.extracts<=16 || (xc_time-xc_probe.start)%4000<150)
+                NXLOG_I(kTag,"xc2.sky.exp: extract=%u ms=%u valid=%d exp=%.6g threshold=%.5g slope=%.5g rt1=%.5g",
+                        xc_probe.extracts,unsigned(xc_time-xc_probe.start),int(xc_sample_ok),
+                        double(xc_sample[3]),double(xc_sample[0]),double(xc_sample[1]),double(xc_sample[2]));
         } else xc::sky::probe.cut=false;
     }
     const float vbloom_scale = xc::sky::probe.cut ? 0.f : extras::pbr_vanilla_bloom_scale();''')

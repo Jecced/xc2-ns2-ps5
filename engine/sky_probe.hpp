@@ -2,6 +2,8 @@
 #pragma once
 #include <atomic>
 #include <chrono>
+#include <cmath>
+#include <cstring>
 #include <cstdint>
 
 namespace xc::sky {
@@ -40,4 +42,52 @@ struct Probe {
     void applied() { if(cut) ++matched; }
 };
 inline Probe probe;
+inline const void* tone_shader{};
+
+// 以真实提交的画面为单位。首段连续采样，切换前后加密，长时间停顿不会补采。
+struct Window {
+    uint64_t start{},present{};
+    unsigned frame{},ms{},phase{},in_phase{},taken{},last{};
+    bool selected{},blur{};
+    void tick(uint64_t id,uint64_t now,uint64_t p) {
+        if(!id || now<id || now-id>=12000) {selected=false;return;}
+        if(start==id && present==p) return;
+        if(start!=id) {*this={};start=id;}
+        present=p;
+        ++frame;
+        ms=unsigned(now-id);
+        if(phase!=ms/4000) {phase=ms/4000;in_phase=0;}
+        ++in_phase;
+        selected=in_phase<=(phase==0?12u:4u) || ms-last>=500 || ms%4000>=3950;
+        if(selected) last=ms;
+        taken=0;
+        blur=false;
+    }
+};
+
+// 从浮点位域读出 HDR 值，保留超白及非有限值。半精度和 R11G11B10 共用五位指数。
+inline float unpack(unsigned v,unsigned bits) {
+    const unsigned e=(v>>bits)&31, m=v&((1u<<bits)-1);
+    if(e==31) return m?NAN:INFINITY;
+    return std::ldexp(float(m+(e?1u<<bits:0)),int(e?e:1)-15-int(bits));
+}
+inline float half(const uint8_t* src) {
+    uint16_t v;
+    std::memcpy(&v,src,sizeof v);
+    return (v&32768?-1.f:1.f)*unpack(v,10);
+}
+struct Stats {
+    double sum[2]{};
+    float peak{};
+    unsigned n[2]{},white{},invalid{};
+    void add(unsigned side,float r,float g,float b) {
+        if(!std::isfinite(r)||!std::isfinite(g)||!std::isfinite(b)) {++invalid;return;}
+        const float y=r*0.2126f+g*0.7152f+b*0.0722f;
+        sum[side]+=y;
+        ++n[side];
+        if(y>peak) peak=y;
+        if(r>=0.95f && g>=0.95f && b>=0.95f) ++white;
+    }
+    double mean(unsigned side) const {return n[side]?sum[side]/n[side]:0.;}
+};
 }

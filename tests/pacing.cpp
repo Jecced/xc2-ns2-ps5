@@ -12,6 +12,38 @@ using namespace xc;
 
 int main() {
     {
+        xc::sky::Window w;
+        w.tick(100,114,42);
+        assert(w.selected && w.frame==1 && w.ms==14);
+        w.taken=7;
+        w.tick(100,117,42);
+        assert(w.frame==1 && w.taken==7);
+        for(unsigned i=1;i<12;++i) {
+            w.tick(100,114+25*i,42+i);
+            assert(w.selected && w.taken==0);
+        }
+        w.tick(100,414,54);
+        assert(!w.selected);
+        w.tick(100,4101,175);
+        assert(w.selected && w.phase==1 && w.in_phase==1);
+        w.tick(100,8102,330);
+        assert(w.selected && w.phase==2);
+        w.tick(100,12100,490);
+        assert(!w.selected);
+        w.tick(12500,12501,490);
+        assert(w.selected && w.frame==1 && w.phase==0);
+        const uint8_t sample[]={0,0x3c,0,0xc0,0,0x7c,1,0x7c};
+        assert(xc::sky::half(sample)==1 && xc::sky::half(sample+2)==-2);
+        assert(std::isinf(xc::sky::half(sample+4)) && std::isnan(xc::sky::half(sample+6)));
+        assert(xc::sky::unpack(1,10)==0x1p-24f && xc::sky::unpack(15<<6,6)==1);
+        xc::sky::Stats a;
+        a.add(0,0,0,0);
+        a.add(0,1,1,1);
+        a.add(1,2,2,2);
+        a.add(1,NAN,0,0);
+        assert(a.mean(0)==0.5 && a.mean(1)==2 && a.white==2 && a.invalid==1 && a.peak==2);
+    }
+    {
         xc::sky::Probe probe;
         unsigned logs=0;
         auto report=[&](unsigned sec,bool cut,unsigned matches,unsigned count) {
