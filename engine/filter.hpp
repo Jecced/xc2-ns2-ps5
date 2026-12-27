@@ -90,7 +90,7 @@ public:
     bool capture(VkCommandBuffer cb,unsigned slot,VkImage color,Size extent,Sample sample,
                  VkImageLayout layout=VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,VkImage scene=VK_NULL_HANDLE,
                  Reserve reserve=nullptr,void* arg=nullptr,
-                 VkImageView scene_view={},VkImageView color_view={}) {
+                 VkImageView scene_view={},VkImageView color_view={},VkImageView guide={}) {
         if (first) {
             for (int i=0;i<3;i++)
                 transition(cb,surfaces[i].image,VK_IMAGE_LAYOUT_UNDEFINED,i==2 ? VK_IMAGE_LAYOUT_GENERAL : sampled);
@@ -123,8 +123,9 @@ public:
         // 上一帧算完但没有空闲交换链图像时也要保护输出写入。
         transition(cb,surfaces[2].image,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_GENERAL);
         bool made=record(cb,slot,index,sample,reserve,arg);
-        merged=made && scene && display!=work;
-        if (made && scene) {
+        const bool combine=made && slot<3 && (scene || guide);
+        merged=combine && display!=work;
+        if (combine) {
             constexpr auto general=VK_IMAGE_LAYOUT_GENERAL;
             constexpr auto empty=VK_IMAGE_LAYOUT_UNDEFINED;
             // 两种后端读取历史图的布局不同，合成阶段统一为 GENERAL。
@@ -137,12 +138,16 @@ public:
             };
             history(sampled,general);
             // 原尺寸逐像素采样。仅接受同一帧、同尺寸的可采样 SDR 视图。
-            if (merged && slot<3 && extent==display && scene_view && color_view) {
+            if (!scene) {
+                transition(cb,surfaces[2].image,general,general);
+                if (merged) transition(cb,surfaces[5].image,empty,general);
+                composite.apply(cb,slot,display,index,false,guide);
+            } else if (merged && extent==display && scene_view && color_view) {
                 VkImageMemoryBarrier inputs[]={barrier(color,layout,general),
                     barrier(surfaces[2].image,general,general),barrier(surfaces[5].image,empty,general)};
                 vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                                      0,0,nullptr,0,nullptr,3,inputs);
-                composite.direct(cb,slot,display,scene_view,color_view);
+                composite.apply(cb,slot,display,index,true,guide,scene_view,color_view);
                 transition(cb,color,general,layout);
             } else if (merged) {
                 transfer(color,layout,surfaces[3].image,empty,general,extent,display);
@@ -151,11 +156,11 @@ public:
                 // 放大与界面合成只写一遍输出图，省去整屏中间放大。
                 transition(cb,surfaces[2].image,general,general);
                 transition(cb,surfaces[5].image,empty,general);
-                composite.apply(cb,index,display);
+                composite.apply(cb,slot,display,index,true,guide);
             } else {
                 transfer(scene,general,surfaces[3].image,empty,general,extent,work);
                 transition(cb,surfaces[2].image,general,general);
-                composite.apply(cb,index,work);
+                composite.apply(cb,slot,work,index,true,guide);
             }
             history(general,sampled);
         }

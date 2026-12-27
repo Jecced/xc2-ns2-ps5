@@ -1,0 +1,33 @@
+#version 450
+// 深度与速度只在本次超分输入仍有效时读取。转成送显方向、与渲染尺寸无关的 UV 位移。
+layout(local_size_x=8,local_size_y=8) in;
+layout(binding=0) uniform sampler2D depthMap;
+layout(binding=1) uniform sampler2D velocity;
+layout(binding=2,rgba16f) uniform writeonly image2D field;
+layout(push_constant) uniform Params {
+    vec2 size, depthBase, depthRatio, motionBase, motionRatio, scale, bias, jitter;
+    uint inverted, flip;
+} pc;
+float depthAt(vec2 tc) {
+    ivec2 p=ivec2(pc.depthBase+floor(clamp(tc,vec2(0),pc.size-1.0)*pc.depthRatio));
+    float z=texelFetch(depthMap,clamp(p,ivec2(0),textureSize(depthMap,0)-1),0).r;
+    return pc.inverted!=0 ? z : 1.0-z;
+}
+void main() {
+    ivec2 p=ivec2(gl_GlobalInvocationID.xy);
+    if(any(greaterThanEqual(p,imageSize(field)))) return;
+    vec2 uv=(vec2(p)+0.5)/vec2(imageSize(field));
+    if(pc.flip!=0) uv.y=1.0-uv.y;
+    vec2 tc=clamp(floor(uv*pc.size+pc.jitter),vec2(0),pc.size-1.0)+0.5;
+    ivec2 mv=ivec2(pc.motionBase+floor(tc*pc.motionRatio));
+    vec2 v=texelFetch(velocity,clamp(mv,ivec2(0),textureSize(velocity,0)-1),0).rg*pc.scale+pc.bias;
+    if(pc.flip!=0) v.y=-v.y;
+    // 只在前景与远处景物交界附近纠偏，不能把围绕角色移动的草木锁在原地。
+    vec2 r=pc.size*vec2(6.0/1280.0,6.0/720.0);
+    float z=depthAt(tc);
+    float farZ=min(min(depthAt(tc-vec2(r.x,0)),depthAt(tc+vec2(r.x,0))),
+                   min(depthAt(tc-vec2(0,r.y)),depthAt(tc+vec2(0,r.y))));
+    float edge=smoothstep(0.06,0.3,(z-farZ)/max(z,0.00001));
+    bool ok=all(lessThan(abs(v),vec2(0.08))) && z>0.0 && z<=1.0 && farZ>=0.0 && farZ<=1.0;
+    imageStore(field,p,ok ? vec4(v,edge,1.0) : vec4(0));
+}

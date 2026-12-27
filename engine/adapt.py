@@ -305,6 +305,12 @@ float sd_ps_touchpad(float px, float py) {
     }
     if ((p.fsr1 || p.nis) && origin_ok""")
     elif name == "api_dlss_replay.cpp":
+        s = '#include "guide_state.hpp"\n#include "guide_record.hpp"\n' + s
+        s = once(s, "void feed_framegen(Frame& f,", '#include "guide_replay.inc"\n\nvoid feed_framegen(Frame& f,')
+        s = once(s, "    if (!extras::framegen_requested()) return;", """
+    guide_replay.capture(f, n, prep, in, jitter, reset, depth_inverted);
+    if (!extras::framegen_requested()) return;""")
+        s = once(s, "void dlss_replay_shutdown() {", "void dlss_replay_shutdown() {\n    guide_replay.shutdown();")
         s = once(s, "constexpr size_t kCacheMax = 20;", "constexpr size_t kCacheMax = 4;")
         s = once(s, "        device().destroy_image(n.cache.front().img);", """
         gfx::Image old = n.cache.front().img;

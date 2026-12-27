@@ -6,6 +6,7 @@
 #include "movie_budget.hpp"
 #include "motion_plan.hpp"
 #include "filter.hpp"
+#include "guide_state.hpp"
 #include "nxrt/platform.h"
 #include "nxrt/config.h"
 #include "nxrt/gauge.h"
@@ -79,6 +80,7 @@ public:
         if (camera.jump(vp)) scene_cut();
     }
     void reset(VkDevice dev) {
+        frame_guide={};
         fifo_stamp=0;
         motion_period=0;
         image_wait_us=-1;
@@ -103,6 +105,7 @@ public:
         status="关闭";
     }
     template<class Renderer> void begin(Renderer& r,VkCommandBuffer cb,VkImage image) {
+        const auto guide=frame_guide.take();
         sent=base=false;
         wait=signal=VK_NULL_HANDLE;
         start=now();
@@ -268,6 +271,8 @@ public:
         if (!source.valid()) source=size;
         uint64_t window=(uint64_t(monitor.source_w)<<32)|monitor.source_h;
         bool cut=repeat || history.update(clean!=VK_NULL_HANDLE,window,dims);
+        frame_guide.wanted=camera.valid && !in_event.load() && !repeat;
+        const auto usable=frame_guide.wanted && camera.turned && !cut ? guide : VK_NULL_HANDLE;
         if (repeat) history.pause();
         unsigned queued=0;
         bool paired=false;
@@ -317,7 +322,8 @@ public:
         if (!filter.capture(cb,r.cur_slot,image,size,{start,source,queued,paired,cut,repeat,span,camera.turned},
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,clean,
                 [](void* p){return (*static_cast<decltype(reserve)*>(p))();},&reserve,
-                clean ? scene_view : VK_NULL_HANDLE,r.fg_sampled ? r.targets[r.cur_image].view : VK_NULL_HANDLE)) {
+                clean ? scene_view : VK_NULL_HANDLE,r.fg_sampled ? r.targets[r.cur_image].view : VK_NULL_HANDLE,
+                usable)) {
             if (stats().deferred>before.deferred) { skipped=true; ++monitor.busy; }
             if (stats().resets>before.resets) ++monitor.cuts;
 #ifdef XC_DEVTOOLS
@@ -325,6 +331,10 @@ public:
             if (stats().resets>before.resets) turn_detail|=16;
 #endif
             return;
+        }
+        if (usable) {
+            static unsigned used=0;
+            if (used++%900==0) NXLOG_I("xc2.fg","motion guide used=%u split=%d",used,int(clean!=VK_NULL_HANDLE));
         }
         if (clean && size!=work && scene_view && r.fg_sampled) {
             static bool logged=false;

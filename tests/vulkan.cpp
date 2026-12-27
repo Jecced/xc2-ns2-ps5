@@ -3,6 +3,8 @@
 #include <xc/generator.hpp>
 #include "lsfg/bridge.h"
 #include "../engine/filter.hpp"
+#include "../engine/guide_record.hpp"
+#include "../engine/guide_state.hpp"
 #include "../engine/options.hpp"
 #include "../engine/pipeline.hpp"
 #include <vector>
@@ -123,6 +125,24 @@ int main(int argc, char** argv) {
             }
             xc::ps5::Composite hud;
             hud.create(arena,inputs,scaled);
+            xc::ps5::GuidePipeline guide;
+            assert(guide.create(dev));
+            auto format=image;
+            format.format=VK_FORMAT_R16G16B16A16_SFLOAT;
+            auto field=arena.CreateImage(format);
+            auto view=CreateWrappedImageView(arena,field,format.format);
+            xc::ps5::FrameGuide once{true,*view};
+            assert(once.take()==*view && !once.wanted && !once.take());
+            VkDescriptorPoolSize counts[]{{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,2},{VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,1}};
+            VkDescriptorPoolCreateInfo pi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,nullptr,0,1,2,counts};
+            VkDescriptorPool descriptors{};
+            assert(vkCreateDescriptorPool(dev,&pi,nullptr,&descriptors)==VK_SUCCESS);
+            VkDescriptorSetAllocateInfo alloc{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,nullptr,descriptors,1,&guide.sets};
+            VkDescriptorSet set{};
+            assert(vkAllocateDescriptorSets(dev,&alloc,&set)==VK_SUCCESS);
+            auto point=arena.CreateBuffer({VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,nullptr,0,4,
+                                         VK_BUFFER_USAGE_TRANSFER_SRC_BIT,VK_SHARING_MODE_EXCLUSIVE});
+            *static_cast<uint32_t*>(point.ptr)=0xffffffffu;
             auto out=arena.CreateBuffer({VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,nullptr,0,w*h*4,
                                          VK_BUFFER_USAGE_TRANSFER_DST_BIT,VK_SHARING_MODE_EXCLUSIVE});
             VkCommandPool pool{};
@@ -131,7 +151,8 @@ int main(int argc, char** argv) {
             VkCommandBufferAllocateInfo ac{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,nullptr,pool,VK_COMMAND_BUFFER_LEVEL_PRIMARY,1};
             VkCommandBuffer cb{};
             assert(vkAllocateCommandBuffers(dev,&ac,&cb)==VK_SUCCESS);
-            for (bool moving : {false,true}) {
+            for (unsigned pass=0;pass<5;pass++) {
+                bool moving=pass==1 || pass==3;
                 VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
                 assert(vkBeginCommandBuffer(cb,&begin)==VK_SUCCESS);
                 VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
@@ -151,8 +172,21 @@ int main(int argc, char** argv) {
                     vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,0,1,&b,0,nullptr,0,nullptr);
                 };
                 sync();
-                if (scaled && moving) hud.direct(cb,0,{w,h},inputs[4].view,inputs[3].view);
-                else hud.apply(cb,0,{w,h});
+                if (pass>=2) {
+                    // 合成一个位于远景前方的静止像素。两端颜色冲突或速度过快时不保护。
+                    VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,nullptr,0,VK_ACCESS_SHADER_WRITE_BIT,
+                        VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_GENERAL,VK_QUEUE_FAMILY_IGNORED,VK_QUEUE_FAMILY_IGNORED,
+                        *field,range};
+                    vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,0,0,nullptr,0,nullptr,1,&b);
+                    VkBufferImageCopy mark{0,0,0,{VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},{w/2,h/2,0},{1,1,1}};
+                    vkCmdCopyBufferToImage(cb,*point,inputs[4].image,VK_IMAGE_LAYOUT_GENERAL,1,&mark);
+                    sync();
+                    xc::ps5::GuideParams params{{w,h},{},{1,1},{},{1,1},{1,1},{pass==4?0.02f:0.0f,-1.0f},{},1,0};
+                    guide.dispatch(dev,cb,set,{w,h},inputs[4].view,VK_IMAGE_LAYOUT_GENERAL,inputs[0].view,VK_IMAGE_LAYOUT_GENERAL,*view,params);
+                    sync();
+                    hud.apply(cb,0,{w,h},0,false,*view);
+                } else if (scaled && moving) hud.apply(cb,0,{w,h},0,true,{},inputs[4].view,inputs[3].view);
+                else hud.apply(cb,0,{w,h},0,true);
                 sync();
                 VkBufferImageCopy reg{0,0,0,{VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},{0,0,0},{w,h,1}};
                 vkCmdCopyImageToBuffer(cb,inputs[scaled?5:2].image,VK_IMAGE_LAYOUT_GENERAL,*out,1,&reg);
@@ -163,9 +197,13 @@ int main(int argc, char** argv) {
                 assert(vkQueueSubmit(queue,1,&sub,VK_NULL_HANDLE)==VK_SUCCESS);
                 idle();
                 const auto* pixel=static_cast<const u8*>(out.ptr)+(w*h/2+w/2)*4;
-                assert(pixel[moving?2:1]==255 && pixel[moving?1:2]==0);
+                if (pass==2) assert(pixel[1]>230 && pixel[2]<25 && pixel[6]==255);
+                else if (pass>=3) assert(pixel[1]==0 && pixel[2]==255);
+                else assert(pixel[moving?2:1]==255 && pixel[moving?1:2]==0);
                 assert(vkResetCommandPool(dev,pool,0)==VK_SUCCESS);
             }
+            vkDestroyDescriptorPool(dev,descriptors,nullptr);
+            guide.destroy(dev);
             vkDestroyCommandPool(dev,pool,nullptr);
         }
         if (argc>=3) {

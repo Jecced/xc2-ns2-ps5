@@ -72,7 +72,12 @@ if(XC_ENGINE_SOURCE OR (BUILD_TESTING AND XC_VULKAN))
     COMMAND "${GLSLC}" -O "${PROJECT_SOURCE_DIR}/engine/hud.comp" -o "${CMAKE_BINARY_DIR}/engine/hud.spv"
     COMMAND "${XC_PY}" -B "${PROJECT_SOURCE_DIR}/engine/embed.py" "${CMAKE_BINARY_DIR}/engine/hud.spv" "${CMAKE_BINARY_DIR}/engine/hud_spv.inc" xc_hud
     DEPENDS engine/hud.comp engine/embed.py VERBATIM)
-  add_custom_target(xc_hud DEPENDS "${CMAKE_BINARY_DIR}/engine/hud_spv.inc")
+  add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/engine/guide_spv.inc"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/engine"
+    COMMAND "${GLSLC}" -O "${PROJECT_SOURCE_DIR}/engine/guide.comp" -o "${CMAKE_BINARY_DIR}/engine/guide.spv"
+    COMMAND "${XC_PY}" -B "${PROJECT_SOURCE_DIR}/engine/embed.py" "${CMAKE_BINARY_DIR}/engine/guide.spv" "${CMAKE_BINARY_DIR}/engine/guide_spv.inc" xc_guide
+    DEPENDS engine/guide.comp engine/embed.py VERBATIM)
+  add_custom_target(xc_hud DEPENDS "${CMAKE_BINARY_DIR}/engine/hud_spv.inc" "${CMAKE_BINARY_DIR}/engine/guide_spv.inc")
 endif()
 if(BUILD_TESTING AND XC_VULKAN)
   find_library(VK_LOADER NAMES vulkan libvulkan.so.1 REQUIRED)
