@@ -14,7 +14,8 @@ static void samples() {
     assert(!collect(s,7000) && !history.n);
 }
 static void parts();
-int main() { samples(); parts(); }
+static void plan();
+int main() { samples(); parts(); plan(); }
 
 static void parts() {
     Parts<int> slots[72];
@@ -32,4 +33,20 @@ static void parts() {
     assert(!p.prepare([]{return 0;},[](int){return true;}));
     assert(!p.prepare([]{return 9;},[](int){return false;}));
     assert(p.used==0 && p.prepare([]{return 7;},[](int){return true;})==9);
+}
+
+static void plan() {
+    Window w{30,0,0,0,0,480000,450000,150000,1440};
+    Sample s{11,120,1440};
+    assert(cutAfter(w,s,0,2)==1250 && cutAfter(w,s,1,1)==2000);
+    assert(!cutAfter(w,s,0,0) && !cutAfter(w,s,1600000,2));
+    s.cuts=1;
+    assert(cutAfter(w,s,0,2)==1666 && !cutAfter(w,s,0,1));
+    s.draws=4550;
+    assert(!cutAfter(w,s,0,2));
+    s.draws=2000; w.gpu=240000;
+    assert(!cutAfter(w,s,0,2));
+    s.cuts=0;
+    assert(cutAfter(w,s,0,2)==2000);
+    ++s.extent; assert(!cutAfter(w,s,0,2));
 }

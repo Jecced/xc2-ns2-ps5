@@ -12,6 +12,7 @@ def apply(name,s,once):
     xc::flow::wait_us.store(uint32_t(std::chrono::duration_cast<std::chrono::microseconds>(
         GuestNvnProf::clk::now()-t0).count()),std::memory_order_relaxed);""")
     if name=="nvn_replay.cpp":
+        s='#include "scene.hpp"\n'+plan(s,once)
         return once(s,"    ++g_split_since;", """    if (xc::flow::current) ++xc::flow::current->draws;
     ++g_split_since;""")
     s='#include "metrics.hpp"\n'+s
@@ -73,3 +74,14 @@ def split_storage(s,once):
             g->dev->note_device_lost(vkQueueWaitIdle(g->dev->queue()),"abort draw parts");
         }
         replay_abort_submit();""")
+
+def plan(s,once):
+    key='    static const int64_t n = nxrt::config_get_int("nvn", "split_draws", 0);'
+    return once(s,key,"""
+    if (!F || !xc::flow::current || g_trace || g_xfb_active || g_occ_active>=0 ||
+        g_cw[0].active>=0 || g_cw[1].active>=0 || g_dbg_depth || xc::flow::current->cuts>=2) return;
+    static const int cap=int(std::clamp<int64_t>(nxrt::config_get_int("nvn","xc_parts",2),0,2));
+    static const int64_t explicit_n=nxrt::config_get_int("nvn","split_draws",-1);
+    if(explicit_n<0 && (g_split_since<400 || !cap || xc::ps5::in_event.load(std::memory_order_relaxed))) return;
+    const int64_t n=explicit_n>=0 ? explicit_n :
+        xc::flow::cutAfter(xc::flow::latest,*xc::flow::current,xc::flow::now()-xc::flow::published,cap);""")

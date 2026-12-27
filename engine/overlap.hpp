@@ -58,3 +58,19 @@ template<class Handle> struct Parts {
     void reset() { used=0; }
 };
 }
+
+namespace xc::flow {
+// 只在完整渲染通道之间切开。固定上限控制额外提交成本。
+// 尺寸变化后等同档位的统计回来。不用延迟回读的 GPU 值判断新场景。
+inline bool fits(const Window& w,uint64_t extent,uint64_t age) {
+    return w.n==30 && w.extent==extent && age<1500000;
+}
+inline unsigned cutAfter(const Window& w,const Sample& s,uint64_t age,int cap) {
+    if (cap<=0 || s.cuts>=2 || int(s.cuts)>=cap || !fits(w,s.extent,age)) return 0;
+    const unsigned draws=w.draws/w.n, gpu=w.gpu/w.n, cpu=w.replay/w.n;
+    if (draws<1600 || gpu<5500 || cpu<4000 || cpu>24000 || s.draws>=draws*9/10) return 0;
+    const bool twice=cap>=2 && draws>=3000 && gpu>=10000 && cpu>=8000;
+    if (s.cuts && !twice) return 0;
+    return twice ? (s.cuts ? draws/3 : draws/4) : draws*2/5;
+}
+}
