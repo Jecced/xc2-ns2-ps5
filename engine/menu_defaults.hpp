@@ -10,6 +10,7 @@ struct MenuDefault {
 };
 inline constexpr MenuDefault menu_defaults[]={
     {"xc2","fps","60"},
+    {"xc2","dynamic_60","0"},
     {"xc2","nav_overlay","false"},
     {"xc2","nav_mode","1"},
     {"xc2","party_switch","false"},

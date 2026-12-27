@@ -3,6 +3,7 @@
 #include "options.hpp"
 #include "package.hpp"
 #include "render_budget.hpp"
+#include "dynamic_resolution.hpp"
 #include "movie_budget.hpp"
 #include "motion_plan.hpp"
 #include "filter.hpp"
@@ -374,6 +375,11 @@ public:
         }
         if (rejected) status="切换失败，沿用原算法";
         monitor.reason=status;
+        if (base && !repeat) {
+            const bool playable=camera.valid && !camera.cut && !ui_paused && !game_paused &&
+                !in_event && !home.paused && (active.method==Method::off || active.mode==Mode::adaptive);
+            dynamic_resolution.frame(start,playable,render_extent.load(std::memory_order_relaxed));
+        }
         if (monitor.logging)
             monitor.view(start,camera,base && !repeat && !ui_paused && !game_paused.load());
         bool sample=monitor.sample(start,base,sent,repeat,skipped || (signal && !sent));

@@ -1,10 +1,46 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../engine/reporter.hpp"
+#include "../engine/dynamic_resolution.hpp"
 #include <cassert>
 #include <filesystem>
 #include <fstream>
 #include <unistd.h>
 int main() {
+    {
+        xc::ps5::DynamicResolution d;
+        uint64_t now=0;
+        auto run=[&](unsigned n,unsigned fps,bool ready=true,int actual=0) {
+            for (unsigned i=0;i<n;++i) {
+                int h=actual?actual:d.request.load();
+                now+=1000000000/fps;
+                d.frame(now,ready,(uint64_t(d.width(h))<<32)|unsigned(h));
+            }
+        };
+        run(80,34);
+        assert(!d.request);
+        d.request=1440;
+        run(60,30,false);
+        assert(d.request==1440);
+        run(18,34);
+        assert(d.request==1080);
+        run(60,34,true,1440);
+        assert(d.request==1080);
+        run(150,45);
+        assert(d.request==720);
+        run(180,60);
+        assert(d.request==720);
+        run(115,60);
+        assert(d.request==828);
+        run(61,52);
+        assert(d.request==720);
+        run(600,60);
+        assert(d.request==720);
+        run(3200,60);
+        assert(d.request==1440);
+        now+=300000000;
+        run(100,59);
+        assert(d.request==1440);
+    }
     namespace fs=std::filesystem;
     using namespace xc::ps5;
     Monitor repeated;

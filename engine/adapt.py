@@ -281,6 +281,25 @@ float sd_ps_touchpad(float px, float py) {
         s = once(s, anchor, anchor + "\n            if (pad_kind < 0 && !label_abxy) return kStylePlayStation;")
     elif name == "xc2_native_res.cpp":
         s = '#include "metrics.hpp"\n#include "temporal.hpp"\n' + s
+        s = '#include "dynamic_resolution.hpp"\n' + s
+        anchor = "    g_xc2_live_res.nat_mode.store(ri.mode, std::memory_order_relaxed);"
+        s = once(s, anchor, anchor + """
+    if (ri.mode==2 && ri.rcls==2 && ri.w==2560 && ri.h==1440 && !ri.ultrawide &&
+        nxrt::config_get_int("xc2","dynamic_60",0)==1 && nxrt::config_get_int("xc2","fps",60)==60) {
+        xc::ps5::dynamic_resolution.request.store(1440,std::memory_order_release);
+        NXLOG_I("xc2","dynamic_60 enabled max=2560x1440");
+    }""")
+        # 在游戏自己的显示更新中一次性接收新尺寸，沿用动态分辨率的重建计数。
+        anchor = "        xc2_tick_live_res_on_guest();"
+        s = once(s, anchor, anchor + """
+        const int h=xc::ps5::dynamic_resolution.request.load(std::memory_order_acquire);
+        if (h && g_xc2_live_res.nat_h.load(std::memory_order_relaxed)!=h) {
+            const int w=xc::ps5::DynamicResolution::width(h);
+            g_xc2_live_res.nat_w.store(w,std::memory_order_relaxed);
+            g_xc2_live_res.nat_h.store(h,std::memory_order_relaxed);
+            g_xc2_live_res.nat_scale_gen.fetch_add(1,std::memory_order_release);
+            NXLOG_I("xc2","dynamic_60 request=%dx%d",w,h);
+        }""")
         # 生成本帧投影时还看不到本帧的渲染结果。与回放共用 PS5 设置，不能读电脑端的旧选项。
         s = section(s, "// True when the upscaler the runtime is actually running", "// Render context singleton", """
 static bool upscaler_is_spatial() {

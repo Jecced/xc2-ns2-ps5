@@ -298,7 +298,8 @@ int main(int argc,char** argv) {
     writable=true;
     choose_next();check(2,"1","3840","2160");
     choose_next();check(3,"0","0","0");
-    assert(!xc::ps5::save_resolution(-1) && !xc::ps5::save_resolution(4));
+    choose_next();check(4,"2","2560","1440");
+    assert(!xc::ps5::save_resolution(-1) && !xc::ps5::save_resolution(5));
     assert(xc::ps5::save_resolution(0));
     s.res_idx=xc::ps5::resolution_index();
     check(0,"2","2560","1440");
