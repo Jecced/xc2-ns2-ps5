@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "storage.hpp"
 #include <array>
 #include <cstdint>
 #include <map>
@@ -44,6 +45,7 @@ inline bool nup_name(std::string_view name) {
 inline std::string cache_prefix(const std::string& path) {
     if (!nup_name(path)) return path;
     const auto slash=path.rfind('/');
-    return path.substr(0,slash==std::string::npos ? 0 : slash+1)+"input.nup";
+    if(slash==std::string::npos) return "input.nup";
+    return storage::cache(path.substr(0,slash))+"/input.nup";
 }
 }

@@ -29,9 +29,15 @@ def live_controls(s, once, section):
 
 def defaults(s, once):
     load = '    config_load_file(ini && *ini ? ini : "nxrt.ini");'
-    s = '#include "save_library.hpp"\n#include "native_session.hpp"\n#include <unistd.h>\nextern "C" const char* xc3n2_ps5_writable_root();\n' + s
-    return once(s, load, load + """
-    const bool native_nup=xc::boot::local_session!=nullptr;
+    s = '#include "save_library.hpp"\n#include "storage.hpp"\n#include "native_session.hpp"\n#include <unistd.h>\nextern "C" const char* xc3n2_ps5_writable_root();\n' + s
+    return once(s, load, """    const bool native_nup=xc::boot::local_session!=nullptr;
+    const std::string data_root=xc3n2_ps5_writable_root();
+    const bool unified=native_nup && data_root==xc::storage::app;
+    const auto origin=unified ? xc::storage::origin(data_root) : xc::storage::Origin::installed;
+    if (origin==xc::storage::Origin::invalid) return false;
+    if (unified) {
+        if (!config_load_file(xc::storage::config(data_root).c_str())) return false;
+    } else config_load_file(ini && *ini ? ini : "nxrt.ini");
     xc::ps5::apply_defaults(native_nup);
     // 独立版会在着色器验证完成后一次设置三条路径。旧静态版继续读取原来的外部缓存。
     if (!native_nup && !config_has("nvn","shader_cache")) {
@@ -45,8 +51,9 @@ def defaults(s, once):
         if (!path.empty() && path.front()!='/')
             config_set("nvn",key,(std::string(xc3n2_ps5_writable_root())+"/"+path).c_str());
     }
-    if (config_get_str("fs","save_dir","").empty())
-        config_set("fs","save_dir",(std::string(xc3n2_ps5_writable_root())+"/save").c_str());
+    const bool migrated=origin==xc::storage::Origin::imported;
+    const auto save_path_resolved=xc::storage::save_path(data_root,config_get_str("fs","save_dir",""),migrated);
+    config_set("fs","save_dir",save_path_resolved.c_str());
     xc::saves::library.boot(config_get_str("fs","save_dir",""));
 """)
 

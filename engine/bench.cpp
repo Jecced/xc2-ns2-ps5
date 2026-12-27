@@ -5,6 +5,8 @@
 #include <string>
 #include <thread>
 #include <unistd.h>
+#include "storage.hpp"
+extern "C" const char* xc3n2_ps5_writable_root();
 #ifdef XC_TURN_CAPTURE
 #include "turn_flip.hpp"
 #endif
@@ -14,15 +16,15 @@
 
 extern "C" int __real_main(int, char**);
 extern "C" int __wrap_main(int argc, char** argv) {
-    constexpr auto root = "/data/xc2-ns2-ps5/";
-    auto f = std::fopen((std::string(root) + "xc2ns2.ini").c_str(), "rb");
+    const std::string root = xc3n2_ps5_writable_root();
+    auto f = std::fopen(xc::storage::config(root).c_str(), "rb");
     if (!f) return 7;
     char buf[8192];
     const size_t len = std::fread(buf, 1, sizeof(buf), f);
     const bool complete = std::feof(f) && !std::ferror(f);
     std::fclose(f);
     const std::string ini(buf, len);
-    const std::string dir = std::string(root) + XC_BENCH_DIR;
+    const std::string dir = root + "/" + XC_BENCH_DIR;
     const std::string save = "\nsave_dir = " + dir + "/bench-save\n";
     if (!complete || ini.find(save) == std::string::npos ||
         ini.find("save_dir") != ini.rfind("save_dir") ||

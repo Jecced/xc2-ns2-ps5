@@ -11,6 +11,11 @@ def check(work, dev):
     base = port / "ps5base/ps5"
     title = port / "xc2/xc2/src"
     rt = port / "xc2/third_party/fefw-recomp/runtime/src"
+    stub = (base/"xc3n2_stubs_ps5.cpp").read_text(encoding="utf-8")
+    assert stub.index("xc::storage::prepare(") < stub.index("::mkdir(wroot") < stub.index("chdir(wroot)")
+    assert '::mkdir("/data/xc2-ns2-ps5"' not in stub
+    runtime = (rt/"core/runtime.cpp").read_text(encoding="utf-8")
+    assert runtime.index("config_load_file(xc::storage::config(") < runtime.index("xc::storage::save_path(") < runtime.index("xc::saves::library.boot(")
     # 开发和正式构建都从源头去掉了启动浮字，没有计时器、单独提交或配置残留。
     overlay = (base/"xc3n2_overlay_ps5.cpp").read_text(encoding="utf-8")
     for marker in ("draw_boot_toast", "toast_started", "toast_done", "toast_t0", "toast_alpha",

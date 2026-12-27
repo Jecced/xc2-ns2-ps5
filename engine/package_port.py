@@ -263,7 +263,7 @@ std::vector<uint32_t> texture_find_by_content(""")
                  'const std::string romfs = xc::pack::active() ? xc::pack::source() : nxrt::config_get_str("fs", "romfs", "game/romfs");')
     elif name == "xc3n2_stubs_ps5.cpp":
         anchor = "    for (const char *r : kRoots) {"
-        s = '#include "paths.hpp"\n#include "config_seed.hpp"\n' + s
+        s = '#include "app_layout.hpp"\n' + s
         s = once(s, 'static const char *xc3n2_ps5_resolve_writable_root(void) {',
             '''extern "C" __attribute__((weak,noinline)) bool xc2_native_nup_only() {return false;}
 static const char *xc3n2_ps5_resolve_writable_root(void) {''')
@@ -273,10 +273,20 @@ static const char *xc3n2_ps5_resolve_writable_root(void) {''')
         s = once(s, 'access("/app0/game/exefs/main", F_OK) == 0) {',
                     'access("/app0/game/exefs/main", F_OK) == 0)) {')
         s = section(s, "static void xc3n2_ps5_seed_file_if_missing(", "__attribute__((constructor(101)))", "")
+        s = once(s, 'open("/data/xc2-ns2-ps5/logs/ps5_crash.log",',
+                 'open("/data/homebrew/PPSA89202/logs/ps5_crash.log",')
+        s = once(s, '    ::mkdir("/data/xc2-ns2-ps5", 0777);', '''    if (!std::strcmp(wroot,xc::storage::app)) {
+        if(!xc::storage::prepare(wroot,xc::storage::legacy,"/app0/xc2ns2.ini")) {
+            (void)sceKernelDebugOutText(0,"XC2: missing NUP or incomplete user data migration, launch stopped\\n");
+            _exit(4);
+        }
+    }''')
+        s = once(s, 'std::snprintf(ini_path, sizeof(ini_path), "%s/xc2ns2.ini", wroot);',
+                 'std::snprintf(ini_path, sizeof(ini_path), "%s", xc::storage::config(wroot).c_str());')
         s = once(s, 'xc3n2_ps5_seed_file_if_missing("/app0/xc2ns2.ini", ini_path);',
-                 '(void)xc::host::seed_config("/app0/xc2ns2.ini", ini_path);')
+                 'if (std::strcmp(wroot,xc::storage::app)) (void)xc::host::seed_config("/app0/xc2ns2.ini", ini_path);')
         return once(s, anchor, '''    if (original) {
-        const auto* r=xc::host::original_root(kRoots,"/data/xc2-ns2-ps5");
+        const auto* r=xc::storage::choose_root(xc::host::original_root(kRoots,xc::storage::legacy));
         std::snprintf(g_wroot,sizeof g_wroot,"%s",r);
         return g_wroot;
     }
