@@ -22,6 +22,7 @@
 
 namespace nxrt::services { std::string save_dir(); }
 const char* read_profile_language();
+bool test_live_language(const char* automatic);
 bool test_4k_intent();
 
 static bool font_test() {
@@ -159,6 +160,7 @@ int main() {
     languages &= !std::strcmp(read_profile_language(),"en-GB");
     nxrt::config_set("system","language","es-419");
     languages &= !std::strcmp(read_profile_language(),"es");
+    languages &= test_live_language(automatic);
     log(languages ? "title_languages=ok\n" : "title_languages=fail\n");
     ok &= languages;
     modes &= xc::ps5::save_resolution(1);

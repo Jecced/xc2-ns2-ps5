@@ -3,6 +3,7 @@
 #include "nxrt/config.h"
 #include "resolution.hpp"
 #include "menu_defaults.hpp"
+#include "live_settings.hpp"
 #include "temporal.hpp"
 #include "target.hpp"
 namespace xc::ps5 {
@@ -35,6 +36,7 @@ inline void apply_defaults(bool native=false) {
     fallback("system","region","USA");
     fallback("fs","save_backups_recent","5");
     // NVN 在首次送显时缓存设置。非零值允许游戏帧率模块随后动态调整。
+    live_settings.default_interval=config_has("nvn","present_interval_hz")?0:30;
     fallback("nvn","present_interval_hz",config_get_int("xc2","fps",60)==60?"60":"30");
     // 独立原包版即使缺安装模板也采用同一套首启参数。已有设置（包括自动分辨率）优先。
     if (native) {

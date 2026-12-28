@@ -20,6 +20,7 @@ import physical
 import streaming
 import render_memory
 import upscale_recovery
+import live_settings
 import pacing
 import movie
 import movie_adec
@@ -792,6 +793,7 @@ int xc3n2_vamm_contains(uint64_t addr) {""")
     s = movie_crop.apply(path, s, once)
     if path.parent.name=="nvn":
         s = overlap.apply(name,s,once)
+    s = live_settings.apply(path,s,once)
     if developer:
         return pacing.turns(name, s, once)
     return devtools.release(path,s,once,section)

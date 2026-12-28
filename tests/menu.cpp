@@ -8,6 +8,7 @@
 #include "../engine/home_pause.hpp"
 #include "../engine/setup_text.hpp"
 #include "../engine/scene.hpp"
+#include "../engine/live_settings.hpp"
 #include "../engine/temporal.hpp"
 #include "../engine/runtime_entries.hpp"
 #include "../engine/menu_defaults.hpp"
@@ -332,6 +333,22 @@ int main(int argc,char** argv) {
     writable=false;
     radio(s.tr("游戏帧率","Game frame rate"),3,1);
     assert(s.fps_idx==0 && !ini.count("xc2.fps"));
+    auto& live=xc::ps5::live_settings;
+    assert(live.rate==-1);
+    writable=true;
+    for (int target:{1,0,2,1}) {
+        radio(s.tr("游戏帧率","Game frame rate"),3,target);
+        assert(live.rate==(target==1?60:target==0?30:0));
+        assert(sizes.at60==(target==1) && s.status_msg==s.tr("已保存","Saved"));
+    }
+    focus(s.tr("提前提交一帧（实验）","Submit one frame ahead (experimental)"));
+    writable=false;
+    tap(press);
+    assert(live.ahead==0 && !s.lead_one);
+    writable=true;
+    tap(press);assert(s.lead_one && live.lead(0)==1);
+    tap(press);assert(!s.lead_one && live.lead(1)==0);
+    writable=false;
     focus(s.tr("FSR 1 画面放大","FSR 1 upscaling"));tap(press);
     assert(s.upscale_idx==0 && !ini.count("upscale.mode"));
     s.old_sharp=67;s.old_volume=50;s.old_vibration=85;
@@ -341,6 +358,12 @@ int main(int argc,char** argv) {
     assert(s.audio_vol==50 && nxrt::audio::gain==0.5f && xc::ps5::strength==85);
     tap(prev);tap(prev);assert(s.page==5);tap(prev);assert(s.page==4);
     focus(s.tr("记录性能日志","Log performance"));
+    focus(s.tr("详细调试日志","Detailed debug logs"));
+    tap(press);assert(!s.detailed_log && live.detail==-1);
+    writable=true;
+    tap(press);assert(s.detailed_log && live.logging(false));
+    tap(press);assert(!s.detailed_log && !live.logging(true));
+    writable=false;
     const auto language=s.tr("游戏语言","Game language");
     focus((std::string("##")+language).c_str());
     const auto prior=ini;
@@ -348,13 +371,13 @@ int main(int argc,char** argv) {
     assert(s.page==4 && ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup));
     tap(ImGuiKey_GamepadFaceRight);
     assert(!ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup) && s.visible && prior==ini);
-    choose(language,0,1);assert(s.lang_idx==0);
+    choose(language,0,1);assert(s.lang_idx==0 && live.language==-1);
     writable=true;
     const bool original_ui=s.zh;
     choose(language,0,10);
-    assert(s.lang_idx==10 && ini.at("system.language")=="zh-Hans" && s.zh==original_ui);
+    assert(s.lang_idx==10 && live.language==10 && ini.at("system.language")=="zh-Hans" && s.zh==original_ui);
     choose(language,10,0);
-    assert(!s.lang_idx && ini.at("system.language")=="auto");
+    assert(!s.lang_idx && live.language==0 && ini.at("system.language")=="auto");
     const auto reset=s.tr("恢复默认值","Restore defaults");
     auto open_reset=[&] {
         focus(reset);
@@ -407,6 +430,7 @@ int main(int argc,char** argv) {
     assert(!xc::ps5::method && xc::ps5::adaptive && xc::ps5::low_latency && xc::ps5::split_hud);
     assert(!s.hud_pos && s.compact_hud && s.last_hud_pos==1 && s.show_frametime);
     assert(!s.res_idx && s.fps_idx==1 && !s.lang_idx && s.lead_one);
+    assert(live.rate==60 && live.ahead==1 && live.language==0 && live.detail==0);
     assert(sizes.pending==0);
     assert(xc::ps5::layout==2 && xc::ps5::strength==100 && !xc2::nav::enabled());
     assert(xc::ps5::nav_mode==1 && !xc::ps5::landmark_hint && !xc::ps5::nav_banner);

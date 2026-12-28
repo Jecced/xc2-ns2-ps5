@@ -94,7 +94,7 @@ def menu(s, once, section):
              "ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)")
     s = once(s, "    io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;",
              "    io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;\n    io.ConfigNavCursorVisibleAlways=true;")
-    s = '#include "options.hpp"\n' + s
+    s = '#include "options.hpp"\n#include "live_settings.hpp"\n' + s
     s = '#include "sky_probe.hpp"\n#include "save_library.hpp"\n#include "defaults.hpp"\n#include "restore_settings.hpp"\n#include "nxrt/audio_sink.h"\n#include "menu_font.inc"\n' + s
     s = section(s, "    void draw_ps5_menu(", "\n};", '#include "menu.inc"\n')
     s = once(s, "io.Fonts->AddFontDefaultVector();", """ImFontConfig font_config{};

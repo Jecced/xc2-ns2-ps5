@@ -81,6 +81,8 @@ int main(int argc,char** argv) {
         assert(!config_has("fs","save_dir") && !config_has("nvn","shader_cache"));
         assert(!config_has("fs","exefs") && !config_has("fs","romfs") && !config_has("aoc","dir"));
         assert(resolution_index()==0 && config_get_int("xc2","fps")==60);
+        assert(live_settings.interval(60)==60 && live_settings.interval(30)==30);
+        assert(live_settings.interval(0)==30 && config_get_int("nvn","present_interval_hz")==60);
         assert(config_get_int("gfx","window_width")==3840 && config_get_int("gfx","window_height")==2160);
         assert(config_get_int("nvn","present_ahead")==1 && config_get_bool("nvn","acquire_wait",false));
         assert(config_get_bool("nvn","snapshot_instances",false) && !config_get_bool("nvn","auto_prepare",true));
@@ -99,8 +101,10 @@ int main(int argc,char** argv) {
     assert(config_get_bool("ps5","debug_log",false) && config_get_int("ps5","fps_hud_pos")==4);
     assert(temporal_mode==2 && anti_ghost==3 && !config_get_int("nvn","present_ahead"));
     config_clear();
-    config_load_string("[xc2]\nnative_res = 2\nres_class = 1\n[ps5]\nbutton_layout = 1\ndebug_log = false\n");
+    config_load_string("[xc2]\nnative_res = 2\nres_class = 1\n[ps5]\nbutton_layout = 1\ndebug_log = false\n"
+                       "[nvn]\npresent_interval_hz = 50\n");
     apply_defaults(true);
+    assert(live_settings.interval(0)==0 && config_get_int("nvn","present_interval_hz")==50);
     assert(resolution_index()==2 && config_get_int("ps5","button_layout")==1);
     assert(!config_get_bool("ps5","debug_log",true));
     config_clear();

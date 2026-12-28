@@ -31,9 +31,16 @@ bool compact_hud=false;
 int last_hud_pos=1;
 int page=0;
 bool menu_session=false,boot_captured=false;
-int boot_res{},boot_rate{},boot_lang{};
-bool detailed_log{},initial_detail{};
-bool lead_one{},initial_lead{};
+int boot_res{};
+bool detailed_log{},lead_one{};
+void apply_rate() {
+    namespace fg=xc::ps5;
+    const int fps=fg::LiveSettings::fps(fps_idx);
+    fg::live_settings.rate=fps;
+    fg::dynamic_resolution.at60=fps==60;
+    if (res_idx==fg::dynamic_60) fg::dynamic_resolution.pending=res_idx;
+    fg::scene_cut();
+}
 double last_real{},last_gen{},last_out{},last_p99_ms{};
 bool save_navigation(bool enabled) {
     if (!config_write("xc2","nav_overlay",enabled?"true":"false")) {
@@ -58,6 +65,10 @@ void reset_settings() {
     lang_idx=0;
     lead_one=true;
     detailed_log=false;
+    fg::live_settings.detail=0;
+    fg::live_settings.language=0;
+    fg::live_settings.ahead=1;
+    apply_rate();
     fg::monitor.logging=true;
     hud_pos=0;
     last_hud_pos=1;
@@ -94,8 +105,7 @@ void draw_ps5_menu(const FrameInfo& f) {
     fg::menu_draws.fetch_add(1,std::memory_order_relaxed);
     float w=float(f.extent.width),h=float(f.extent.height);
     if (!boot_captured) {
-        boot_res=res_idx; boot_rate=fps_idx; boot_lang=lang_idx;
-        initial_lead=lead_one; initial_detail=detailed_log; boot_captured=true;
+        boot_res=res_idx; boot_captured=true;
     }
     bool focus=!menu_session;
     if (focus) {
@@ -156,9 +166,7 @@ void draw_ps5_menu(const FrameInfo& f) {
         const ImVec4 aqua(.50f,.88f,.88f,1.f);
         const char* tabs[]={tr("快捷设置","Quick Settings"),tr("画面","Graphics"),tr("手柄","Controller"),tr("游戏辅助","Assists"),tr("系统","System"),tr("存档管理","Saves")};
         draw_tabs(tabs);
-        const bool pending=(!fg::dynamic_resolution.supported && boot_res!=res_idx) ||
-                           boot_rate!=fps_idx || boot_lang!=lang_idx ||
-                           initial_lead!=lead_one || initial_detail!=detailed_log;
+        const bool pending=!fg::dynamic_resolution.supported && boot_res!=res_idx;
         const char* notice=page==5?tr("本机存档","Local saves"):pending?tr("重启后生效","Restart required"):tr("自动保存","Auto-save");
         if (page==0) {
         if (last_out>0) {
@@ -361,19 +369,25 @@ void draw_ps5_menu(const FrameInfo& f) {
                 if (ok && live_size) status_msg=tr("关闭面板后切换分辨率","Resolution changes on close");
             }
             if (res_idx==fg::dynamic_60 && !fg::dynamic_resolution.at60)
-                ImGui::TextDisabled("%s",tr("本次使用 1440p。设为 60 FPS 并重启后可动态调整。",
-                                             "Using 1440p. Set 60 FPS and restart for dynamic scaling."));
-            if (live_size) ImGui::TextDisabled("%s",tr("帧率和提前提交需重启游戏。","FPS and one-frame submission require a restart."));
+                ImGui::TextDisabled("%s",tr("当前使用 1440p。选择 60 FPS 可开启动态调整。",
+                                             "Using 1440p. Select 60 FPS to enable dynamic scaling."));
             const char* rates[]={"30 FPS","60 FPS",tr("默认","Default")};
             int fps=fps_idx;
             if (choices(tr("游戏帧率","Game frame rate"),&fps,rates) &&
-                save("xc2","fps",fps==2?"0":fps?"60":"30",true)) fps_idx=fps;
+                save("xc2","fps",std::to_string(fg::LiveSettings::fps(fps)))) {
+                fps_idx=fps;
+                apply_rate();
+            }
             bool lead=lead_one;
             if (ImGui::Checkbox(tr("提前提交一帧（实验）","Submit one frame ahead (experimental)"),&lead)) {
                 bool ok=lead ? config_write_keys("nvn",{{"present_ahead","1"},{"acquire_wait","true"},{"snapshot_instances","true"}})
                              : config_write("nvn","present_ahead","0");
-                if (ok) lead_one=lead;
-                saved(ok,true);
+                if (ok) {
+                    lead_one=lead;
+                    fg::live_settings.ahead=int(lead);
+                    fg::scene_cut();
+                }
+                saved(ok);
             }
             ImGui::TextDisabled("%s",tr("可减少等待。画面闪烁或模型异常时请关闭。","May reduce stalls. Turn off if you see flicker or distorted models."));
             group_title(tr("输出缩放","Output scaling"));
@@ -411,8 +425,10 @@ void draw_ps5_menu(const FrameInfo& f) {
             if (fg::monitor.logging && fg::log_failed) ImGui::TextUnformatted(tr("日志写入失败","Could not write log"));
             bool detail=detailed_log;
             if (ImGui::Checkbox(tr("详细调试日志","Detailed debug logs"),&detail) &&
-                save("ps5","detailed_log",detail?"true":"false",true)) detailed_log=detail;
-            ImGui::TextDisabled("%s",tr("详细日志重启后生效。","Restart to apply detailed logging."));
+                save("ps5","detailed_log",detail?"true":"false")) {
+                detailed_log=detail;
+                fg::live_settings.detail=int(detail);
+            }
             if(ImGui::Button(tr("天空白光对照（12 秒）","Sky glare test (12 s)"),{358*ui_scale,0})) {
                 xc::sky::request.store(xc::sky::now_ms(),std::memory_order_relaxed);
                 visible.store(false,std::memory_order_release);
@@ -432,8 +448,11 @@ void draw_ps5_menu(const FrameInfo& f) {
                                  tr("法语","French"),tr("德语","German"),tr("意大利语","Italian"),tr("日语","Japanese"),tr("韩语","Korean"),tr("简体中文","Simplified Chinese"),tr("繁体中文","Traditional Chinese")};
             int lang=lang_idx;
             if (choices(tr("游戏语言","Game language"),&lang,langs) &&
-                save("system","language",language_keys[lang],true)) lang_idx=lang;
-            ImGui::TextDisabled("%s",tr("游戏语言重启后生效。","Restart to apply the game language."));
+                save("system","language",fg::game_languages[lang])) {
+                lang_idx=lang;
+                fg::live_settings.language=lang;
+            }
+            ImGui::TextDisabled("%s",tr("已载入的文字可能需要重新进入场景。","Previously loaded text may require reloading the scene."));
             ImGui::Spacing();
             ImGui::TextDisabled("PS5 Port  |  %s",legal_notice.credit_url);
             ImGui::Separator();
@@ -445,7 +464,6 @@ void draw_ps5_menu(const FrameInfo& f) {
             if (ImGui::BeginPopupModal(reset,nullptr,ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
                 ImGui::TextUnformatted(tr("恢复所有设置页的默认值并关闭内置金手指。","Reset all settings and disable built-in cheats."));
                 ImGui::TextUnformatted(tr("存档、缓存和外部模组不受影响。","Saves, caches and external mods will be kept."));
-                ImGui::TextDisabled("%s",tr("部分设置重启游戏后生效。","Some settings apply at next launch."));
                 ImGui::Separator();
                 const bool back=ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight,false);
                 const bool cancel=ImGui::Button(tr("取消","Cancel"),{212*ui_scale,0});
@@ -483,7 +501,6 @@ void draw_ps5_menu(const FrameInfo& f) {
     ImGui::PopStyleVar(7);
     ImGui::PopFont();
 }
-static constexpr const char* language_keys[12]={"auto","es-419","es","en-US","en-GB","fr","de","it","ja","ko","zh-Hans","zh-Hant"};
 bool sharp_dirty=false,volume_dirty=false,vibration_dirty=false;
 int old_sharp{},old_volume{},old_vibration{};
 void flush_sliders() {

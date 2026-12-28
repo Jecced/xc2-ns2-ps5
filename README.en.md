@@ -33,10 +33,10 @@ Default saves live in `/data/homebrew/PPSA89202/user/save/`. Personal settings l
 | Open settings and pause | **Click and hold the touchpad for about 0.65 seconds.** A short click opens the map. Options opens the game's own menu. |
 | Navigate settings | L1 / R1 switch tabs at the top. For two or three choices, move left or right and press × to confirm. For longer lists, change values with left or right or press × to open the list. Press ○ to go back. Gameplay defaults to ○ confirm and × back. |
 | Toggle quest guidance | R1 + touchpad or L1 + touchpad. Quick Settings → Quest guidance also offers the marker and route modes. |
-| Check frame rate | Quick Settings → Performance overlay separates rendered, generated and output FPS. Frame generation has adaptive and low-latency options. |
+| Check frame rate | Quick Settings → Performance overlay separates rendered, generated and output FPS. In Graphics, switch between 30 FPS, 60 FPS and Default or change one-frame submission. Close the panel to apply. |
 | Change graphics | Choose TAAU, FSR 3.1 or Off. Auto uses the game's own resolution policy. Dynamic 60 FPS scales from 720p to 1440p using rendered FPS, excluding generated frames. Close the panel to apply. Output stays at 4K. |
 | Adjust rewards | Assists offers separate multipliers up to 16× for EXP, money, Blade Trust, Weapon Points and common item pickups. Restarting resets them to 1×. Earned rewards stay in your save. |
-| Language and diagnostics | System controls game language and logging. The panel marks settings that need a restart. |
+| Language and diagnostics | Logging changes immediately. Navigation and new game language queries use the selected language. Text already loaded may need a scene reload. |
 | Manage saves | Press L1 once from Quick Settings to back up your progress or restore a backup. Restores run on next launch after backing up any existing save. Cancel the request or save again to keep current progress. **Deleting a backup is immediate and permanent. Your current save is unaffected.** Backups default to `user/save.xc2-history/`. |
 | Restore defaults | Under System, choose Restore defaults. Cancel has focus first. Move right to Restore and press ×. Frame generation and built-in cheats turn off. Saves, caches, external mods and earned rewards stay intact. |
 
@@ -46,7 +46,7 @@ Wait for the pause indicator when opening settings. The guidance shortcuts leave
 
 - **Game missing** — Check the edition, version, download completion, folder depth and extension. The standard edition, extracted directories and unfinished downloads are unsupported.
 - **Repeated slow startup** — Check free space and write permissions. Keep `cache/nup-runtime-v1/` and `cache/input.nup.*` even if your NUP has a different name.
-- **Low frame rate** — Compare rendered FPS with final output. Dense scenes, first-use pipeline creation and higher resolutions add work. If models flicker, turn off the one-frame submission option and restart. Changing graphics or frame generation may briefly interrupt rendering.
+- **Low frame rate** — Compare rendered FPS with final output. Dense scenes, first-use pipeline creation and higher resolutions add work. If models flicker, turn off one-frame submission and close the settings panel. Changing graphics or frame generation may briefly interrupt rendering.
 - **Issue reports** — Include the runtime version, system software, graphics settings, scene and steps. Share only short redacted excerpts from `logs/`. Keep your game, saves, commercial components, caches and device identifiers private. Back up saves before using assists. Awarded items and currency can persist.
 
 ## Acknowledgments

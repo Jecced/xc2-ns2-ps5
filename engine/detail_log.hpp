@@ -2,12 +2,13 @@
 #pragma once
 #include "nxrt/config.h"
 #include "nxrt/log.h"
+#include "live_settings.hpp"
 
 namespace xc::ps5 {
-// 媒体接口在启动时注册。各线程共享同一份启动值，和性能日志开关相互独立。
+// 日志调用点按当前开关判断，避免在工作线程反复读取配置文件。
 inline bool detailed_log() {
     static const bool enabled=nxrt::config_get_bool("ps5","detailed_log",false);
-    return enabled;
+    return live_settings.logging(enabled);
 }
 }
 
