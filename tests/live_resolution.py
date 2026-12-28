@@ -35,7 +35,12 @@ bool is_mapped(uint64_t a,unsigned) { return a!=0; }
 namespace nxrt::nvn {
 void set_game_viewport_info(unsigned,unsigned,unsigned,unsigned,bool,bool) {}
 }
-int reported=0;
+int reported=0, queue_count=0;
+bool queued_native=false;
+extern "C" void xc_queue_resize(bool native) {
+    queued_native=native;
+    ++queue_count;
+}
 namespace xc::ps5 {
 void note_render(int w,int h) { assert(w*9==h*16); reported=h; }
 }
@@ -55,6 +60,11 @@ int main() {
     auto& live=g_xc2_live_res;
     uint64_t mgr[320]{},ctx[220]{},view[8]{},up[16]{},preset[10]{};
     mgr[1]=uintptr_t(ctx);
+    auto scale=[&] {
+        float s{};
+        std::memcpy(&s,reinterpret_cast<unsigned char*>(mgr)+0x928,sizeof s);
+        return s;
+    };
     mgr[2336/8]=uintptr_t(up);
     ctx[0x5e0/8]=uintptr_t(view);
     ctx[1520/8]=uintptr_t(preset);
@@ -85,23 +95,31 @@ int main() {
     report(720,1440);
     set(0,1440,1440);
     assert(!d.request);
+    assert(!queue_count);
     set(xc::ps5::native_4k,2160,2160);
+    assert(queue_count==1 && queued_native && scale()==1.0f);
     d.pending=xc::ps5::automatic;
     assert(d.apply_menu(true));
     tick(&c,0,nullptr);
     assert(live.menu_auto && live.has_pending && !live.nat_mode);
     slot=1;
     report(720,2160);
-    assert(live.has_pending && reported==2160);
+    assert(live.has_pending && reported==2160 && scale()==1.0f);
+    assert(queue_count==2 && !queued_native);
     slot=0;
     report(720,2160);
     assert(!live.has_pending && !live.menu_auto && !live.lock_720 && reported==720);
+    // 预设 7 随后按此比例重新计算输入。不能在第一帧恢复后又变回原生 4K。
+    assert(scale()==0.333334f && int(scale()*3840)==1280);
+    report(684,2160);
+    assert(reported==684 && scale()==0.333334f && queue_count==2);
     assert(!up[6] && (up[3]>>32)==1 && preset[8]==7);
     assert(tick(&c,0,nullptr)==0);
     set(0,1440,1440);
     set(xc::ps5::native_4k,2160,2160);
     set(xc::ps5::dynamic_60,1440,1440);
     assert(d.request==1440);
+    assert(queue_count==4 && !queued_native);
 }
 """
 with tempfile.TemporaryDirectory() as tmp:

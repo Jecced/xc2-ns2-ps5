@@ -404,6 +404,12 @@ float sd_ps_touchpad(float px, float py) {
         anchor = "                                entering_path_a = true;"
         s = once(s, anchor, anchor + """
                                 if (g_xc2_live_res.menu_auto) {
+                                    // 原生档把主视图缩放基准也写成 1。只重置当前帧会让
+                                    // 下一次自动调节从 3840 宽重新起算。恢复底座预设 7 的初始值。
+                                    if (nxrt::mem::is_mapped(rtmgr + 0x928, sizeof(float))) {
+                                        constexpr float docked_scale = 0.333334f;
+                                        std::memcpy(reinterpret_cast<void*>(rtmgr + 0x928), &docked_scale, sizeof(float));
+                                    }
                                     g_xc2_live_res.menu_auto=false;
                                     g_xc2_live_res.lock_720.store(lock_render_size());
                                     g_xc2_live_res.rcls.store(0);
