@@ -60,6 +60,14 @@ inline void apply_defaults(bool native=false) {
     if (config_get_int("xc2","native_res",0)==2) {
         auto cls=config_get_int("xc2","res_class",0);
         auto w=config_get_int("xc2","native_w",0), h=config_get_int("xc2","native_h",0);
+        // 仅迁移旧菜单写入的固定档，保留自动、原生 4K 和其他自定义尺寸。
+        if (w==3200 && h==1800 && cls==1) {
+            config_set("xc2","res_class","2");
+            config_set("xc2","native_w","2560");
+            config_set("xc2","native_h","1440");
+            config_set("xc2","dynamic_60","0");
+            cls=2; w=2560; h=1440;
+        }
         if (!w && !h) w=cls==1?3840:2560;
         for (auto p:resolutions) {
             if (!p.cls || (cls && p.cls!=cls) || (w && w!=p.w) || (h && h!=p.h)) continue;

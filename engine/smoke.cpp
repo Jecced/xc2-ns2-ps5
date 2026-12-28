@@ -140,7 +140,7 @@ int main() {
     paths &= nxrt::services::save_dir()=="test/nested/save";
     log(paths ? "save_paths=ok\n":"save_paths=fail\n");
     ok &= paths;
-    bool modes=xc::ps5::resolution_index()==3 && nxrt::config_get_int("threads","host_stack_mb")==2 &&
+    bool modes=xc::ps5::resolution_index()==xc::ps5::automatic && nxrt::config_get_int("threads","host_stack_mb")==2 &&
         nxrt::config_get_int("nvn","present_interval_hz")==60;
     nxrt::config_set("xc2","native_res","1");
     nxrt::config_set("xc2","res_class","2");
@@ -163,19 +163,13 @@ int main() {
     languages &= test_live_language(automatic);
     log(languages ? "title_languages=ok\n" : "title_languages=fail\n");
     ok &= languages;
-    modes &= xc::ps5::save_resolution(1);
+    modes &= xc::ps5::save_resolution(xc::ps5::native_4k);
     nxrt::config_clear();
     modes &= nxrt::config_load_file(ini.c_str());
     xc::ps5::apply_defaults();
-    modes &= xc::ps5::resolution_index()==1 && nxrt::config_get_int("xc2","native_w")==3200 &&
-        nxrt::config_get_int("xc2","native_h")==1800 && nxrt::config_get_int("xc2","res_class")==1;
-    modes &= xc::ps5::save_resolution(2);
-    nxrt::config_clear();
-    modes &= nxrt::config_load_file(ini.c_str());
-    xc::ps5::apply_defaults();
-    modes &= xc::ps5::resolution_index()==2 && test_4k_intent();
-    modes &= xc::ps5::save_resolution(3) && nxrt::config_get_int("xc2","res_class")==0 &&
-        nxrt::config_get_int("xc2","native_res")==0 && xc::ps5::resolution_index()==3;
+    modes &= xc::ps5::resolution_index()==xc::ps5::native_4k && test_4k_intent();
+    modes &= xc::ps5::save_resolution(xc::ps5::automatic) && nxrt::config_get_int("xc2","res_class")==0 &&
+        nxrt::config_get_int("xc2","native_res")==0 && xc::ps5::resolution_index()==xc::ps5::automatic;
     modes &= xc::ps5::save_resolution(0) && nxrt::config_get_int("xc2","res_class")==2 &&
         nxrt::config_get_int("xc2","native_res")==2;
     log(modes ? "render_presets_4k_intent=ok\n" : "render_presets_4k_intent=fail\n");

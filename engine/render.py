@@ -124,8 +124,8 @@ def menu(s, once, section):
 """)
     s = section(s, '            ImGui::TextColored(gold, "%4.1f FPS"', '\n        }\n        ImGui::End();', '#include "counter.inc"\n')
     s = section(s, "constexpr const char *kResNames", "/* Apply Fire Emblem", """
-constexpr const char *kResShort[5] = {"1440p", "1800p", "4K", "Auto", "Dynamic 60"};
+constexpr const char *kResShort[] = {"1440p", "4K", "Auto", "Dynamic 60"};
 """)
-    s = s.replace("kResShort[std::clamp(res_idx, 0, 1)]", "kResShort[std::clamp(res_idx, 0, 4)]")
+    s = s.replace("kResShort[std::clamp(res_idx, 0, 1)]", "kResShort[std::clamp(res_idx, 0, xc::ps5::dynamic_60)]")
     s = s.replace('else if (um == "nis") s.upscale_idx = 2;', '')
     return s

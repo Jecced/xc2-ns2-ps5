@@ -77,7 +77,7 @@ int main() {
         assert(reported==h && !live.has_pending);
         assert(up[6]==((uint64_t(base)<<32)|unsigned(base/9*16)));
     };
-    set(4,1440,1440);
+    set(xc::ps5::dynamic_60,1440,1440);
     d.request=720;
     d.target=720;
     tick(&c,0,nullptr);
@@ -85,9 +85,8 @@ int main() {
     report(720,1440);
     set(0,1440,1440);
     assert(!d.request);
-    set(1,1800,2160);
-    set(2,2160,2160);
-    d.pending=3;
+    set(xc::ps5::native_4k,2160,2160);
+    d.pending=xc::ps5::automatic;
     assert(d.apply_menu(true));
     tick(&c,0,nullptr);
     assert(live.menu_auto && live.has_pending && !live.nat_mode);
@@ -100,8 +99,8 @@ int main() {
     assert(!up[6] && (up[3]>>32)==1 && preset[8]==7);
     assert(tick(&c,0,nullptr)==0);
     set(0,1440,1440);
-    set(2,2160,2160);
-    set(4,1440,1440);
+    set(xc::ps5::native_4k,2160,2160);
+    set(xc::ps5::dynamic_60,1440,1440);
     assert(d.request==1440);
 }
 """

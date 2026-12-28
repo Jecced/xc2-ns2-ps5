@@ -5,10 +5,10 @@
 #include <cstdint>
 
 namespace xc::ps5 {
-// 1800p 和原生 4K 共用 4K 基准，动态档和固定 1440p 共用 1440p 基准。
+// 动态档和固定 1440p 共用 1440p 基准。配置保存实际尺寸，不保存菜单序号。
 struct Resolution { int cls,w,h; };
-inline constexpr Resolution resolutions[]={{2,2560,1440},{1,3200,1800},{1,3840,2160},{0,0,0}};
-inline constexpr int automatic=3,dynamic_60=4;
+inline constexpr Resolution resolutions[]={{2,2560,1440},{1,3840,2160},{0,0,0}};
+inline constexpr int native_4k=1,automatic=2,dynamic_60=3;
 
 // 只改变主视图输入。保持 16:9、4 像素对齐和固定的 1440p 合成目标。
 struct DynamicResolution {

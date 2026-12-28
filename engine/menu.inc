@@ -358,7 +358,7 @@ void draw_ps5_menu(const FrameInfo& f) {
                 tr("关闭面板后切换分辨率","Resolution changes on close") : tr("重启后生效","Restart required"));
             const auto current=fg::render_extent.load();
             if (current) ImGui::TextDisabled(tr("当前渲染 %u × %u     输出 %u × %u","Rendering %u × %u     Output %u × %u"),unsigned(current>>32),unsigned(current),f.extent.width,f.extent.height);
-            const char* dims[]={"1440p","1800p",tr("原生 4K","Native 4K"),tr("自动","Auto"),
+            const char* dims[]={"1440p",tr("原生 4K","Native 4K"),tr("自动","Auto"),
                                 tr("动态 60 帧","Dynamic 60 FPS")};
             static_assert(IM_ARRAYSIZE(dims)==fg::dynamic_60+1);
             int selected=res_idx;

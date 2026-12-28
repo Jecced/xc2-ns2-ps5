@@ -309,21 +309,20 @@ int main(int argc,char** argv) {
     };
     auto check=[&](int i,const char* cls,const char* width,const char* height) {
         assert(s.res_idx==i && xc::ps5::resolution_index()==i);
-        assert(ini.at("xc2.native_res")==(i==3?"0":"2") && ini.at("xc2.res_class")==cls);
+        assert(ini.at("xc2.native_res")==(i==xc::ps5::automatic?"0":"2") && ini.at("xc2.res_class")==cls);
         assert(ini.at("xc2.native_w")==width && ini.at("xc2.native_h")==height);
     };
     auto& sizes=xc::ps5::dynamic_resolution;
-    choose_next();check(1,"1","3200","1800");
+    choose_next();check(1,"1","3840","2160");
     assert(sizes.pending==1 && s.status_msg==s.tr("关闭面板后切换分辨率","Resolution changes on close"));
     writable=false;
-    choose_next();check(1,"1","3200","1800");
+    choose_next();check(1,"1","3840","2160");
     assert(sizes.pending==1 && sizes.target==-1);
     writable=true;
-    choose_next();check(2,"1","3840","2160");
-    choose_next();check(3,"0","0","0");
-    choose_next();check(4,"2","2560","1440");
-    assert(!sizes.apply_menu(false) && sizes.pending==4 && sizes.target==-1);
-    assert(!xc::ps5::save_resolution(-1) && !xc::ps5::save_resolution(5));
+    choose_next();check(2,"0","0","0");
+    choose_next();check(3,"2","2560","1440");
+    assert(!sizes.apply_menu(false) && sizes.pending==3 && sizes.target==-1);
+    assert(!xc::ps5::save_resolution(-1) && !xc::ps5::save_resolution(4));
     assert(sizes.apply_menu(true) && sizes.request==1440 && sizes.target.exchange(-1)==1440);
     assert(xc::ps5::save_resolution(0));
     s.res_idx=xc::ps5::resolution_index();

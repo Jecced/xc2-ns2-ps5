@@ -105,8 +105,16 @@ int main(int argc,char** argv) {
                        "[nvn]\npresent_interval_hz = 50\n");
     apply_defaults(true);
     assert(live_settings.interval(0)==0 && config_get_int("nvn","present_interval_hz")==50);
-    assert(resolution_index()==2 && config_get_int("ps5","button_layout")==1);
+    assert(resolution_index()==native_4k && config_get_int("ps5","button_layout")==1);
     assert(!config_get_bool("ps5","debug_log",true));
+    for(int old:{1,2}) {
+        config_clear();
+        config_load_string("[xc2]\nres_class=1\nnative_w=3200\nnative_h=1800\n[ps5]\nframegen=2\n");
+        config_set("xc2","native_res",old==1?"1":"2");
+        apply_defaults(true);
+        assert(resolution_index()==0 && config_get_int("xc2","native_h")==1440);
+        assert(config_get_int("ps5","framegen")==2 && config_get_int("gfx","window_height")==2160);
+    }
     config_clear();
     apply_defaults(false);
     assert(resolution_index()==automatic && !config_has("fs","require_nup"));
