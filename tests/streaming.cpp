@@ -16,6 +16,27 @@ int main() {
     static_assert(UploadMemory::fits(UploadMemory::base-16,16));
     static_assert(!UploadMemory::fits(UploadMemory::base-16,17));
     static_assert(!UploadMemory::fits(1,UINT64_MAX) && !UploadMemory::fits(UINT64_MAX,1));
+    {
+        using R=UploadAttempt::Result;
+        UploadAttempt a;
+        unsigned calls=0;
+        auto none=[&](uint64_t){ ++calls; return R::exhausted; };
+        for (int i=0;i<22037;++i) assert(!a.acquire(2048,none));
+        assert(calls==4);
+        a={}; calls=0;
+        assert(!a.acquire(3ull<<20,none) && calls==1);
+        assert(a.acquire(128,[&](uint64_t n) {
+            ++calls;
+            assert(n<=2ull<<20);
+            return n==512ull<<10 ? R::ready : R::exhausted;
+        }) && calls==3);
+        assert(!a.acquire(700000,none) && calls==3);
+        a={}; calls=0;
+        assert(!a.acquire(1,[&](uint64_t){ ++calls;return R::fatal; }));
+        assert(!a.acquire(1,none) && calls==1);
+        a={};
+        assert(a.acquire(UploadMemory::chunk,[](uint64_t n){assert(n==UploadMemory::chunk);return R::ready;}));
+    }
     SubmitPolicy q;
     q.automatic=true;
     assert(q.dispatch(1,true,false));

@@ -14,6 +14,31 @@ constexpr VkDeviceSize kUploadBytes=XcUpload::chunk;
     s = once(s, 'd.create_buffer(kUploadBytes, usage, gfx::MemoryUse::Upload, &s.upload,',
              'd.create_buffer(XcUpload::base, usage, gfx::MemoryUse::Upload, &s.upload,')
     s = once(s, 'if (off + size <= kUploadBytes)', 'if (XcUpload::fits(off,size))')
+    s = once(s, '    VkDeviceSize overflow_off = 0;',
+             '    VkDeviceSize overflow_off = 0;\n    xc::ps5::UploadAttempt xc_upload;')
+    s = once(s, '    s.upload_off = 0;', '    s.upload_off = 0;\n    s.xc_upload={};')
+    s = once(s, 'if (o2 + size <= cur.size)', 'if (o2<=cur.size && size<=cur.size-o2)')
+    s = once(s, '        gfx::Buffer chunk;\n        if (g->upload_pool.empty()) retire();',
+             '''        gfx::Buffer chunk{};
+        if (g->upload_pool.empty() && size>s.xc_upload.ceiling) return {};
+        if (g->upload_pool.empty()) retire();''')
+    s = once(s, '''            if (g->dev->create_buffer(kUploadBytes, usage, gfx::MemoryUse::Upload, &chunk, "nvn upload chunk") != VK_SUCCESS) {
+                NXLOG_E(kTag, "upload chunk of %llu bytes failed", static_cast<unsigned long long>(kUploadBytes));''',
+             '''            using Outcome=xc::ps5::UploadAttempt::Result;
+            if (!s.xc_upload.acquire(size,[&](uint64_t bytes) {
+                chunk={};
+                auto rc=g->dev->create_buffer(bytes, usage, gfx::MemoryUse::Upload, &chunk, "nvn upload chunk");
+                if (rc==VK_SUCCESS) return Outcome::ready;
+                return rc==VK_ERROR_OUT_OF_DEVICE_MEMORY || rc==VK_ERROR_OUT_OF_HOST_MEMORY ?
+                    Outcome::exhausted : Outcome::fatal;
+            })) {
+                static unsigned misses=0;
+                if (++misses<=3 || misses%256==0)
+                    NXLOG_E(kTag, "upload unavailable bytes=%llu count=%u", static_cast<unsigned long long>(size),misses);''')
+    s = once(s, 'if (!lost && g->upload_pool.size() < kUploadPoolMax)',
+             'if (!lost && b.size==kUploadBytes && g->upload_pool.size() < kUploadPoolMax)')
+    s = once(s, 'if (g->upload_pool.size() < kUploadPoolMax)',
+             'if (b.size==kUploadBytes && g->upload_pool.size() < kUploadPoolMax)')
     # 只有空闲列表持有的块受此上限约束。未完成的提交和独占的大块不截断。
     old = 'constexpr size_t kUploadPoolMax = 8;'
     if s.count(old) != 2:
