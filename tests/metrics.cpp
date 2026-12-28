@@ -160,6 +160,12 @@ int main() {
         // 真机自动档连续变化的四种输入共享同一分配，切回 1440p 后不再用 720p 上限。
         for (auto h:{576u,632u,684u,720u}) assert(auto_inputs(h*16/9,h,1920,1080));
         assert(!auto_inputs(1920,1080,1920,1080) && !auto_inputs(1280,720,2560,1440));
+        static_assert(dynamic_inputs(1280,720,2560,1440,false));
+        static_assert(dynamic_inputs(2560,1440,2560,1440,true));
+        static_assert(!dynamic_inputs(2560,1440,2560,1440,false));
+        static_assert(!dynamic_inputs(3840,2160,2560,1440,true));
+        static_assert(!dynamic_inputs(1280,720,1920,1080,true));
+        static_assert(!dynamic_inputs(0,0,2560,1440,true));
         UpscaleRecovery recovery;
         recovery.sdk_blocked=true;
         for (unsigned gap:{6u,12u,24u,48u,96u,96u}) {

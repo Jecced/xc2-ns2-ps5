@@ -493,8 +493,8 @@ static bool upscaler_is_spatial() {
         for i in range(3):
             alloc = once(alloc, f"n.sdk[{i}], in,", f"n.sdk[{i}], allocation,")
         s = once(s, s[a:b], """
-    const bool dynamic = u==Upscaler::Fsr3 && xc::ps5::dynamic_resolution.request.load() &&
-        out.width==2560 && out.height==1440 && in.width<=out.width && in.height<=out.height;
+    const bool dynamic = u==Upscaler::Fsr3 && xc::ps5::dynamic_inputs(
+        in.width,in.height,out.width,out.height,xc::ps5::dynamic_resolution.request.load()!=0);
     const VkExtent2D allocation = dynamic ? out : in;
 """ + alloc)
         s = once(s, "void feed_framegen(Frame& f,", '#include "guide_replay.inc"\n\nvoid feed_framegen(Frame& f,')

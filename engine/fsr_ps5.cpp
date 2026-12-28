@@ -40,9 +40,9 @@ struct Backend final : TemporalBackend {
         d.render_width = f.render.width;
         d.render_height = f.render.height;
         d.dynamic_resolution = xc::ps5::auto_inputs(f.color.width,f.color.height,f.out.width,f.out.height) ||
-            (xc::ps5::dynamic_resolution.request.load() &&
-            f.out.width==2560 && f.out.height==1440 &&
-            f.color.width==f.out.width && f.color.height==f.out.height);
+            (f.color.width==f.out.width && f.color.height==f.out.height &&
+             xc::ps5::dynamic_inputs(f.render.width,f.render.height,f.out.width,f.out.height,
+                xc::ps5::dynamic_resolution.request.load()!=0));
         for (int i = 0; i < 2; ++i) {
             d.jitter[i] = f.jitter_px[i];
             d.motion_scale[i] = f.mv_scale[i];
