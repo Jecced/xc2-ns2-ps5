@@ -15,7 +15,7 @@
 #include <vector>
 
 namespace xc::saves {
-enum class Result { idle, saved, scheduled, cancelled, restored, deleted, removed, changed, busy, invalid, error };
+enum class Result { idle, saved, scheduled, cancelled, restored, removed, changed, busy, invalid, error };
 struct Entry {
     uint64_t id{},size{};
     std::time_t modified{};
@@ -29,8 +29,6 @@ struct Selection {
 };
 struct Request {
     uint64_t id{},expected{},target{};
-    // 保持旧版恢复记录的三字段布局。全 1 不作为备份编号分配。
-    bool deleting() const { return id==UINT64_MAX; }
 };
 using Bytes=std::vector<uint8_t>;
 inline uint64_t fingerprint(std::span<const uint8_t> data) {
@@ -109,7 +107,7 @@ private:
             if(name.size()!=32 || name.find_first_not_of("0123456789abcdefABCDEF")!=std::string::npos) continue;
             const auto candidate=accounts+"/"+name;
             if(!directory(candidate)) return false;
-            // 删除当前进度后仍要能从本账号的备份恢复。
+            // 即使进度文件缺失，也允许从本账号的备份恢复。
             if(absent(candidate+"/bf2savefile.sav") && absent(base+".xc2-history/"+name)) continue;
             // 未能唯一确定账号时禁止跨账号备份和恢复。
             if(!uid.empty()) return false;
@@ -171,11 +169,6 @@ private:
         pending=q;
         return true;
     }
-    // 同样的内容再次落盘也算新存档。用文件身份和写入时间约束删除请求。
-    static uint64_t revision(const Entry& e) {
-        const uint64_t v[]={e.inode,e.size,uint64_t(e.modified),e.nanos};
-        return fingerprint({reinterpret_cast<const uint8_t*>(v),sizeof v});
-    }
     bool unchanged(const Bytes& data) const {
         Entry now;
         Bytes disk;
@@ -187,14 +180,8 @@ private:
         Bytes old,target;
         // 请求限一次。任何中断都不能在未来某次启动中覆盖新进度。
         if(!record({})) return Result::error;
-        if(q.deleting()) {
-            if(!has_current() || revision(current)!=q.target ||
-               !current_bytes(file,old) || fingerprint(old)!=q.expected) return Result::changed;
-            if(!archive(old,true)) return Result::error;
-            if(!unchanged(old)) return Result::changed;
-            // 只移除已经备份并回读验证过的进度文件，保留账号和游戏选项。
-            return ::unlink(file.c_str())==0 ? Result::deleted : Result::error;
-        }
+        // 旧版用全 1 标记待删除的进度。升级时只清除请求，保留原存档。
+        if(q.id==UINT64_MAX) return Result::cancelled;
         if(!snapshot(q.id,target) || fingerprint(target)!=q.target) return Result::invalid;
         if(has_current()) {
             if(!q.expected || !current_bytes(file,old) || fingerprint(old)!=q.expected) return Result::changed;
@@ -212,8 +199,7 @@ private:
             if(!lock) {result=Result::busy;return;}
             if(!discover()) {result=Result::invalid;return;}
             result=action();
-            if(result==Result::saved || result==Result::restored || result==Result::deleted ||
-               result==Result::removed) discover();
+            if(result==Result::saved || result==Result::restored || result==Result::removed) discover();
         } catch(...) {available=false;result=Result::error;}
     }
 public:
@@ -239,16 +225,6 @@ public:
             const auto prior=has_current()?fingerprint(old):0;
             if(has_current() && !prior) return Result::invalid;
             return record({id,prior,fingerprint(target)})?Result::scheduled:Result::error;
-        });
-    }
-    void schedule_delete(Selection selected) noexcept {
-        run([&]{
-            if(owner!=selected.owner || pending.id || !has_current() || selected.row!=current)
-                return Result::changed;
-            Bytes old;
-            if(!current_bytes(file,old) || !unchanged(old)) return Result::changed;
-            if(!directory(base+".xc2-history",true) || !directory(folder,true)) return Result::error;
-            return record({UINT64_MAX,fingerprint(old),revision(current)})?Result::scheduled:Result::error;
         });
     }
     void remove_backup(Selection selected) noexcept {

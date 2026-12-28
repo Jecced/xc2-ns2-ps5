@@ -108,7 +108,7 @@ int main(int argc,char** argv) {
     io.ConfigNavCursorVisibleAlways=true;
     auto* font=io.Fonts->AddFontFromFileTTF(argv[1],18);
     assert(font);
-    for (char32_t ch : U"格尔特蒙特返航港·ΔY推荐传送地标游戏已暂停删除当前进度确认取消天空白光对照泛光关闭面板后切换分辨率动态调整提前提交需重启游戏")
+    for (char32_t ch : U"格尔特蒙特返航港·ΔY推荐传送地标游戏已暂停删除备份当前进度确认取消天空白光对照泛光关闭面板后切换分辨率动态调整提前提交需重启游戏")
         if (ch) assert(font->IsGlyphInFont(ch));
     xc::ps5::route_available=true;
     OverlayTest s;
@@ -436,16 +436,11 @@ int main(int argc,char** argv) {
     assert(lib.list.size()==6);
     frame();frame();
     auto popup=[] {return ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopup);};
-    tap(right);tap(right);tap(press);
-    assert(popup() && s.save_action==OverlayTest::SaveAction::erase_progress);
-    tap(press);
-    assert(!popup() && !lib.pending.id);
-    tap(press);tap(right);tap(press);
-    assert(lib.pending.deleting() && std::filesystem::exists(profile/"bf2savefile.sav"));
-    focus(s.tr("手动备份","Back up now"));
-    tap(right);tap(right);tap(press);
-    assert(!lib.pending.id);
-    focus(s.tr("手动备份","Back up now"));
+    // 当前进度一行只保留手动备份和刷新，继续右移不能触发删除。
+    tap(right);tap(right);
+    focus(s.tr("刷新","Refresh"));tap(press);
+    assert(!popup() && !lib.pending.id && lib.has_current() && lib.list.size()==6);
+    tap(left);focus(s.tr("手动备份","Back up now"));
     tap(down);tap(right);
     focus(s.tr("下一页","Next"));tap(press);assert(s.save_page==1);
     tap(down);
@@ -467,6 +462,9 @@ int main(int argc,char** argv) {
     tap(down);tap(down);
     tap(press);tap(right);tap(press);
     assert(lib.pending.id);
+    focus(s.tr("手动备份","Back up now"));
+    tap(right);tap(right);focus(s.tr("取消恢复","Cancel restore"));tap(press);
+    assert(!lib.pending.id && lib.has_current() && lib.list.size()==5);
     tap(next);assert(s.page==0);
     writable=true;
 #ifdef XC_DEVTOOLS

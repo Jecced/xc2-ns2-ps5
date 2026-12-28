@@ -2,7 +2,7 @@
 // 在单独一页显示上次真实落盘的时间。只在进入、刷新或执行操作时读取目录。
 size_t save_page{};
 bool save_refocus{};
-enum class SaveAction { restore,erase_progress,erase_backup };
+enum class SaveAction { restore,erase_backup };
 SaveAction save_action=SaveAction::restore;
 xc::saves::Selection save_target{};
 void draw_saves(bool focus,ImVec4 aqua,ImVec4 gold) {
@@ -20,7 +20,6 @@ void draw_saves(bool focus,ImVec4 aqua,ImVec4 gold) {
         return out;
     };
     auto title=[&] {
-        if(save_action==SaveAction::erase_progress) return tr("删除当前进度","Delete current save");
         if(save_action==SaveAction::erase_backup) return tr("删除这份备份","Delete this backup");
         return tr("恢复存档","Restore save");
     };
@@ -53,23 +52,18 @@ void draw_saves(bool focus,ImVec4 aqua,ImVec4 gold) {
     if(ImGui::Button(tr("刷新","Refresh"),{154*u,0})) lib.refresh();
     if(lib.available && lib.pending.id) {
         ImGui::SameLine();
-        if(ImGui::Button(lib.pending.deleting()?tr("取消删除","Cancel deletion"):tr("取消恢复","Cancel restore"),{245*u,0})) {
+        if(ImGui::Button(tr("取消恢复","Cancel restore"),{245*u,0})) {
             lib.cancel();
             save_refocus=true;
         }
-    } else if(lib.has_current()) {
-        ImGui::SameLine(ImGui::GetCursorPosX()+width-298*u);
-        if(danger(tr("删除当前进度","Delete current save"),292)) ask(SaveAction::erase_progress,lib.current);
     }
     const char* text=nullptr;
     bool warning=false;
     if(lib.available && lib.pending.id)
-        text=lib.pending.deleting()?tr("下次启动时备份并删除当前进度。再次保存会取消删除。","Backup and deletion scheduled for next launch. Saving again cancels deletion."):
-            tr("下次启动时恢复。如果再次保存，将取消恢复。","Restoring at next launch. A new save cancels the restore.");
+        text=tr("下次启动时恢复。如果再次保存，将取消恢复。","Restoring at next launch. A new save cancels the restore.");
     switch(lib.result) {
         case Result::saved: if(!text) text=tr("已备份当前进度","Current progress backed up");break;
         case Result::cancelled: text=tr("已取消操作","Action cancelled");break;
-        case Result::deleted: text=tr("已删除当前进度，可从自动备份恢复","Current save deleted. Restore it from the automatic backup.");break;
         case Result::removed: text=tr("已删除所选备份","Selected backup deleted");break;
         case Result::restored: text=tr("已恢复存档","Save restored");break;
         case Result::changed: warning=true;text=tr("存档已变化，操作已取消","Save changed. Action cancelled.");break;
@@ -119,10 +113,7 @@ void draw_saves(bool focus,ImVec4 aqua,ImVec4 gold) {
     ImGui::SetNextWindowPos({screen.x*.5f,screen.y*.5f},ImGuiCond_Always,{.5f,.5f});
     if(ImGui::BeginPopupModal(title(),nullptr,ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoSavedSettings)) {
         ImGui::TextColored(gold,"%s     %.2f MiB",stamp(save_target.row.modified).data(),double(save_target.row.size)/1048576.);
-        if(save_action==SaveAction::erase_progress) {
-            ImGui::TextUnformatted(tr("下次启动时，先自动备份，再删除当前进度。","Next launch will back up and delete your current save."));
-            ImGui::TextUnformatted(tr("再次保存或备份失败时不会删除。选项设置保留。","Saving again or a failed backup cancels deletion. Settings stay intact."));
-        } else if(save_action==SaveAction::erase_backup) {
+        if(save_action==SaveAction::erase_backup) {
             ImGui::TextUnformatted(tr("立即永久删除所选备份，不影响当前进度。","Permanently delete this backup now. Your current save is unaffected."));
             if(!lib.has_current() && lib.list.size()==1)
                 ImGui::TextColored(gold,"%s",tr("这是最后一份备份，删除后将无法恢复。","This is your last backup. It cannot be recovered."));
@@ -139,8 +130,7 @@ void draw_saves(bool focus,ImVec4 aqua,ImVec4 gold) {
             danger(tr("确认删除","Confirm deletion"),260);
         if(back || cancel || confirm) {
             if(confirm && !back && !cancel) {
-                if(save_action==SaveAction::erase_progress) lib.schedule_delete(save_target);
-                else if(save_action==SaveAction::erase_backup) lib.remove_backup(save_target);
+                if(save_action==SaveAction::erase_backup) lib.remove_backup(save_target);
                 else lib.schedule(save_target.row.id);
                 save_refocus=true;
             }
