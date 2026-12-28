@@ -4,6 +4,10 @@
 
 def slots(s, once):
     s = '#include "submission_memory.hpp"\n' + s
+    ring = s[s.index('constexpr uint32_t kSlots ='):s.index('constexpr uint32_t kGpMax =')]
+    if not ring.startswith('constexpr uint32_t kSlots = 72;') or len(ring) > 720:
+        raise ValueError("上游提交槽布局变化")
+    s = once(s, ring, 'constexpr uint32_t kSlots = xc::ps5::UploadMemory::slots;\n')
     old = s[s.index('constexpr VkDeviceSize kUploadBytes ='):s.index('// Live-count gauges')]
     if '16ull << 20' not in old or len(old) > 500:
         raise ValueError("上游上传缓冲布局变化")

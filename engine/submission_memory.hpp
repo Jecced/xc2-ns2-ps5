@@ -4,8 +4,10 @@
 #include <cstdint>
 
 namespace xc::ps5 {
-// 仅改变常驻容量，不改变序号、同时在途的提交数或上传对齐。
+// PS5 将同帧的命令合批。每个槽都常驻上传区、命令池和描述符池。
+// 环形复用仍由提交序号保护，满载时先等旧槽完成，不能提前复写。
 struct UploadMemory {
+    static constexpr uint32_t slots=8;
     static constexpr uint64_t base=2ull<<20;
     static constexpr uint64_t chunk=8ull<<20;
     static constexpr size_t idle=8;

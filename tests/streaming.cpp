@@ -9,7 +9,7 @@
 #include <array>
 using namespace xc::ps5;
 int main() {
-    static_assert(UploadMemory::base*72==(144ull<<20));
+    static_assert(UploadMemory::base*UploadMemory::slots==(16ull<<20));
     static_assert(UploadMemory::chunk*UploadMemory::idle==(64ull<<20));
     static_assert(UploadMemory::fits(0,UploadMemory::base));
     static_assert(!UploadMemory::fits(0,UploadMemory::base+1));
