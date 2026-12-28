@@ -101,28 +101,17 @@ def command_header(s, once):
 
 def device(s, once):
     s = '#include "memory_relief.hpp"\n#include "dynamic_resolution.hpp"\n#include "resize_targets.hpp"\n' + s
-    # 同尺寸族的附件一起复用、一起回收。常驻素材和小缓冲不占据已释放的大块。
-    s = once(s, 'VmaPool create_stream_tex_pool(VmaAllocator vma, uint32_t* memory_type) {',
-             'VmaPool create_stream_tex_pool(VmaAllocator vma, uint32_t* memory_type, VkDeviceSize block=kStreamTextureBlock) {')
-    s = once(s, '    pci.blockSize = kStreamTextureBlock;', '    pci.blockSize = block;')
-    anchor = '        stream_tex_pool_ = create_stream_tex_pool(vma_, &tex_type);'
-    s = once(s,anchor,anchor+'\n        resize_pool_ = create_stream_tex_pool(vma_, nullptr, xc::ps5::ResizeRoom::block);')
-    anchor = '    if (vma_ && stream_tex_pool_) {'
-    s = once(s,anchor,'''    if (vma_ && resize_pool_) {
-        vmaDestroyPool(vma_, resize_pool_);
-        resize_pool_=nullptr;
-    }
-''' + anchor)
+    # 大场景附件独占自己的分配，退出档位时整块归还。小图和流式素材仍可共享内存。
     anchor = '    if (stream_tex_pool_ && is_stream_texture(ci)) ai.pool = stream_tex_pool_;'
     s = once(s,anchor,anchor+'''
-    else if (resize_pool_ && ci.imageType==VK_IMAGE_TYPE_2D && ci.tiling==VK_IMAGE_TILING_OPTIMAL &&
+    else if (ci.imageType==VK_IMAGE_TYPE_2D && ci.tiling==VK_IMAGE_TILING_OPTIMAL &&
              ci.samples==VK_SAMPLE_COUNT_1_BIT && ci.arrayLayers==1 &&
-             !(ci.flags & (VK_IMAGE_CREATE_SPARSE_BINDING_BIT | VK_IMAGE_CREATE_DISJOINT_BIT)) &&
+             !(ci.flags & (VK_IMAGE_CREATE_SPARSE_BINDING_BIT | VK_IMAGE_CREATE_SPARSE_RESIDENCY_BIT |
+                           VK_IMAGE_CREATE_DISJOINT_BIT)) &&
              (ci.usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
                           VK_IMAGE_USAGE_STORAGE_BIT)) &&
-             (xc::ps5::scene_target(ci.extent.width,ci.extent.height,true) ||
-              xc::ps5::step_targets(ci.extent.width,ci.extent.height)))
-        ai.pool=resize_pool_;''')
+             xc::ps5::dedicated_target(ci.extent.width,ci.extent.height))
+        ai.flags|=VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;''')
     s = once(s, 'if (r != VK_SUCCESS && ai.pool) {',
              'if (r != VK_SUCCESS && r != VK_ERROR_DEVICE_LOST && ai.pool) {')
     # 先保留专用纹理池到默认池的既有回退。只在内存不足时再试，不重试设备丢失。

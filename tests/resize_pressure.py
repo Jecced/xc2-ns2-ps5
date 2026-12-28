@@ -11,6 +11,11 @@ gpu = (nvn / "nvn_gpu.cpp").read_text(encoding="utf-8")
 textures = (nvn / "nvn_gpu_texture.cpp").read_text(encoding="utf-8")
 scratch = textures.index('extern "C" void xc_release_untile_scratch() {')
 present = (nvn / "nvn_present.cpp").read_text(encoding="utf-8")
+vk = (nvn.parent / "vk_device.cpp").read_text(encoding="utf-8")
+assert "aci.preferredLargeHeapBlockSize = 4ull << 20;" in vk
+assert "kStreamTextureBlock = 4ull << 20;" in vk
+assert "xc::ps5::dedicated_target(ci.extent.width,ci.extent.height)" in vk
+assert "ai.flags|=VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;" in vk
 assert "present_batch_done(pre, merged);\n    xc_finish_resize();" in present
 assert "if (!tex_gpu(t)) { xc_finish_resize(); return; }" in present
 assert gpu.count("b.size==kUploadBytes && g->upload_pool.size()") == 2

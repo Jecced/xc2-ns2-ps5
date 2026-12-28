@@ -62,12 +62,15 @@ constexpr bool scene_target(uint32_t w,uint32_t h,bool native) {
     return (w==x && (h==y || h==y/2)) || (w==x/2 && h==y/2) ||
            (w==x*2/5 && h==y*2/5);
 }
+constexpr bool dedicated_target(uint32_t w,uint32_t h) {
+    return w>1280 && h>720 && (scene_target(w,h,true) || step_targets(w,h));
+}
 
 // 只在跨档预检时调用。系统每次只返回区间中最大的连续空闲块。
 // 分开统计互不重叠、足够容纳大型附件的区间，无法核实的部分一律不计。
 struct ResizeRoom {
     uint64_t largest=0,usable=0;
-    // 常规附件池按 33 MiB 增长。HDR 图需要至少一块能容纳 RGBA16F 的连续空间。
+    // 按 4K 附件大小向上取整，HDR 图需要至少一块能容纳 RGBA16F 的连续空间。
     static constexpr uint64_t block=33ull<<20, hdr=65ull<<20;
     template<class Query>
     static ResizeRoom read(int64_t end,uint64_t need,Query query) {

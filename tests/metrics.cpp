@@ -23,6 +23,10 @@ int main() {
         static_assert(step_targets(1024,576)&auto_level);
         static_assert(step_targets(960,540)==(step_bit(1080)|auto_level));
         static_assert(!step_targets(1088,618) && !step_targets(3840,2160));
+        static_assert(dedicated_target(3840,2160) && dedicated_target(3840,1080));
+        static_assert(dedicated_target(2560,1440) && dedicated_target(1472,828));
+        static_assert(!dedicated_target(1280,720) && !dedicated_target(2560,720));
+        static_assert(!dedicated_target(2048,2048));
         ResizeHistory history;
         auto view=[&](uint64_t w,uint32_t h,bool automatic=false) {
             history.observe((w<<32)|h,automatic);

@@ -206,9 +206,6 @@ bool tex_begin_scene_color(Texture* t) {
     elif name == "nvn_gpl.cpp":
         s = cache.first_use(s, once)
         s = vertex_input.prediction(s, once)
-    elif name == "gfx.h" and path.parent.name=="nxrt":
-        anchor = '    VmaPool stream_tex_pool_ = nullptr;'
-        s = once(s,anchor,'    VmaPool resize_pool_ = nullptr;\n'+anchor)
     elif name == "vk_device.cpp":
         s = render.device(s, once)
         s = render_memory.device(s, once)
