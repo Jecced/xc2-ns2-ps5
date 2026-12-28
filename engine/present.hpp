@@ -227,13 +227,13 @@ public:
             status="正在加载";
             try {
                 loading=std::async(std::launch::async,
-                    [this,gpu=r.dev->physical(),device=r.vk(),next,lsfg=bool(lsfg_enabled),file,size] {
+                    [this,gpu=r.dev->physical(),device=r.vk(),next,lsfg=bool(lsfg_enabled),file,size,direct=r.fg_sampled] {
                         const long bytes=model_bytes(file.c_str());
                         if (bytes<=0) {
                             NXLOG_W("xc2.fg","resource unavailable: %s",file.c_str());
                             return false;
                         }
-                        const bool ok=filter.open(gpu,device,next,lsfg,file.c_str(),size);
+                        const bool ok=filter.open(gpu,device,next,lsfg,file.c_str(),size,direct);
                         NXLOG_I("xc2.fg","init=%s mode=%d bytes=%ld stage=%s result=%d %s",
                             ok?"ready":"failed",int(next.method),bytes,filter.stage(),filter.result(),
                             !std::strcmp(filter.stage(),"backend") ? generator_diagnostic() : "");

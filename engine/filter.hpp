@@ -51,7 +51,8 @@ public:
         merged=false;
         return true;
     }
-    bool open(VkPhysicalDevice gpu,VkDevice dev,Settings cfg,bool lsfg,const char* path,Size output={}) {
+    bool open(VkPhysicalDevice gpu,VkDevice dev,Settings cfg,bool lsfg,const char* path,Size output={},
+              bool direct_hud=false) {
         phase="parameters";
         error=0;
         if (arena || cfg.method==Method::off || !cfg.workspace.valid() ||
@@ -69,6 +70,8 @@ public:
             for(unsigned i=0;i<(display==work?4u:6u);++i) {
                 auto& f=surfaces[i];
                 if (i==3) ci.extent={display.w,display.h,1};
+                // 可直接采样的交换链只用原尺寸输出图，无需两张 4K 输入副本。
+                if (direct_hud && display!=work && (i==3 || i==4)) continue;
                 auto img=arena->CreateImage(ci);
                 f={*img,*swls::CreateWrappedImageView(*arena,img,ci.format)};
             }
@@ -84,6 +87,7 @@ public:
     void close() {
         if (arena) shutdown();
         arena.reset();
+        for (auto& f:surfaces) f={};
         current=0;
         first=true;
     }
@@ -123,6 +127,9 @@ public:
         // 上一帧算完但没有空闲交换链图像时也要保护输出写入。
         transition(cb,surfaces[2].image,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_GENERAL);
         bool made=record(cb,slot,index,sample,reserve,arg);
+        const bool direct=extent==display && scene_view && color_view;
+        // 切换场景时若视图暂时缺失，沿用整帧输入，不能向空图像发复制命令。
+        if (display!=work && !direct && !surfaces[3].image) scene=VK_NULL_HANDLE;
         const bool combine=made && slot<3 && (scene || guide);
         merged=combine && display!=work;
         if (combine) {
@@ -142,7 +149,7 @@ public:
                 transition(cb,surfaces[2].image,general,general);
                 if (merged) transition(cb,surfaces[5].image,empty,general);
                 composite.apply(cb,slot,display,index,false,guide);
-            } else if (merged && extent==display && scene_view && color_view) {
+            } else if (merged && direct) {
                 VkImageMemoryBarrier inputs[]={barrier(color,layout,general),
                     barrier(surfaces[2].image,general,general),barrier(surfaces[5].image,empty,general)};
                 vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,

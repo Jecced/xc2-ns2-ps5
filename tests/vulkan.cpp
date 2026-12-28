@@ -313,9 +313,11 @@ int main(int argc, char** argv) {
             xc::ps5::Filter filter;
             cfg.mode=xc::Mode::double_rate;
             cfg.workspace={256,160};
-            assert(filter.open(gpu,dev,cfg,true,argv[2],{w,h}));
             auto plain=d.CreateImage(image);
             auto plain_view=swls::CreateWrappedImageView(d,plain,image.format);
+            // 同一组 HUD 像素在有复制后备图、只保留原尺寸输出图两种布局中应完全一致。
+            for (bool direct : {false,true}) {
+            assert(filter.open(gpu,dev,cfg,true,argv[2],{w,h},direct));
             auto alternate=cfg;
             alternate.hz=59.94;
             alternate.low_latency=!cfg.low_latency;
@@ -355,7 +357,7 @@ int main(int argc, char** argv) {
                 vkCmdCopyBufferToImage(cb,*upload,s[2].image,VK_IMAGE_LAYOUT_GENERAL,1,&mark);
                 bool present=filter.capture(cb,i%3,s[2].image,{w,h},{1+i*33333333ull,{w,h}},
                     VK_IMAGE_LAYOUT_GENERAL,*plain,[](void* p){return (*static_cast<unsigned*>(p))++!=0;},&reserved,
-                    i%2 ? *plain_view : VK_NULL_HANDLE,i%2 ? s[2].view : VK_NULL_HANDLE);
+                    (direct || i%2) ? *plain_view : VK_NULL_HANDLE,(direct || i%2) ? s[2].view : VK_NULL_HANDLE);
                 if (present) {
                     filter.output(cb,s[0].image,{w,h},VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
                     VkBufferImageCopy reg{0,0,0,{VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},{0,0,0},{w,h,1}};
@@ -387,6 +389,7 @@ int main(int argc, char** argv) {
             }
             assert(reserved-shown==1);
             filter.close();
+            }
             // 同一个设备连续重开，交替覆盖完整尺寸与缩放路径，重复关闭必须安全。
             for (int j=0;j<3;j++) {
                 assert(filter.open(gpu,dev,cfg,true,argv[2],j%2?cfg.workspace:xc::Size{w,h}));
