@@ -8,6 +8,39 @@
 #include <unistd.h>
 int main() {
     {
+        using namespace xc::ps5;
+        DynamicResolution d;
+        int drains=0,writes=0,restored=-1;
+        uint64_t room=DynamicResolution::required_4k(true)-1;
+        bool writable=true;
+        auto finish=[&](bool ready) {
+            d.after_present=ready;
+            d.finish_menu(true,[&]{++drains;return room;},
+                [&](int i){++writes;restored=i;return writable;});
+        };
+        d.pending=dynamic_60;finish(true);
+        assert(!drains && d.request==1440 && d.current==dynamic_60);
+        d.pending=native_4k;finish(false);
+        assert(!drains && d.pending==native_4k);
+        finish(true);
+        assert(drains==1 && writes==1 && restored==dynamic_60 && d.reverted==dynamic_60);
+        assert(d.current==dynamic_60 && d.request==1440 && d.target==1440 && d.pending==-1);
+        d.allocation_failed();finish(true);
+        assert(drains==1 && writes==1);
+        ++room;d.pending=native_4k;finish(true);
+        assert(drains==2 && d.current==native_4k && d.target==2160 && !d.request);
+        for(int i=0;i<20000;++i) d.allocation_failed();
+        finish(false);
+        assert(drains==3 && writes==2 && restored==0 && !d.restore_failed);
+        assert(d.current==0 && d.target==1440 && !d.request && !d.failed_4k);
+        finish(true);assert(drains==3 && writes==2);
+        d.pending=native_4k;finish(true);
+        d.pending=automatic;finish(true);
+        assert(d.current==automatic && d.target==0 && drains==5 && writes==2);
+        room=0;writable=false;d.pending=native_4k;finish(true);
+        assert(d.restore_failed && d.current==automatic && d.reverted==automatic && d.target==0);
+    }
+    {
         xc::ps5::DynamicResolution d;
         uint64_t now=0;
         auto run=[&](unsigned n,unsigned fps,bool ready=true,int actual=0) {

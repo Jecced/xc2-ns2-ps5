@@ -329,6 +329,10 @@ int main(int argc,char** argv) {
     check(0,"2","2560","1440");
     assert(sizes.apply_menu(true) && !sizes.request && sizes.target.exchange(-1)==1440);
     assert(s.visible);
+    s.res_idx=xc::ps5::native_4k;
+    sizes.reverted=0;
+    frame();
+    assert(s.res_idx==0 && sizes.reverted==-1);
     writable=false;
     radio(s.tr("游戏帧率","Game frame rate"),3,1);
     assert(s.fps_idx==0 && !ini.count("xc2.fps"));

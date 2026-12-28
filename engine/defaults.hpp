@@ -79,6 +79,7 @@ inline void apply_defaults(bool native=false) {
         }
     }
     fallback("gfx","window_width","3840");
+    dynamic_resolution.current=resolution_index();
     fallback("gfx","window_height","2160");
     xc::ps5::strength.store(int(std::clamp<int64_t>(config_get_int("ps5","vibration",100),0,100)));
 }

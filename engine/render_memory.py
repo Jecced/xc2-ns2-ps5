@@ -96,7 +96,7 @@ def command_header(s, once):
 
 
 def device(s, once):
-    s = '#include "memory_relief.hpp"\n' + s
+    s = '#include "memory_relief.hpp"\n#include "dynamic_resolution.hpp"\n' + s
     s = once(s, 'if (r != VK_SUCCESS && ai.pool) {',
              'if (r != VK_SUCCESS && r != VK_ERROR_DEVICE_LOST && ai.pool) {')
     # 先保留专用纹理池到默认池的既有回退。只在内存不足时再试，不重试设备丢失。
@@ -112,6 +112,7 @@ def device(s, once):
         ''' + reset + '''
         r=''' + call + ''';
         if(r==VK_SUCCESS) ++xc::ps5::relief.gpuHits;
+        ''' + ('else if(r==VK_ERROR_OUT_OF_DEVICE_MEMORY || r==VK_ERROR_OUT_OF_HOST_MEMORY) xc::ps5::dynamic_resolution.allocation_failed();' if kind=="Image" else '') + '''
     }
 ''' + anchor)
     return s
@@ -125,6 +126,39 @@ def physical(s, once):
 
 
 def pressure(s, once):
+    s = '#include "nxrt/config.h"\n#include "resolution.hpp"\n#include "temporal.hpp"\n#include "scene.hpp"\n' + s
+    s = once(s, '                static unsigned misses=0;\n                if (++misses<=3 || misses%256==0)',
+        '''                if (!g->dev->device_lost()) xc::ps5::dynamic_resolution.allocation_failed();
+                static unsigned misses=0;
+                if (++misses<=3 || misses%256==0)''')
+    s = once(s, 'void submit_recorded() {', '''extern "C" void xc_drop_resize_images();
+// present_batch_done 已归还合批的命令。只有跨原生 4K 档位时才做一次等待。
+extern "C" void xc_finish_resize() {
+    auto& sizes=xc::ps5::dynamic_resolution;
+    if (!g || !on_render_thread() || g->dev->device_lost()) return;
+    sizes.finish_menu(xc::ps5::temporal_mode.load()==2,[]()->uint64_t {
+        if (g->recording || !g->batch.empty()) return 0;
+        {
+            std::lock_guard<std::mutex> lock(g->dev->queue_mutex());
+            if (vkDeviceWaitIdle(g->dev->device())!=VK_SUCCESS || read_completed()<g->flushed ||
+                g->dev->device_lost()) return 0;
+            xc_drop_resize_images();
+        }
+        retire();
+        for (auto& b:g->upload_pool) g->dev->destroy_buffer(b);
+        g->upload_pool.clear();
+        xc::ps5::scene_cut();
+        auto range=xc::ps5::movie_available();
+        NXLOG_I("xc2.memory","resize drained range_mib=%llu",(unsigned long long)(range>>20));
+        return range;
+    },[](int index) {
+        const bool ok=xc::ps5::write_resolution(index);
+        NXLOG_W("xc2.memory","native 4K fallback index=%d persisted=%d",index,int(ok));
+        return ok;
+    });
+}
+
+void submit_recorded() {''')
     s = '#include "command_cache.hpp"\n#include "movie_budget.hpp"\n' + s
     old = 'constexpr size_t kUploadPoolMax = XcUpload::idle;'
     if s.count(old)!=2:

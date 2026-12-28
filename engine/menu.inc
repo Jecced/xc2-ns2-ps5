@@ -103,6 +103,12 @@ void handle_shortcuts(bool blocked) {
 void draw_ps5_menu(const FrameInfo& f) {
     namespace fg=xc::ps5;
     fg::menu_draws.fetch_add(1,std::memory_order_relaxed);
+    if (const int restored=fg::dynamic_resolution.reverted.exchange(-1); restored>=0) {
+        res_idx=restored;
+        status_msg=fg::dynamic_resolution.restore_failed ?
+            tr("已回退，写入失败","Fallback not saved") :
+            tr("显存不足，已退出原生 4K","Low memory. Native 4K off.");
+    }
     float w=float(f.extent.width),h=float(f.extent.height);
     if (!boot_captured) {
         boot_res=res_idx; boot_captured=true;

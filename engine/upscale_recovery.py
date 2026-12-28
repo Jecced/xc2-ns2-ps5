@@ -4,6 +4,20 @@
 
 def apply(s, once):
     s = '#include "upscale_recovery.hpp"\n' + s
+    # 只从送显结束的渲染线程进入。调用方已确认整个队列空闲和所有提交完成。
+    s = once(s, "void dlss_replay_shutdown() {", """extern "C" void xc_drop_resize_images() {
+    if (xc_fsr_active()) fsr3_destroy();
+    std::lock_guard<std::mutex> lk(g_mu);
+    for (NetGpu* n:g_nets) {
+        if (n->dead) continue;
+        destroy_images(*n);
+        n->sdk_valid=false;
+        n->sdk_in=n->sdk_out={};
+        n->recovery.reset();
+    }
+}
+
+void dlss_replay_shutdown() {""")
     s = once(s, "struct NetGpu {", """struct NetGpu {
     xc::ps5::UpscaleRecovery recovery;""")
     # stash 可能淘汰首项或让 vector 扩容。先取出命中项，不能继续用失效的引用。

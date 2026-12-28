@@ -378,7 +378,8 @@ public:
         if (base && !repeat) {
             const bool playable=camera.valid && !camera.cut && !ui_paused && !game_paused &&
                 !in_event && !home.paused && (active.method==Method::off || active.mode==Mode::adaptive);
-            if (!dynamic_resolution.apply_menu(!ui_paused && !home.paused && !in_event))
+            dynamic_resolution.after_present=!ui_paused && !home.paused && !in_event;
+            if (dynamic_resolution.pending.load()<0)
                 dynamic_resolution.frame(start,playable,render_extent.load(std::memory_order_relaxed));
         }
         if (monitor.logging)

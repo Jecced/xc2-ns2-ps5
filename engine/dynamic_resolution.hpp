@@ -18,6 +18,15 @@ struct DynamicResolution {
     // 菜单只发布已保存的最后一次选择。计时窗口只由渲染线程调整，游戏线程只收目标高度。
     std::atomic<int> pending{-1},target{-1};
     std::atomic<bool> supported{true},at60{true};
+    std::atomic<int> current{0},reverted{-1};
+    std::atomic<bool> failed_4k{},restore_failed{};
+    bool after_present{};
+    // 4K 的场景颜色、深度、运动及后处理与旧帧短时重叠。按最大连续区保守判断，
+    // 给 FSR 额外留出工作区。此检查不能替代后端实际分配失败时的回退。
+    static constexpr uint64_t required_4k(bool fsr) { return (fsr?768ull:512ull)<<20; }
+    void allocation_failed() {
+        if (supported && current.load()==native_4k) failed_4k.store(true);
+    }
     std::atomic<int> request{};
     int level=top,stable{},slow{},settle{},backoff{};
     uint64_t start{},last{};
@@ -35,9 +44,32 @@ struct DynamicResolution {
         level=top;
         settle=backoff=0;
         const int h=resolutions[index==dynamic_60?0:index].h;
+        current.store(index);
         request.store(index==dynamic_60 && at60.load()?h:0,std::memory_order_release);
         target.store(h,std::memory_order_release);
         return true;
+    }
+    // 只在上一帧的命令已经提交后执行。正常帧不等待 GPU，也不查询内存。
+    template<class Trim,class Persist>
+    void finish_menu(bool fsr,Trim trim,Persist persist) {
+        const bool ready=after_present;
+        after_present=false;
+        const int before=current.load();
+        const bool failed=failed_4k.exchange(false) && before==native_4k;
+        if (!supported || (!failed && (!ready || pending.load()<0))) return;
+        const int next=pending.load();
+        if (failed || (before==native_4k)!=(next==native_4k)) {
+            const auto free=trim();
+            if (failed || (next==native_4k && free<required_4k(fsr))) {
+                const int fallback=failed ? 0 : before;
+                pending=failed ? 0 : -1;
+                if (failed) apply_menu(true);
+                restore_failed=!persist(fallback);
+                reverted.store(fallback);
+                return;
+            }
+        }
+        apply_menu(true);
     }
     void frame(uint64_t now,bool playable,uint64_t extent) {
         if (!request.load(std::memory_order_relaxed)) return;
