@@ -793,6 +793,7 @@ int xc3n2_vamm_contains(uint64_t addr) {""")
     s = movie_crop.apply(path, s, once)
     if path.parent.name=="nvn":
         s = overlap.apply(name,s,once)
+        s = pacing.present_view(name,s,once)
         if name=="nvn_present.cpp":
             # 目标纹理耗尽时可能连最后一张画面都取不到，不能依赖成功送显才退档。
             for check in ("tex_gpu(t)", "rend->begin_frame(&fi)"):

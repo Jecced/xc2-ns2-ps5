@@ -100,6 +100,45 @@ def sync(name, s, once, developer=False):
                           .replace('            auto release', scope + '            auto release'))
 
 
+def present_view(name, s, once):
+    """允许提前一帧时，排队中的窗口裁剪与视口必须属于被送显的那一帧。"""
+    if name == "nvn_gpu_internal.h":
+        s = '#include "nxrt/nvn_backend.h"\n' + s
+        return once(s, 'void present_on_render_thread(Window* w, int index, bool again = false);', '''
+struct PresentArea {
+    GameViewportInfo viewport;
+    int32_t crop[4]{};
+};
+void present_on_render_thread(Window* w, int index, const PresentArea& area, bool again = false);''')
+    if name == "nvn_present.cpp":
+        s = once(s, 'void present_on_render_thread(Window* w, int index, bool again) {',
+                 'void present_on_render_thread(Window* w, int index, const PresentArea& area, bool again) {')
+        s = once(s, 'int32_t crop[4] = {w->crop[0], w->crop[1], w->crop[2], w->crop[3]};',
+                 'int32_t crop[4] = {area.crop[0], area.crop[1], area.crop[2], area.crop[3]};')
+        return once(s, 'const GameViewportInfo gvi = game_viewport_info();',
+                    'const GameViewportInfo& gvi = area.viewport;')
+    if name != "nvn_gpu.cpp":
+        return s
+    s = once(s, '    Ref<Window> last_window;', '    PresentArea last_area;\n    Ref<Window> last_window;')
+    s = once(s, '    NXFT("present.call");', '''    NXFT("present.call");
+    PresentArea area{game_viewport_info()};
+    {
+        std::lock_guard<std::mutex> lk(window->lock);
+        for (int i=0;i<4;++i) area.crop[i]=window->crop[i];
+    }''')
+    s = once(s, '        g->last_index = index;', '        g->last_index = index;\n        g->last_area=area;')
+    s = once(s, 'g->queue.push_back([keep, index, span', 'g->queue.push_back([keep, index, area, span')
+    s = once(s, '            present_on_render_thread(window, index);',
+             '            present_on_render_thread(window, index, area);')
+    s = once(s, '            present_on_render_thread(keep.get(), index);',
+             '            present_on_render_thread(keep.get(), index, area);')
+    s = once(s, 'void present_again() {', 'void present_again() {\n    PresentArea area;')
+    s = once(s, '        index = g->last_index;', '        index = g->last_index;\n        area=g->last_area;')
+    s = once(s, 'g->queue.push_back([keep, index] {', 'g->queue.push_back([keep, index, area] {')
+    return once(s, '            present_on_render_thread(keep.get(), index, true);',
+                '            present_on_render_thread(keep.get(), index, area, true);')
+
+
 def motion(s, once):
     """3.0.1 只在实际由显示队列限速的游玩帧校正主循环使用的步长。"""
     key = "        nxrt::fn_register(main_base + 0xba1320, host_vsync_period_301);"
