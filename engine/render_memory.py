@@ -168,7 +168,23 @@ def resize_texture(s, once):
     if (image_result!=VK_SUCCESS) {
         g->xc_image_oom=image_result==VK_ERROR_OUT_OF_DEVICE_MEMORY || image_result==VK_ERROR_OUT_OF_HOST_MEMORY;''')
     anchor = 'void tex_mark_gpu_written(Texture* t) {'
-    return once(s, anchor, '#include "resize_targets.inc"\n' + anchor)
+    return once(s, anchor, '''#include "resize_targets.inc"
+
+// 纹理解平铺会按历史最大尺寸保留工作缓冲。切档前只收回已完成的槽位。
+// 复用时原路径重新分配工作缓冲并更新描述符，保留描述符集本身。
+extern "C" void xc_release_untile_scratch() {
+    const auto done=completed_serial();
+    uint64_t bytes=0;
+    for (auto& e:g_untile.ring) {
+        if (!e.scratch || e.serial>done) continue;
+        bytes+=e.scratch.size;
+        device().destroy_buffer(e.scratch);
+        e.scratch={};
+        e.serial=0;
+    }
+    if (bytes) NXLOG_I("xc2.resize","untile_mib=%llu",(unsigned long long)(bytes>>20));
+}
+''' + anchor)
 
 
 def physical(s, once):
@@ -188,6 +204,7 @@ def pressure(s, once):
     s = once(s, 'void submit_recorded() {', '''extern "C" void xc_drop_resize_images();
 extern "C" void xc_retire_scene_targets(bool);
 extern "C" void xc_retire_dynamic_targets(unsigned);
+extern "C" void xc_release_untile_scratch();
 extern "C" void xc_fsr_retry();
 
 // 预检结束时，游戏线程可能还在提交旧尺寸帧。等它消费目标高度后再排入队列，
@@ -235,6 +252,7 @@ extern "C" void xc_finish_resize() {
         retire();
         for (auto& b:g->upload_pool) g->dev->destroy_buffer(b);
         g->upload_pool.clear();
+        xc_release_untile_scratch();
         const auto room=xc::ps5::ResizeRoom::read(sceKernelGetDirectMemorySize(),
             xc::ps5::DynamicResolution::required_4k(xc::ps5::temporal_mode.load()==2),
             [](int64_t lo,int64_t hi,int64_t& start,size_t& bytes) {

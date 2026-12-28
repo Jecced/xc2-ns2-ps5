@@ -8,6 +8,8 @@ import tempfile
 root = Path(__file__).resolve().parents[1]
 nvn = Path(sys.argv[1]) / "port/xc2/third_party/fefw-recomp/runtime/src/gfx/nvn"
 gpu = (nvn / "nvn_gpu.cpp").read_text(encoding="utf-8")
+textures = (nvn / "nvn_gpu_texture.cpp").read_text(encoding="utf-8")
+scratch = textures.index('extern "C" void xc_release_untile_scratch() {')
 present = (nvn / "nvn_present.cpp").read_text(encoding="utf-8")
 assert "present_batch_done(pre, merged);\n    xc_finish_resize();" in present
 assert "if (!tex_gpu(t)) { xc_finish_resize(); return; }" in present
@@ -65,7 +67,7 @@ bool write_resolution(int i){++writes;saved=i;return true;}
 }
 namespace gfx {
 enum class MemoryUse {Upload};
-struct Buffer { int buffer{};uint64_t size{};void* mapped{}; };
+struct Buffer { int buffer{};uint64_t size{};void* mapped{};explicit operator bool() const{return buffer!=0;} };
 }
 struct Slot {
     VkDeviceSize upload_off=XcUpload::base,overflow_off=0;
@@ -107,6 +109,12 @@ void retire(){++retired;}
 int vkDeviceWaitIdle(int){++waits;return VK_SUCCESS;}
 bool on_render_thread(){return true;}
 uint64_t read_completed(){return completed;}
+uint64_t completed_serial(){return completed;}
+Device& device(){return dev;}
+struct Untiler {
+    struct Entry { int set; gfx::Buffer scratch; uint64_t serial; };
+    Entry ring[3]={{1,{21,4096},1},{2,{22,8192},2},{3,{},0}};
+} g_untile;
 extern "C" void xc_drop_resize_images(){++drained;}
 unsigned retries=0;
 int outgoing=-1;
@@ -120,7 +128,8 @@ struct Frame {
     UploadAlloc upload(VkDeviceSize,VkDeviceSize);
     UploadAlloc staging(VkDeviceSize){assert(false);return {};}
 };
-""" + extract("std::atomic<uint64_t> g_staging_overflows", "UploadAlloc Frame::staging(") + \
+""" + textures[scratch:textures.index("\n}", scratch)+2] + "\n" + \
+    extract("std::atomic<uint64_t> g_staging_overflows", "UploadAlloc Frame::staging(") + \
     extract('extern "C" void xc_queue_resize(bool native)', "void submit_recorded() {") + r"""
 int main(){
     auto& d=dynamic_resolution;
@@ -143,8 +152,14 @@ int main(){
     gpu.batch.clear();change();
     assert(waits==1 && !drained && !freed && saved==0);
     completed=1;available=512ull<<20;change();
-    assert(!drained && freed==1 && d.current==0 && saved==0);
+    assert(!drained && freed==2 && d.current==0 && saved==0);
+    assert(!g_untile.ring[0].scratch && !g_untile.ring[0].serial && g_untile.ring[0].set==1);
+    assert(g_untile.ring[1].scratch && g_untile.ring[1].serial==2);
     available=1024ull<<20;change();
+    assert(freed==2 && g_untile.ring[1].scratch);
+    completed=2;
+    xc_release_untile_scratch();
+    assert(freed==3 && !g_untile.ring[1].scratch && !g_untile.ring[1].serial);
     assert(d.current==native_4k && d.target==2160 && !drained);
     assert(d.crosses_native(d.target.exchange(-1)));
     xc_queue_resize(true);
