@@ -125,7 +125,8 @@ def adapt(path, s, developer=False):
         s = once(s,anchor,anchor+'\nvoid tex_note_scene_color(Texture* t);\nbool tex_begin_scene_color(Texture* t);')
     elif name == "nvn_gpu_texture.cpp":
         s = streaming.render_retry(s, once)
-        s = '#include "scene_load.hpp"\n' + s
+        s = '#include "scene_load.hpp"\n#include "resize_targets.hpp"\n' + s
+        s = render_memory.resize_texture(s, once)
         s = once(s,'struct TexGpu {','struct TexGpu {\n    xc::sky::SceneLoad xc_scene;')
         anchor = 'void tex_mark_gpu_written(Texture* t) {'
         s = once(s,anchor,'''void tex_note_scene_color(Texture* t) {
@@ -205,6 +206,9 @@ bool tex_begin_scene_color(Texture* t) {
     elif name == "nvn_gpl.cpp":
         s = cache.first_use(s, once)
         s = vertex_input.prediction(s, once)
+    elif name == "gfx.h" and path.parent.name=="nxrt":
+        anchor = '    VmaPool stream_tex_pool_ = nullptr;'
+        s = once(s,anchor,'    VmaPool resize_pool_ = nullptr;\n'+anchor)
     elif name == "vk_device.cpp":
         s = render.device(s, once)
         s = render_memory.device(s, once)
@@ -381,10 +385,11 @@ float sd_ps_touchpad(float px, float py) {
         s = once(s, anchor, anchor + "\n            if (pad_kind < 0 && !label_abxy) return kStylePlayStation;")
     elif name == "xc2_native_res.cpp":
         s = '#include "metrics.hpp"\n#include "temporal.hpp"\n' + s
-        s = '#include "dynamic_resolution.hpp"\n' + s
+        s = '#include "dynamic_resolution.hpp"\nextern "C" void xc_queue_resize(bool);\n' + s
         anchor = "    g_xc2_live_res.nat_mode.store(ri.mode, std::memory_order_relaxed);"
         s = once(s, anchor, anchor + """
     auto& sizes=xc::ps5::dynamic_resolution;
+    sizes.guest_native=sizes.current.load()==xc::ps5::native_4k;
     sizes.supported=!ri.ultrawide && !operation_mode_is_handheld() && ri.rcls<=2 &&
                     !g_xc2_live_res.explicit_scale_at_boot;
     sizes.at60=nxrt::config_get_int("xc2","fps",60)==60;
@@ -429,6 +434,7 @@ float sd_ps_touchpad(float px, float py) {
                     live.nat_mode.store(2,std::memory_order_release);
                     live.nat_scale_gen.fetch_add(1,std::memory_order_release);
                 }
+                if (sizes.crosses_native(h)) xc_queue_resize(h==2160);
                 NXLOG_I("xc2","resolution request=%d dynamic=%d",h,int(sizes.request.load()!=0));
             }
         }
@@ -446,6 +452,14 @@ static bool upscaler_is_spatial() {
         s = '#include "temporal.hpp"\n' + s
         s = once(s, "    p.max_weight = f.max_weight", """    p.flags |= uint32_t(xc::ps5::anti_ghost.load()) << 8;
     p.max_weight = f.max_weight""")
+    elif name == "fsr1_spatial.h":
+        anchor = '    void shutdown();'
+        s = once(s, anchor, anchor + '''
+    void release_targets_idle() { free_target(easu_img_); free_target(rcas_img_); }''')
+    elif name == "output_pass.h":
+        anchor = '    void shutdown();'
+        s = once(s, anchor, anchor + '''
+    void release_spatial_idle() { fsr_.release_targets_idle(); }''')
     elif name == "fsr1_spatial.cpp":
         s = '#include "detail_log.hpp"\n#include "temporal.hpp"\n' + s
         s = once(s, "    return rcas_img_.img.view;", """
@@ -823,7 +837,7 @@ def prepare(source, output):
     for p in source.rglob("*"):
         if not p.is_file() or p.suffix not in (".h", ".cpp"): continue
         if p.is_relative_to(source / "ps5base/third_party"): continue
-        if p.name != "tex_patch.h" and not any(k in p.parts for k in ("src", "ps5", "dav1d")): continue
+        if p.name != "tex_patch.h" and p.parts[-3:]!=("include","nxrt","gfx.h") and not any(k in p.parts for k in ("src", "ps5", "dav1d")): continue
         original = p.read_text(encoding="utf-8", errors="surrogateescape")
         updated = adapt(p, original, mode=='1')
         dst = output / p.relative_to(source)

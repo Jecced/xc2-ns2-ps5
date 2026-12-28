@@ -2,11 +2,50 @@
 #include "../engine/reporter.hpp"
 #include "../engine/upscale_recovery.hpp"
 #include "../engine/dynamic_resolution.hpp"
+#include "../engine/resize_targets.hpp"
 #include <cassert>
 #include <filesystem>
 #include <fstream>
 #include <unistd.h>
 int main() {
+    {
+        using namespace xc::ps5;
+        static_assert(scene_target(2560,1440,false) && scene_target(2560,720,false));
+        static_assert(scene_target(1920,1080,true) && scene_target(1536,864,true));
+        static_assert(!scene_target(3840,2160,false) && !scene_target(1280,720,true));
+        static_assert(!scene_target(2048,2048,false) && !scene_target(2048,2048,true));
+        constexpr int64_t mib=1ll<<20;
+        // 两块可用区各自小于准入值，合计足够。小洞、重叠回报和越界不能重复计数。
+        auto read=[](auto query) {return ResizeRoom::read(1536*mib,768*mib,query);};
+        auto split=read([](int64_t lo,int64_t hi,int64_t& pos,size_t& n) {
+            if (!lo && hi==1536*mib) {pos=512*mib;n=448*mib;}
+            else if (!lo) {pos=0;n=352*mib;}
+            else {pos=lo;n=16*mib;}
+            return true;
+        });
+        assert(split.largest==448*mib && split.usable==800*mib);
+        auto repeat=read([](int64_t,int64_t,int64_t& pos,size_t& n) {
+            pos=256*mib;n=480*mib;return true;
+        });
+        assert(repeat.usable==480*mib);
+        auto small=read([](int64_t lo,int64_t,int64_t& pos,size_t& n){
+            pos=lo;n=64*mib;return true;
+        });
+        assert(small.largest==64*mib && !small.usable);
+        auto pooled=read([](int64_t lo,int64_t,int64_t& pos,size_t& n){
+            pos=lo;n=lo?ResizeRoom::block:384*mib;return true;
+        });
+        assert(pooled.largest==384*mib && pooled.usable>=768*mib);
+        assert(!read([](int64_t,int64_t hi,int64_t& pos,size_t& n){
+            pos=hi-1;n=SIZE_MAX;return true;
+        }).usable);
+        assert(!read([](auto...){return false;}).usable);
+        unsigned calls=0;
+        auto bounded=ResizeRoom::read(1ll<<40,1ull<<39,[&](int64_t lo,int64_t,int64_t& pos,size_t& n){
+            ++calls;pos=lo+128*mib;n=128*mib;return true;
+        });
+        assert(calls==32 && bounded.usable==32*128*mib);
+    }
     {
         using namespace xc::ps5;
         DynamicResolution d;

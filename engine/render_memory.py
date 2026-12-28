@@ -100,7 +100,29 @@ def command_header(s, once):
 
 
 def device(s, once):
-    s = '#include "memory_relief.hpp"\n#include "dynamic_resolution.hpp"\n' + s
+    s = '#include "memory_relief.hpp"\n#include "dynamic_resolution.hpp"\n#include "resize_targets.hpp"\n' + s
+    # 同尺寸族的附件一起复用、一起回收。常驻素材和小缓冲不占据已释放的大块。
+    s = once(s, 'VmaPool create_stream_tex_pool(VmaAllocator vma, uint32_t* memory_type) {',
+             'VmaPool create_stream_tex_pool(VmaAllocator vma, uint32_t* memory_type, VkDeviceSize block=kStreamTextureBlock) {')
+    s = once(s, '    pci.blockSize = kStreamTextureBlock;', '    pci.blockSize = block;')
+    anchor = '        stream_tex_pool_ = create_stream_tex_pool(vma_, &tex_type);'
+    s = once(s,anchor,anchor+'\n        resize_pool_ = create_stream_tex_pool(vma_, nullptr, xc::ps5::ResizeRoom::block);')
+    anchor = '    if (vma_ && stream_tex_pool_) {'
+    s = once(s,anchor,'''    if (vma_ && resize_pool_) {
+        vmaDestroyPool(vma_, resize_pool_);
+        resize_pool_=nullptr;
+    }
+''' + anchor)
+    anchor = '    if (stream_tex_pool_ && is_stream_texture(ci)) ai.pool = stream_tex_pool_;'
+    s = once(s,anchor,anchor+'''
+    else if (resize_pool_ && ci.imageType==VK_IMAGE_TYPE_2D && ci.tiling==VK_IMAGE_TILING_OPTIMAL &&
+             ci.samples==VK_SAMPLE_COUNT_1_BIT && ci.arrayLayers==1 &&
+             !(ci.flags & (VK_IMAGE_CREATE_SPARSE_BINDING_BIT | VK_IMAGE_CREATE_DISJOINT_BIT)) &&
+             (ci.usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
+                          VK_IMAGE_USAGE_STORAGE_BIT)) &&
+             (xc::ps5::scene_target(ci.extent.width,ci.extent.height,true) ||
+              xc::ps5::scene_target(ci.extent.width,ci.extent.height,false)))
+        ai.pool=resize_pool_;''')
     s = once(s, 'if (r != VK_SUCCESS && ai.pool) {',
              'if (r != VK_SUCCESS && r != VK_ERROR_DEVICE_LOST && ai.pool) {')
     # 先保留专用纹理池到默认池的既有回退。只在内存不足时再试，不重试设备丢失。
@@ -122,6 +144,17 @@ def device(s, once):
     return s
 
 
+def resize_texture(s, once):
+    s = '#include <vk_mem_alloc.h>\n' + s
+    s = once(s, 'struct TexGpu {', 'struct TexGpu {\n    bool xc_image_oom=false;')
+    call = 'device().create_image(make_desc(is, chosen, usage, flags), &g->img, &why2)'
+    s = once(s, '    if (' + call + ' != VK_SUCCESS) {', '''    const VkResult image_result=''' + call + ''';
+    if (image_result!=VK_SUCCESS) {
+        g->xc_image_oom=image_result==VK_ERROR_OUT_OF_DEVICE_MEMORY || image_result==VK_ERROR_OUT_OF_HOST_MEMORY;''')
+    anchor = 'void tex_mark_gpu_written(Texture* t) {'
+    return once(s, anchor, '#include "resize_targets.inc"\n' + anchor)
+
+
 def physical(s, once):
     call = 'sceKernelAllocateDirectMemory(0, dend, kVammUnit, kVammUnit, PS5_KERNEL_DIRECT_TYPE_CPU, &phys)'
     return '#include "memory_relief.hpp"\n' + once(s, 'if ('+call+' != 0) {',
@@ -130,13 +163,45 @@ def physical(s, once):
 
 
 def pressure(s, once):
+    s = '#include "resize_targets.hpp"\n' + s
     s = '#include "nxrt/config.h"\n#include "resolution.hpp"\n#include "temporal.hpp"\n#include "scene.hpp"\n' + s
     s = once(s, '                static unsigned misses=0;\n                if (++misses<=3 || misses%256==0)',
         '''                if (!g->dev->device_lost()) xc::ps5::dynamic_resolution.allocation_failed();
                 static unsigned misses=0;
                 if (++misses<=3 || misses%256==0)''')
     s = once(s, 'void submit_recorded() {', '''extern "C" void xc_drop_resize_images();
-// present_batch_done 已归还合批的命令。只有跨原生 4K 档位时才做一次等待。
+extern "C" void xc_retire_scene_targets(bool);
+extern "C" void xc_fsr_retry();
+
+// 预检结束时，游戏线程可能还在提交旧尺寸帧。等它消费目标高度后再排入队列，
+// 让旧帧完整执行，且在首个新尺寸提交之前释放附件和历史图像。
+extern "C" void xc_queue_resize(bool native) {
+    if (!g) return;
+    {
+        std::lock_guard<std::mutex> lk(g->qmu);
+        if (g->stop) return;
+        g->queue.push_back([native] {
+            if (g->recording || g->dev->device_lost()) return;
+            flush_batch();
+            {
+                std::lock_guard<std::mutex> lock(g->dev->queue_mutex());
+                if (vkDeviceWaitIdle(g->dev->device())!=VK_SUCCESS || read_completed()<g->flushed ||
+                    g->dev->device_lost()) return;
+                xc_drop_resize_images();
+                // 原生 4K 无需再做空间放大。只归还中间图，下次缩放仍沿用管线。
+                if (native && g->output_ok) g->output.release_spatial_idle();
+            }
+            retire();
+            xc_retire_scene_targets(!native);
+            xc_fsr_retry();
+            xc::ps5::scene_cut();
+        });
+        g_gauge_render_queue.add(1);
+    }
+    g->qcv.notify_one();
+}
+
+// present_batch_done 已归还合批的命令。拒绝切档时不销毁正在使用的超分上下文。
 extern "C" void xc_finish_resize() {
     auto& sizes=xc::ps5::dynamic_resolution;
     if (!g || !on_render_thread() || g->dev->device_lost()) return;
@@ -146,15 +211,18 @@ extern "C" void xc_finish_resize() {
             std::lock_guard<std::mutex> lock(g->dev->queue_mutex());
             if (vkDeviceWaitIdle(g->dev->device())!=VK_SUCCESS || read_completed()<g->flushed ||
                 g->dev->device_lost()) return 0;
-            xc_drop_resize_images();
         }
         retire();
         for (auto& b:g->upload_pool) g->dev->destroy_buffer(b);
         g->upload_pool.clear();
-        xc::ps5::scene_cut();
-        auto range=xc::ps5::movie_available();
-        NXLOG_I("xc2.memory","resize drained range_mib=%llu",(unsigned long long)(range>>20));
-        return range;
+        const auto room=xc::ps5::ResizeRoom::read(sceKernelGetDirectMemorySize(),
+            xc::ps5::DynamicResolution::required_4k(xc::ps5::temporal_mode.load()==2),
+            [](int64_t lo,int64_t hi,int64_t& start,size_t& bytes) {
+                return sceKernelAvailableDirectMemorySize(lo,hi,65536,&start,&bytes)==0;
+            });
+        NXLOG_I("xc2.resize","preflight largest_mib=%llu usable_mib=%llu",
+                (unsigned long long)(room.largest>>20),(unsigned long long)(room.usable>>20));
+        return room.usable;
     },[](int index) {
         const bool ok=xc::ps5::write_resolution(index);
         NXLOG_W("xc2.memory","native 4K fallback index=%d persisted=%d",index,int(ok));

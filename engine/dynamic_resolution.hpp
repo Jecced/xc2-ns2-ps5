@@ -21,8 +21,14 @@ struct DynamicResolution {
     std::atomic<int> current{0},reverted{-1};
     std::atomic<bool> failed_4k{},restore_failed{};
     bool after_present{};
-    // 4K 的场景颜色、深度、运动及后处理与旧帧短时重叠。按最大连续区保守判断，
-    // 给 FSR 额外留出工作区。此检查不能替代后端实际分配失败时的回退。
+    // 游戏线程只按真正消费到的尺寸切档，跳过合并掉的菜单请求和动态档内的小步调整。
+    bool guest_native{};
+    bool crosses_native(int h) {
+        if (h<0 || (h==2160)==guest_native) return false;
+        guest_native=h==2160;
+        return true;
+    }
+    // 只统计可分配大型附件的空闲块。实际分配失败仍须回退。
     static constexpr uint64_t required_4k(bool fsr) { return (fsr?768ull:512ull)<<20; }
     void allocation_failed() {
         if (supported && current.load()==native_4k) failed_4k.store(true);

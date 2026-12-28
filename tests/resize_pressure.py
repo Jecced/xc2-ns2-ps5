@@ -12,6 +12,15 @@ present = (nvn / "nvn_present.cpp").read_text(encoding="utf-8")
 assert "present_batch_done(pre, merged);\n    xc_finish_resize();" in present
 assert "if (!tex_gpu(t)) { xc_finish_resize(); return; }" in present
 assert gpu.count("b.size==kUploadBytes && g->upload_pool.size()") == 2
+assert "constexpr uint32_t kSlots = xc::ps5::UploadMemory::slots;" in gpu
+assert "g->next_slot = (g->next_slot + 1) % kSlots;" in gpu
+assert "wait_serial_blocking(s.serial);" in gpu
+assert "if (serial > g->flushed && on_render_thread()) flush_batch();" in gpu
+assert "g->last_area=area;" in gpu and "area=g->last_area;" in gpu
+assert "[keep, index, area, span" in gpu and "[keep, index, area]" in gpu
+assert "present_on_render_thread(window, index, area);" in gpu
+assert "present_on_render_thread(keep.get(), index, area, true);" in gpu
+assert "const GameViewportInfo& gvi = area.viewport;" in present and "w->crop[" not in present
 
 
 def extract(start, end):
@@ -23,7 +32,9 @@ source = r"""
 #include "dynamic_resolution.hpp"
 #include "submission_memory.hpp"
 #include "temporal.hpp"
+#include "resize_targets.hpp"
 #include <cassert>
+#include <functional>
 #include <mutex>
 #include <vector>
 #include <array>
@@ -40,6 +51,12 @@ enum {VK_SUCCESS, VK_ERROR_OUT_OF_DEVICE_MEMORY, VK_ERROR_OUT_OF_HOST_MEMORY,
     VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_BUFFER_USAGE_INDEX_BUFFER_BIT};
 unsigned errors=0,tries=0,drained=0,retired=0,freed=0,writes=0,waits=0;
 uint64_t largest=0,completed=0,available=0;
+int64_t sceKernelGetDirectMemorySize(){return 2ll<<30;}
+int sceKernelAvailableDirectMemorySize(int64_t lo,int64_t hi,int64_t,int64_t* pos,size_t* bytes){
+    if(lo || !available) return -1;
+    *pos=0;*bytes=available;
+    return 0;
+}
 int saved=-1;
 namespace xc::ps5 {
 uint64_t movie_available(){return available;}
@@ -77,12 +94,24 @@ struct Gpu {
     std::vector<int> batch;
     bool recording=false;
     uint64_t flushed=1;
+    std::mutex qmu;
+    bool stop=false;
+    bool output_ok=true;
+    struct {unsigned released{};void release_spatial_idle(){++released;}} output;
+    std::vector<std::function<void()>> queue;
+    struct {void notify_one(){}} qcv;
 } gpu{&dev},*g=&gpu;
+struct {void add(int){}} g_gauge_render_queue;
+void flush_batch(){g->batch.clear();}
 void retire(){++retired;}
 int vkDeviceWaitIdle(int){++waits;return VK_SUCCESS;}
 bool on_render_thread(){return true;}
 uint64_t read_completed(){return completed;}
 extern "C" void xc_drop_resize_images(){++drained;}
+unsigned retries=0;
+int outgoing=-1;
+extern "C" void xc_fsr_retry(){++retries;}
+extern "C" void xc_retire_scene_targets(bool native){outgoing=int(native);}
 struct UploadAlloc { int buffer{};uint64_t offset{};void* ptr{};uint64_t size{}; };
 struct Frame {
     void* slot;
@@ -90,7 +119,7 @@ struct Frame {
     UploadAlloc staging(VkDeviceSize){assert(false);return {};}
 };
 """ + extract("std::atomic<uint64_t> g_staging_overflows", "UploadAlloc Frame::staging(") + \
-    extract('extern "C" void xc_finish_resize()', "void submit_recorded() {") + r"""
+    extract('extern "C" void xc_queue_resize(bool native)', "void submit_recorded() {") + r"""
 int main(){
     auto& d=dynamic_resolution;
     temporal_mode=2;
@@ -104,17 +133,31 @@ int main(){
     gpu.batch.clear();change();
     assert(waits==1 && !drained && !freed && saved==0);
     completed=1;available=512ull<<20;change();
-    assert(drained==1 && freed==1 && d.current==0 && saved==0);
+    assert(!drained && freed==1 && d.current==0 && saved==0);
     available=1024ull<<20;change();
-    assert(d.current==native_4k && d.target==2160 && drained==2);
+    assert(d.current==native_4k && d.target==2160 && !drained);
+    assert(d.crosses_native(d.target.exchange(-1)));
+    xc_queue_resize(true);
+    assert(gpu.queue.size()==1 && !drained && outgoing==-1);
+    auto run=[](){auto job=gpu.queue.back();gpu.queue.pop_back();job();};
+    run();
+    assert(drained==1 && outgoing==0 && retries==1 && gpu.output.released==1);
+    assert(!d.crosses_native(2160));
     Slot s;
     Frame f{&s};
     auto before=retired;
     for(int i=0;i<26436;++i) assert(!f.upload(1024,256).buffer);
     assert(d.failed_4k && errors==1 && tries==4 && retired==before+1);
     xc_finish_resize();
-    assert(d.current==0 && d.target==1440 && drained==3 && saved==0 && writes==5);
-    xc_finish_resize();assert(writes==5 && drained==3);
+    assert(d.current==0 && d.target==1440 && drained==1 && saved==0 && writes==5);
+    assert(d.crosses_native(d.target.exchange(-1)));
+    xc_queue_resize(false);run();
+    assert(outgoing==1 && retries==2 && !d.crosses_native(720) && !d.crosses_native(0));
+    xc_finish_resize();assert(writes==5 && drained==2);
+    completed=0;xc_queue_resize(true);run();
+    completed=1;gpu.recording=true;xc_queue_resize(true);run();
+    gpu.recording=false;gpu.stop=true;xc_queue_resize(true);
+    assert(drained==2 && outgoing==1 && retries==2 && gpu.queue.empty() && gpu.output.released==1);
     s={};largest=512ull<<10;
     auto a=f.upload(200,256),b=f.upload(512,256);
     assert(a.buffer==42 && b.buffer==42 && b.offset==256 && tries==7);
@@ -128,3 +171,81 @@ with tempfile.TemporaryDirectory() as tmp:
                    input=source, text=True, encoding="utf-8", check=True)
     subprocess.run([exe], check=True)
 print("通过 4K 切档、提交保护、回退和 26,436 次上传失败模拟")
+
+# 直接执行渲染线程的释放实现。只清理完整别名组和对应尺寸上的显存失败标记。
+targets = r"""
+#include "resize_targets.hpp"
+#include <algorithm>
+#include <cassert>
+#include <atomic>
+#include <functional>
+#include <vector>
+#define NXLOG_I(...)
+enum {VK_IMAGE_TYPE_2D=1,VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT=2,
+      VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT=4,VK_IMAGE_USAGE_STORAGE_BIT=8};
+struct TexGpu {
+    bool sparse{},cube{},transcoded{},failed{},xc_image_oom{},gpu_written=true;
+    struct { unsigned width=2560,height=1440,depth=1; } base;
+    int layers=1,type=VK_IMAGE_TYPE_2D,refs=1;
+    unsigned usage=VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    struct { int allocation=1; } img;
+};
+struct Texture {
+    TexGpu* gpu{};
+    bool is_display{},vpool{};
+    std::atomic<bool> destroyed{},cpu_dirty{};
+};
+struct Ref {
+    Texture* t;
+    Texture* get() const{return t;}
+    Texture* operator->() const{return t;}
+};
+Texture textures[16];
+TexGpu images[16];
+auto texture_registry_collect(bool (*match)(const Texture&,void*),void* arg) {
+    std::vector<Ref> out;
+    for (auto& t:textures) if(match(t,arg)) out.push_back({&t});
+    return out;
+}
+unsigned invalidated{},freed_images{};
+struct VmaAllocationInfo {size_t size;};
+struct Device {int allocator(){return 1;}} dev;
+Device& device(){return dev;}
+void vmaGetAllocationInfo(int,int alloc,VmaAllocationInfo* out){assert(alloc);out->size=1<<20;}
+void pool_texture_remade(Texture* t){assert(!t->gpu);++invalidated;}
+void tex_destroy(TexGpu* g){assert(g->refs>0);if (!--g->refs) ++freed_images;}
+#include "resize_targets.inc"
+int main(){
+    auto& t=textures;auto& m=images;
+    for(unsigned i=0;i<16;++i)t[i].gpu=&m[i];
+    t[9].gpu=&m[0];m[0].refs=2;
+    t[1].is_display=true;
+    t[2].vpool=true;
+    t[3].gpu=&m[4];m[4].refs=2;t[3].cpu_dirty=true;
+    m[5].gpu_written=false;
+    m[6].refs=2;
+    m[7].base={3840,2160,1};
+    m[8].base={2048,2048,1};
+    m[10].failed=true;m[10].xc_image_oom=true;m[10].img.allocation=0;
+    m[11].failed=true;
+    m[12].sparse=true;
+    m[13].usage=0;
+    t[14].destroyed=true;
+    m[15].base={1280,720,1};m[15].usage=VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+    xc_retire_scene_targets(false);
+    assert(!t[0].gpu && !t[9].gpu && !t[10].gpu && !t[15].gpu);
+    assert(invalidated==4 && freed_images==3);
+    xc_retire_scene_targets(false);
+    assert(invalidated==4);
+    xc_retire_scene_targets(true);
+    assert(!t[7].gpu && invalidated==5 && freed_images==4);
+    t[3].cpu_dirty=false;xc_retire_scene_targets(false);
+    assert(!t[3].gpu && !t[4].gpu && invalidated==7 && freed_images==5);
+}
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    exe = Path(tmp) / "targets"
+    subprocess.run(["c++", "-std=c++20", "-I", str(root / "engine"), "-x", "c++", "-", "-o", str(exe)],
+                   input=targets, text=True, encoding="utf-8", check=True)
+    subprocess.run([exe], check=True)
+print("通过尺寸隔离、共享纹理别名、显示缓冲和失败标记回收测试")
