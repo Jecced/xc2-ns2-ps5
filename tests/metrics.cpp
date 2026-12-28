@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../engine/reporter.hpp"
+#include "../engine/upscale_recovery.hpp"
 #include "../engine/dynamic_resolution.hpp"
 #include <cassert>
 #include <filesystem>
@@ -63,6 +64,23 @@ int main() {
     }
     namespace fs=std::filesystem;
     using namespace xc::ps5;
+    {
+        // 真机自动档连续变化的四种输入共享同一分配，切回 1440p 后不再用 720p 上限。
+        for (auto h:{576u,632u,684u,720u}) assert(auto_inputs(h*16/9,h,1920,1080));
+        assert(!auto_inputs(1920,1080,1920,1080) && !auto_inputs(1280,720,2560,1440));
+        UpscaleRecovery recovery;
+        recovery.sdk_blocked=true;
+        for (unsigned gap:{6u,12u,24u,48u,96u,96u}) {
+            recovery.failed();
+            for(unsigned i=0;i<gap;++i) assert(recovery.wait());
+            assert(!recovery.wait());
+        }
+        recovery.recovered();
+        assert(recovery.sdk_blocked && !recovery.delay);
+        recovery.failed();
+        recovery.reset();
+        assert(!recovery.wait() && !recovery.sdk_blocked);
+    }
     Monitor repeated;
     for (unsigned i=0;i<=120;++i)
         repeated.sample(i*1000000000ull/60+1,true,false,i%2,false);

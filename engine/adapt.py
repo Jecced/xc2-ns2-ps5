@@ -19,6 +19,7 @@ import navigation
 import physical
 import streaming
 import render_memory
+import upscale_recovery
 import pacing
 import movie
 import movie_adec
@@ -518,7 +519,7 @@ static bool upscaler_is_spatial() {
     }
     const int mode = xc::ps5::temporal_mode.load();
     static xc::ps5::IdleFsr idle;
-    if (idle.release(mode,xc::ps5::vamm_mib.load(),xc::ps5::dmem_failures.load()) && xc_fsr_active()) {
+    if (idle.release(n.recovery.sdk_blocked?1:mode,xc::ps5::vamm_mib.load(),xc::ps5::dmem_failures.load()) && xc_fsr_active()) {
         // 只在渲染线程执行，避免在来宾内存锁下等待图形队列。
         std::lock_guard<std::mutex> lk(device().queue_mutex());
         fsr3_destroy();
@@ -553,6 +554,7 @@ static bool upscaler_is_spatial() {
         s = once(s, "    extras::Taau::shutdown();", "    fsr3_destroy();\n    extras::Taau::shutdown();")
         anchor = "    // the SDK upscalers' inputs (also frame generation's)"
         s = once(s, anchor, "    if (p.reset != 0 || (reset && h.valid)) xc::ps5::reset_requested=true;\n" + anchor)
+        s = upscale_recovery.apply(s, once)
     elif name == "nvn_framegen.cpp":
         s = '#include "scene.hpp"\n' + s
         s = section(s, "    static const bool v = extras::framegen_requested()", "\n}",

@@ -56,6 +56,32 @@ backend = patch(backend,
     "descriptorPoolCreateInfo.maxSets = backendContext->maxEffectContexts * FFX_MAX_PASS_COUNT * MAX_PIPELINE_USAGE_PER_FRAME * FFX_MAX_QUEUED_FRAMES;",
     "descriptorPoolCreateInfo.maxSets = sets;")
 backend = 'extern "C" void xc_fsr_log(const char*, ...);\n' + backend
+# 创建上下文的静态纹理阶段尚未提交 GPU 工作。若中途耗尽显存，释放已登记的
+# 图像、缓冲及后端。后续创建管线或分发阶段的失败不能走这条路径。
+backend = patch(backend, 'FfxErrorCode allocateDeviceMemory(BackendContext_VK* backendContext,',
+    '''static thread_local bool xc_image_oom=false;
+extern "C" void xc_begin_fsr_create() { xc_image_oom=false; }
+extern "C" void xc_rollback_fsr_images(FfxInterface* api) {
+    if (!xc_image_oom || !api || !api->scratchBuffer) return;
+    auto* b=static_cast<BackendContext_VK*>(api->scratchBuffer);
+    if (b->refCount!=1 || !b->pEffectContexts || !b->pResources) return;
+    auto& e=b->pEffectContexts[0];
+    if (!e.active || e.nextStaticResource>FFX_MAX_RESOURCE_COUNT) return;
+    for (uint32_t i=1;i<e.nextStaticResource;++i) {
+        FfxResourceInternal res{static_cast<int32_t>(i)};
+        api->fpDestroyResource(api,res,0);
+    }
+    api->fpDestroyBackendContext(api,0);
+    xc_fsr_log("rolled back FSR image allocations");
+}
+FfxErrorCode allocateDeviceMemory(BackendContext_VK* backendContext,''')
+backend = patch(backend, '    VkResult result = backendContext->vkFunctionTable.vkAllocateMemory(backendContext->device, &allocInfo, nullptr, &backendResource->deviceMemory);',
+    '''    VkResult result = backendContext->vkFunctionTable.vkAllocateMemory(backendContext->device, &allocInfo, nullptr, &backendResource->deviceMemory);
+    if (result!=VK_SUCCESS) {
+        backendResource->deviceMemory=VK_NULL_HANDLE;
+        if (result==VK_ERROR_OUT_OF_DEVICE_MEMORY || result==VK_ERROR_OUT_OF_HOST_MEMORY)
+            xc_image_oom=true;
+    }''')
 for error in ("FFX_ERROR_BACKEND_API_ERROR", "FFX_ERROR_OUT_OF_MEMORY"):
     backend = backend.replace("return " + error + ";",
         'do { xc_fsr_log("backend failure %s line=%d",__func__,__LINE__); return ' + error + '; } while (0);')
@@ -65,6 +91,14 @@ source = patch(source, '#include "../../rt.h"', """
 extern "C" void xc_fsr_log(const char*, ...);
 #define LOG xc_fsr_log""")
 source = patch(source, "    vk_gpuprof_mark(cb, buf);", "    (void)cb;")
+source = patch(source, 'static bool make_context(const Fsr3Dispatch *d) {', '''
+extern "C" void xc_begin_fsr_create();
+extern "C" void xc_rollback_fsr_images(FfxInterface*);
+static bool make_context(const Fsr3Dispatch *d) {''')
+source = patch(source, '    e = ffxFsr3UpscalerContextCreate(&ctx, &cd);', '''
+    xc_begin_fsr_create();
+    e = ffxFsr3UpscalerContextCreate(&ctx, &cd);
+    if (e!=FFX_OK) xc_rollback_fsr_images(&cd.backendInterface);''')
 source = patch(source, '    cd.flags = getenv("SAVAGEWIND_FSR3_DEBUG") ? FFX_FSR3UPSCALER_ENABLE_DEBUG_CHECKING : 0;', """
     cd.flags = FFX_FSR3UPSCALER_ENABLE_DEPTH_INVERTED |
                FFX_FSR3UPSCALER_ENABLE_HIGH_DYNAMIC_RANGE |
