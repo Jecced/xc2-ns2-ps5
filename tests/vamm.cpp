@@ -5,6 +5,16 @@
 #include <map>
 struct Unit { int64_t phys; uint16_t mask; };
 int main() {
+    using xc::ps5::guest_page_hint;
+    constexpr int64_t gib=1ll<<30;
+    constexpr uint64_t unit=65536, span=xc::ps5::guest_span;
+    static_assert(guest_page_hint(12*gib,gib,11*gib,unit)==12*gib-span);
+    static_assert(guest_page_hint(12*gib,gib,span+unit+123,unit)==gib+unit);
+    static_assert(!guest_page_hint(12*gib,-1,span+unit,unit));
+    static_assert(!guest_page_hint(12*gib,gib,span,unit));
+    static_assert(!guest_page_hint(12*gib,gib,UINT64_MAX,unit));
+    static_assert(!guest_page_hint(12*gib,gib,11*gib,0));
+    static_assert(!guest_page_hint(12*gib,gib,11*gib,3));
     xc::ps5::IdleFsr policy;
     for(int i=0;i<600;++i) assert(!policy.release(1,5887,0));
     assert(policy.release(1,5888,0));

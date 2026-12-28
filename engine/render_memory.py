@@ -180,7 +180,22 @@ def physical(s, once):
     call = 'sceKernelAllocateDirectMemory(0, dend, kVammUnit, kVammUnit, PS5_KERNEL_DIRECT_TYPE_CPU, &phys)'
     return '#include "memory_relief.hpp"\n' + once(s, 'if ('+call+' != 0) {',
         '''auto& relief=xc::ps5::relief;
-        if(relief.retry([&]{return '''+call+''';},[](int rc){return rc!=0;},relief.pageHits)!=0) {''')
+        static const int64_t hint=[dend]() -> int64_t {
+            int64_t first=0;
+            size_t bytes=0;
+            if (dend<=0 || sceKernelAvailableDirectMemorySize(0,dend,kVammUnit,&first,&bytes)!=0) return 0;
+            return xc::ps5::guest_page_hint(dend,first,bytes,kVammUnit);
+        }();
+        auto page=[&]() {
+            if (prefer_high && hint>0 && hint<dend) {
+                if (sceKernelAllocateDirectMemory(hint,dend,kVammUnit,kVammUnit,PS5_KERNEL_DIRECT_TYPE_CPU,&phys)==0)
+                    return 0;
+                // 同一段还有许多小页。一次失配后直接使用全区，下次提交再尝试。
+                prefer_high=false;
+            }
+            return '''+call+''';
+        };
+        if(relief.retry(page,[](int rc){return rc!=0;},relief.pageHits)!=0) {''')
 
 
 def pressure(s, once):

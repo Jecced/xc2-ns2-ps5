@@ -712,6 +712,7 @@ static bool upscaler_is_spatial() {
         }
         return true;
     };
+    bool prefer_high=true;
     auto allocate = [&](uint64_t u) -> bool {
 """)
         fn = once(fn, "            size_t avail = 0;", """            ++xc::ps5::dmem_failures;

@@ -32,13 +32,22 @@ std::map<uint64_t,VammUnit> g_vamm_units;
 int fail_alloc=-1,fail_map=-1,seq=0,fail_count=0;
 std::set<int64_t> physical;
 std::set<uint64_t> mapped;
-int64_t sceKernelGetDirectMemorySize(){return sizeof area;}
-int sceKernelAllocateDirectMemory(int,int64_t,uint64_t,uint64_t,int,int64_t* p) {
+constexpr int64_t limit=12ll<<30;
+int high=0,queries=0;
+int64_t sceKernelGetDirectMemorySize(){return limit;}
+int sceKernelAllocateDirectMemory(int64_t lo,int64_t hi,uint64_t,uint64_t,int,int64_t* p) {
+    assert(hi==limit);
+    if(lo) {
+        assert(lo==limit-int64_t(xc::ps5::guest_span));
+        if(++high>1) return -1;
+    }
     ++seq;
     if (fail_alloc>0 && seq>=fail_alloc && seq<fail_alloc+fail_count) return -1;
     *p=seq;assert(physical.insert(*p).second);return 0;
 }
-void sceKernelAvailableDirectMemorySize(int,int64_t,uint64_t,int64_t*,size_t*){}
+int sceKernelAvailableDirectMemorySize(int64_t,int64_t,uint64_t,int64_t* start,size_t* n){
+    ++queries; *start=1ll<<30; *n=limit-*start; return 0;
+}
 int sceKernelMapDirectMemory(void** p,uint64_t,int,int,int64_t id,uint64_t) {
     if (id==fail_map) return -1;
     assert(mapped.insert(uintptr_t(*p)).second);return 0;
@@ -51,6 +60,7 @@ checks = r"""
 int main() {
     assert(!xc3n2_vamm_commit(kVammEnd-4096,8192));
     assert(xc3n2_vamm_commit(kVammBase+4096,4096));
+    assert(high==1 && queries==1);
     area[4096]=32;
     for (int i=1;i<=5;++i) {
         for (int api=0;api<2;++api) {
@@ -71,6 +81,8 @@ int main() {
     assert(xc3n2_vamm_commit(kVammBase,sizeof area));
     assert(xc::ps5::relief.events==6 && xc::ps5::relief.pageHits==1 && xc::ps5::dmem_failures==5);
     assert(physical.size()==6 && mapped.size()==6 && area[4096]==32);
+    // 首次命中，其余每段只尝试一次高区。高区拒绝不应误报内存耗尽。
+    assert(high==12 && queries==6);
     for (auto& [key,v]:g_vamm_units) assert(v.mask==65535);
 }
 """
