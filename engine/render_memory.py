@@ -121,7 +121,7 @@ def device(s, once):
              (ci.usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
                           VK_IMAGE_USAGE_STORAGE_BIT)) &&
              (xc::ps5::scene_target(ci.extent.width,ci.extent.height,true) ||
-              xc::ps5::scene_target(ci.extent.width,ci.extent.height,false)))
+              xc::ps5::step_targets(ci.extent.width,ci.extent.height)))
         ai.pool=resize_pool_;''')
     s = once(s, 'if (r != VK_SUCCESS && ai.pool) {',
              'if (r != VK_SUCCESS && r != VK_ERROR_DEVICE_LOST && ai.pool) {')
@@ -146,9 +146,25 @@ def device(s, once):
 
 def resize_texture(s, once):
     s = '#include <vk_mem_alloc.h>\n' + s
-    s = once(s, 'struct TexGpu {', 'struct TexGpu {\n    bool xc_image_oom=false;')
+    s = once(s, 'struct TexGpu {', '''struct TexGpu {
+    bool xc_image_oom=false;
+    unsigned xc_levels=0, xc_last_use=0;''')
+    # 只给候选尺寸的 GPU 纹理记使用帧。别名共享时间戳，采样和写入都更新。
+    anchor = '    if (t->gpu) return t->gpu->failed ? nullptr : t->gpu;'
+    s = once(s, anchor, '''    if (auto* image=t->gpu) {
+        if (image->xc_levels) image->xc_last_use=unsigned(counters().presents.load(std::memory_order_relaxed));
+        return image->failed ? nullptr : image;
+    }''')
+    s = once(s, '            t->gpu = ag;', '''            t->gpu = ag;
+            if (ag->xc_levels) ag->xc_last_use=unsigned(counters().presents.load(std::memory_order_relaxed));''')
+    s = once(s, '    g->img = ni;\n    g->base = s.base;', '''    g->img = ni;
+    g->base = s.base;
+    g->xc_levels=xc::ps5::step_targets(g->base.width,g->base.height);
+    g->xc_last_use=unsigned(counters().presents.load(std::memory_order_relaxed));''')
     call = 'device().create_image(make_desc(is, chosen, usage, flags), &g->img, &why2)'
-    s = once(s, '    if (' + call + ' != VK_SUCCESS) {', '''    const VkResult image_result=''' + call + ''';
+    s = once(s, '    if (' + call + ' != VK_SUCCESS) {', '''    g->xc_levels=xc::ps5::step_targets(g->base.width,g->base.height);
+    g->xc_last_use=unsigned(counters().presents.load(std::memory_order_relaxed));
+    const VkResult image_result=''' + call + ''';
     if (image_result!=VK_SUCCESS) {
         g->xc_image_oom=image_result==VK_ERROR_OUT_OF_DEVICE_MEMORY || image_result==VK_ERROR_OUT_OF_HOST_MEMORY;''')
     anchor = 'void tex_mark_gpu_written(Texture* t) {'
@@ -171,6 +187,7 @@ def pressure(s, once):
                 if (++misses<=3 || misses%256==0)''')
     s = once(s, 'void submit_recorded() {', '''extern "C" void xc_drop_resize_images();
 extern "C" void xc_retire_scene_targets(bool);
+extern "C" void xc_retire_dynamic_targets(unsigned);
 extern "C" void xc_fsr_retry();
 
 // 预检结束时，游戏线程可能还在提交旧尺寸帧。等它消费目标高度后再排入队列，
@@ -205,6 +222,9 @@ extern "C" void xc_queue_resize(bool native) {
 extern "C" void xc_finish_resize() {
     auto& sizes=xc::ps5::dynamic_resolution;
     if (!g || !on_render_thread() || g->dev->device_lost()) return;
+    if (sizes.after_present && !g->recording && g->batch.empty()) {
+        if (const auto old=sizes.history.take()) xc_retire_dynamic_targets(old);
+    }
     sizes.finish_menu(xc::ps5::temporal_mode.load()==2,[]()->uint64_t {
         if (g->recording || !g->batch.empty()) return 0;
         {

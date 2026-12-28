@@ -4,6 +4,49 @@
 #include <cstdint>
 
 namespace xc::ps5 {
+inline constexpr int render_steps[]={720,828,936,1080,1224,1332,1440};
+constexpr unsigned step_bit(unsigned height) {
+    for (unsigned i=0;i<sizeof(render_steps)/sizeof(*render_steps);++i)
+        if (height==unsigned(render_steps[i])) return 1u<<i;
+    return 0;
+}
+
+// 记录送显时已观测到的主视图。游戏确认变更前，不能把菜单请求当作实际分辨率。
+struct ResizeHistory {
+    unsigned active{},old{},frames{};
+    static constexpr unsigned grace=8;
+    void observe(uint64_t extent,bool automatic) {
+        const uint32_t w=uint32_t(extent>>32), h=uint32_t(extent);
+        const unsigned bit=automatic?0:step_bit(h);
+        if (!w || !h || (automatic ? (w>1280 || h>720) : (!bit || w!=h/9*16))) return;
+        if (bit!=active) {
+            old=(old|active)&~bit;
+            active=bit;
+            frames=0;
+        }
+        if (old && frames<grace) ++frames;
+    }
+    unsigned take() {
+        if (frames<grace) return 0;
+        const auto mask=old;
+        old=0;
+        return mask;
+    }
+};
+
+// 同一条后处理路径有时将半高向上对齐到 8。只收已退出档位的附件，
+// 共享尺寸（如 1440p 的半幅和动态档 720p）还要检查最近的读写。
+constexpr unsigned step_targets(uint32_t w,uint32_t h) {
+    unsigned mask=0;
+    for (auto v:render_steps) {
+        const uint32_t y=uint32_t(v), x=y/9*16;
+        if ((w==x && h==y) ||
+            ((w==x || w==x/2) && (h==y/2 || h==((y/2+7)&~7u))) ||
+            (w==x*2/5 && h==y*2/5)) mask|=step_bit(y);
+    }
+    return mask;
+}
+
 // 只认主场景的整幅、半高、半尺寸和 40% 后处理目标。输出交换链和
 // 普通素材还需要按用途排除，不能单靠尺寸判定一张纹理可丢弃。
 constexpr bool scene_target(uint32_t w,uint32_t h,bool native) {

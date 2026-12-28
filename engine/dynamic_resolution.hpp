@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "overlap.hpp"
+#include "resize_targets.hpp"
 #include <atomic>
 #include <cstdint>
 
@@ -12,7 +13,8 @@ inline constexpr int native_4k=1,automatic=2,dynamic_60=3;
 
 // 只改变主视图输入。保持 16:9、4 像素对齐和固定的 1440p 合成目标。
 struct DynamicResolution {
-    static constexpr int heights[]={720,828,936,1080,1224,1332,1440};
+    static constexpr auto& heights=render_steps;
+    ResizeHistory history;
     static constexpr int top=sizeof(heights)/sizeof(*heights)-1;
     static constexpr int width(int h) { return h/9*16; }
     // 菜单只发布已保存的最后一次选择。计时窗口只由渲染线程调整，游戏线程只收目标高度。
@@ -78,6 +80,9 @@ struct DynamicResolution {
         apply_menu(true);
     }
     void frame(uint64_t now,bool playable,uint64_t extent) {
+        const auto mode=current.load(std::memory_order_relaxed);
+        if (mode==native_4k || !supported.load(std::memory_order_relaxed)) history={};
+        else history.observe(extent,mode==automatic);
         if (!request.load(std::memory_order_relaxed)) return;
         const int h=heights[level];
         if (!playable || int(extent>>32)!=width(h) || int(uint32_t(extent))!=h) {

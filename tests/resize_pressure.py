@@ -112,6 +112,8 @@ unsigned retries=0;
 int outgoing=-1;
 extern "C" void xc_fsr_retry(){++retries;}
 extern "C" void xc_retire_scene_targets(bool native){outgoing=int(native);}
+unsigned trimmed=0;
+extern "C" void xc_retire_dynamic_targets(unsigned mask){trimmed|=mask;}
 struct UploadAlloc { int buffer{};uint64_t offset{};void* ptr{};uint64_t size{}; };
 struct Frame {
     void* slot;
@@ -124,6 +126,14 @@ int main(){
     auto& d=dynamic_resolution;
     temporal_mode=2;
     auto change=[&]{d.pending=native_4k;d.after_present=true;xc_finish_resize();};
+    d.history.old=step_bit(1224);
+    d.history.frames=ResizeHistory::grace;
+    gpu.recording=true;d.after_present=true;xc_finish_resize();
+    assert(!trimmed && !waits);
+    gpu.recording=false;gpu.batch.push_back(1);d.after_present=true;xc_finish_resize();
+    assert(!trimmed && !waits);
+    gpu.batch.clear();d.after_present=true;xc_finish_resize();
+    assert(trimmed==step_bit(1224) && !d.history.old && !waits);
     available=1024ull<<20;
     gpu.upload_pool.push_back({});
     gpu.recording=true;change();
@@ -185,6 +195,7 @@ enum {VK_IMAGE_TYPE_2D=1,VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT=2,
       VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT=4,VK_IMAGE_USAGE_STORAGE_BIT=8};
 struct TexGpu {
     bool sparse{},cube{},transcoded{},failed{},xc_image_oom{},gpu_written=true;
+    unsigned xc_levels{},xc_last_use{};
     struct { unsigned width=2560,height=1440,depth=1; } base;
     int layers=1,type=VK_IMAGE_TYPE_2D,refs=1;
     unsigned usage=VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
@@ -214,6 +225,10 @@ Device& device(){return dev;}
 void vmaGetAllocationInfo(int,int alloc,VmaAllocationInfo* out){assert(alloc);out->size=1<<20;}
 void pool_texture_remade(Texture* t){assert(!t->gpu);++invalidated;}
 void tex_destroy(TexGpu* g){assert(g->refs>0);if (!--g->refs) ++freed_images;}
+std::vector<std::function<void()>> delayed;
+void defer_destroy(std::function<void()> fn){delayed.push_back(fn);}
+struct Stats {std::atomic<unsigned> presents{34};} stats;
+Stats& counters(){return stats;}
 #include "resize_targets.inc"
 int main(){
     auto& t=textures;auto& m=images;
@@ -241,6 +256,28 @@ int main(){
     assert(!t[7].gpu && invalidated==5 && freed_images==4);
     t[3].cpu_dirty=false;xc_retire_scene_targets(false);
     assert(!t[3].gpu && !t[4].gpu && invalidated==7 && freed_images==5);
+    auto old=xc::ps5::step_bit(1224);
+    TexGpu old_image{},recent{},other{},wrapped{};
+    old_image.xc_levels=recent.xc_levels=old;
+    old_image.refs=2;
+    recent.xc_last_use=32;
+    other.xc_levels=xc::ps5::step_bit(936);
+    t[0].gpu=t[9].gpu=&old_image;
+    t[3].gpu=&recent;t[4].gpu=&other;
+    wrapped.xc_levels=old;wrapped.xc_last_use=UINT32_MAX-2;
+    t[7].gpu=&wrapped;stats.presents=1;
+    recent.xc_last_use=1;
+    xc_retire_dynamic_targets(old);
+    // 帧编号回绕后只过了 4 帧，共用图像仍要保留。
+    assert(t[7].gpu && !delayed.size());
+    t[7].gpu=nullptr;stats.presents=34;recent.xc_last_use=32;
+    xc_retire_dynamic_targets(0);
+    assert(!delayed.size() && invalidated==7);
+    xc_retire_dynamic_targets(old);
+    assert(!t[0].gpu && !t[9].gpu && t[3].gpu && t[4].gpu);
+    assert(delayed.size()==1 && invalidated==9 && freed_images==5 && old_image.refs==2);
+    delayed.front()();
+    assert(freed_images==6 && old_image.refs==0);
 }
 """
 with tempfile.TemporaryDirectory() as tmp:
