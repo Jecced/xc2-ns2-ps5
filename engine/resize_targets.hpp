@@ -5,6 +5,9 @@
 
 namespace xc::ps5 {
 inline constexpr int render_steps[]={720,828,936,1080,1224,1332,1440};
+// 游戏的自动档会在多个尺寸之间来回调整，只在退出整个自动档后回收这一组。
+inline constexpr unsigned auto_level=1u<<(sizeof(render_steps)/sizeof(*render_steps));
+inline constexpr uint32_t auto_widths[]={1280,1216,1120,1024,960};
 constexpr unsigned step_bit(unsigned height) {
     for (unsigned i=0;i<sizeof(render_steps)/sizeof(*render_steps);++i)
         if (height==unsigned(render_steps[i])) return 1u<<i;
@@ -17,7 +20,7 @@ struct ResizeHistory {
     static constexpr unsigned grace=8;
     void observe(uint64_t extent,bool automatic) {
         const uint32_t w=uint32_t(extent>>32), h=uint32_t(extent);
-        const unsigned bit=automatic?0:step_bit(h);
+        const unsigned bit=automatic?auto_level:step_bit(h);
         if (!w || !h || (automatic ? (w>1280 || h>720) : (!bit || w!=h/9*16))) return;
         if (bit!=active) {
             old=(old|active)&~bit;
@@ -36,14 +39,19 @@ struct ResizeHistory {
 
 // 同一条后处理路径有时将半高向上对齐到 8。只收已退出档位的附件，
 // 共享尺寸（如 1440p 的半幅和动态档 720p）还要检查最近的读写。
+constexpr bool target_size(uint32_t w,uint32_t h,uint32_t x,uint32_t y) {
+    return (w==x && h==y) ||
+           ((w==x || w==x/2) && (h==y/2 || h==((y/2+7)&~7u))) ||
+           (w==x*2/5 && h==y*2/5);
+}
 constexpr unsigned step_targets(uint32_t w,uint32_t h) {
     unsigned mask=0;
     for (auto v:render_steps) {
         const uint32_t y=uint32_t(v), x=y/9*16;
-        if ((w==x && h==y) ||
-            ((w==x || w==x/2) && (h==y/2 || h==((y/2+7)&~7u))) ||
-            (w==x*2/5 && h==y*2/5)) mask|=step_bit(y);
+        if (target_size(w,h,x,y)) mask|=step_bit(y);
     }
+    for (auto x:auto_widths)
+        if (target_size(w,h,x,(x*9/16+3)&~3u)) mask|=auto_level;
     return mask;
 }
 

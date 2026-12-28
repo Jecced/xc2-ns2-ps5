@@ -11,7 +11,8 @@ static void xc_retire_targets(bool native,unsigned levels) {
             g->layers!=1 || g->type!=VK_IMAGE_TYPE_2D || g->base.depth!=1) return false;
         if (q.old) {
             if (!(q.old & g->xc_levels) || q.now-g->xc_last_use<xc::ps5::ResizeHistory::grace-2) return false;
-        } else if (!xc::ps5::scene_target(g->base.width,g->base.height,q.native)) return false;
+        } else if (!xc::ps5::scene_target(g->base.width,g->base.height,q.native) &&
+                   (q.native || !g->xc_levels)) return false;
         if (g->failed) return g->xc_image_oom;
         constexpr auto targets=VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
             VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_STORAGE_BIT;

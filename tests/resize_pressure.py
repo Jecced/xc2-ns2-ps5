@@ -293,6 +293,13 @@ int main(){
     assert(delayed.size()==1 && invalidated==9 && freed_images==5 && old_image.refs==2);
     delayed.front()();
     assert(freed_images==6 && old_image.refs==0);
+    // 从自动或动态档直接进入原生 4K，旧档可能还没经过延迟回收的宽限期。
+    recent.base={1120,632,1};other.base={1664,936,1};
+    recent.xc_levels=xc::ps5::step_targets(1120,632);
+    xc_retire_scene_targets(true);
+    assert(t[3].gpu && t[4].gpu);
+    xc_retire_scene_targets(false);
+    assert(!t[3].gpu && !t[4].gpu && freed_images==8);
 }
 """
 with tempfile.TemporaryDirectory() as tmp:

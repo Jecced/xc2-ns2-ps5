@@ -17,7 +17,11 @@ int main() {
         static_assert(step_targets(2176,1224)==step_bit(1224));
         static_assert(step_targets(1088,616)==step_bit(1224));
         static_assert(step_targets(1088,612)==step_bit(1224));
-        static_assert(step_targets(1280,720)==(step_bit(720)|step_bit(1440)));
+        static_assert(step_targets(1280,720)==(step_bit(720)|step_bit(1440)|auto_level));
+        static_assert(step_targets(1216,684)==auto_level && step_targets(608,344)==auto_level);
+        static_assert(step_targets(1120,632)==auto_level && !step_targets(1120,630));
+        static_assert(step_targets(1024,576)&auto_level);
+        static_assert(step_targets(960,540)==(step_bit(1080)|auto_level));
         static_assert(!step_targets(1088,618) && !step_targets(3840,2160));
         ResizeHistory history;
         auto view=[&](uint64_t w,uint32_t h,bool automatic=false) {
@@ -34,6 +38,14 @@ int main() {
         assert(history.take()==step_bit(1224) && !history.take());
         for(unsigned i=0;i<8;++i)view(1280,720,true);
         assert(history.take()==step_bit(1440));
+        for(unsigned i=0;i<10;++i) {
+            view(1216,684,true);
+            view(1120,632,true);
+            view(1280,720,true);
+        }
+        assert(!history.take());
+        for(unsigned i=0;i<8;++i)view(1280,720);
+        assert(history.take()==auto_level && !history.take());
         constexpr int64_t mib=1ll<<20;
         // 两块可用区各自小于准入值，合计足够。小洞、重叠回报和越界不能重复计数。
         auto read=[](auto query) {return ResizeRoom::read(1536*mib,768*mib,query);};
