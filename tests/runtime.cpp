@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <xc/runtime.hpp>
+#include "../engine/guest_string.hpp"
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -10,6 +11,19 @@
 
 using namespace xc;
 int main() {
+    {
+        using xc::ps5::guest_strcmp;
+        unsigned char lhs[] = {0x80, 'a', 0, 1}, rhs[] = {0x80, 'b', 0, 2};
+        assert(guest_strcmp(lhs + 2, rhs + 2) == 0);
+        for (int i=0; i<256; ++i) {
+            for (int j=0; j<256; ++j) {
+                lhs[1] = i;
+                rhs[1] = j;
+                uint64_t value = guest_strcmp(lhs, rhs);
+                assert(value == static_cast<uint32_t>(i - j));
+            }
+        }
+    }
     Haptics a,b;
     std::array<int16_t,1024> x{}, y{};
     Band low{1.f,80.f}, high{.8f,200.f};

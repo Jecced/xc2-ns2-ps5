@@ -27,6 +27,7 @@ python3 -B tests/movie_output.py "$runtime"
 python3 -B tests/movie_audio.py "$runtime"
 python3 -B tests/movie_lifetime.py "$runtime"
 bash tests/menu.sh "$build/engine"
+python3 -B tests/kernel_wait.py "$build/engine"
 python3 -B tests/resize_pressure.py "$build/engine"
 cmake_args=(-S "$root" -B "$work" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON)
 if [[ ${XC_TEST_VULKAN:-0} == 1 ]]; then

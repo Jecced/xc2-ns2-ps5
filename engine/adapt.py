@@ -29,6 +29,7 @@ import movie_crop
 import overlap
 import vertex_input
 import profiling
+import kernel_wait
 
 
 def once(text, old, new):
@@ -47,6 +48,14 @@ def adapt(path, s, developer=False):
     name = path.name
     if name == "runtime.cpp" and path.parent.name=="core":
         s = '#include "defaults.hpp"\n' + ps5_device.defaults(s,once)
+        anchor = '                 {"strlen", [](::Ctx* c) {'
+        s = '#include "guest_string.hpp"\n' + once(s, anchor, """                 {"strcmp", [](::Ctx* c) {
+                     c->x[0] = xc::ps5::guest_strcmp(reinterpret_cast<const unsigned char*>(c->x[0]),
+                                                     reinterpret_cast<const unsigned char*>(c->x[1]));
+                 }},
+""" + anchor)
+    elif name == "kernel_sync.cpp" and path.parent.name=="kernel":
+        s = kernel_wait.apply(s, once)
     elif name == "cheats.cpp" and path.parent.name=="core":
         s = assists.controls(s,once)
     elif name == "xc3n2_platform_ps5.cpp":
