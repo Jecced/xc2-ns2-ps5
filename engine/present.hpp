@@ -385,12 +385,15 @@ public:
         if (monitor.logging)
             monitor.view(start,camera,base && !repeat && !ui_paused && !game_paused.load());
         bool sample=monitor.sample(start,base,sent,repeat,skipped || (signal && !sent));
+        if (sample) monitor.whole_gpu=frame_gpu.take();
         if (sample && monitor.logging) {
             using namespace nxrt;
             auto phase=hitch_phase_total_ms;
             monitor.phases({phase(kHpRenderReplay),phase(kHpRenderGpuWait),phase(kHpRenderSubmit),
                 phase(kHpRenderUpload),phase(kHpRenderPipeline),phase(kHpRenderLockWait),
-                phase(kHpRenderLimiter),phase(kHpRenderAcquire),phase(kHpGameBackpressure),phase(kHpGameSyncWait)});
+                phase(kHpRenderLimiter),phase(kHpRenderAcquire),phase(kHpGameBackpressure),phase(kHpGameSyncWait),
+                phase(kHpSleep),phase(kHpWaitSync),phase(kHpArbitrate),phase(kHpProcessKey),
+                phase(kHpAddress),phase(kHpGameWait),phase(kHpRenderIdle)});
             // 与启动日志使用同一目录，不依赖应用当前工作目录。
             static const auto path=std::string(xc3n2_ps5_writable_root())+"/logs/xc2-performance.log";
             // 为每次启动提供带相对时间的短记录，避免把前一次运行的样本混入对比。

@@ -28,6 +28,7 @@ import home_pause
 import movie_crop
 import overlap
 import vertex_input
+import profiling
 
 
 def once(text, old, new):
@@ -75,26 +76,18 @@ def adapt(path, s, developer=False):
     elif name in ("nvn_texprep.h", "nvn_texprep.cpp", "nvn_replay.cpp"):
         s = streaming.adapt(name, s, once)
         if name == "nvn_replay.cpp":
-            s = '#include "sky_probe.hpp"\n#include "scene_load.hpp"\n' + s
+            s = '#include "scene_load.hpp"\n' + s
             anchor = 'bool end_pass(bool to_pass = false) {'
-            s = once(s,anchor,'#include "sky_readback.inc"\n#include "scene_copy.inc"\n\n'+anchor)
+            s = once(s,anchor,'#include "scene_copy.inc"\n\n'+anchor)
             anchor = '    vkCmdEndRendering(F->cb);\n    P.open = false;\n    P.targets_clean = false;'
             s = once(s,anchor,anchor+'''
     if(g_xc_scene_copy.pending) g_xc_scene_copy.capture();
-    if(g_xc_sky.pass.stage) {
-        g_pass_unsafe=true;
-        g_xc_sky.finish();
-    }''')
+''')
             anchor = 'bool begin_draw(int mode, bool indexed, int index_type, VkPrimitiveTopology* topo_out) {'
-            s = once(s,anchor,'#include "sky_draw.inc"\n\n'+anchor)
-            anchor = '    if (g_fb_seen || (g_dirty & (kDesc | kPipe))) feedback_prepare(*pl);'
-            s = once(s,anchor,'''    SkyReadback::Tag xc_sky_tag{};
-    if(xc::sky::request.load(std::memory_order_relaxed)) xc_sky_tag=xc_sky_draw(*pl);
-''' + anchor)
+            s = once(s,anchor,'#include "scene_source.inc"\n\n'+anchor)
             anchor = '    replay_vanilla_bloom_finish_draw();'
             s = once(s,anchor,'''    if(P.ncolor==1 && P.color_fmt[0]==VK_FORMAT_R16G16B16A16_SFLOAT &&
        S.stage[kFragment] && S.color.blend_enable_mask==0) xc_scene_source(*pl,*S.stage[kFragment]);
-    if(xc_sky_tag.stage) g_xc_sky.pass=xc_sky_tag;
 ''' + anchor)
             anchor = '    VkRenderingAttachmentInfo colors[8] = {};'
             s = once(s,anchor,'    bool xc_new_scene[8]{};\n'+anchor)
@@ -112,12 +105,11 @@ def adapt(path, s, developer=False):
         const bool eligible=xc::sky::can_restore(xc_new_scene[i],colors[i].loadOp==VK_ATTACHMENT_LOAD_OP_LOAD,
             P.color_fmt[i]==VK_FORMAT_B10G11R11_UFLOAT_PACK32,ordinary,
             size.width,size.height,extent.width,extent.height);
-        const bool restored=eligible && g_xc_scene_copy.restore(a.tex);
-        g_xc_sky.scene_begin(a.tex,i,restored);
+        if(eligible) g_xc_scene_copy.restore(a.tex);
     }
 ''' + anchor)
             anchor = '    if (g_rt_rb_buf) { device().destroy_buffer(g_rt_rb_buf);'
-            s = once(s,anchor,'    g_xc_scene_copy.shutdown();\n    g_xc_sky.shutdown();\n'+anchor)
+            s = once(s,anchor,'    g_xc_scene_copy.shutdown();\n'+anchor)
             anchor = 'void replay_abort_submit() {'
             s = once(s,anchor,anchor+'\n    g_xc_scene_copy.cancel();')
     elif name == "nvn_gpu_internal.h":
@@ -148,38 +140,7 @@ bool tex_begin_scene_color(Texture* t) {
     elif name == "nvn_gpu_pool.cpp":
         s = cache.memory_log(s, once)
     elif name == "nvn_replay_pbr_hdr.cpp":
-        s = '#include "sky_probe.hpp"\n#include "tone_cache.hpp"\n' + s
-        anchor = '    if (!is_generic_tm && !is_xc2_tm) return;'
-        s = once(s,anchor,anchor+'''
-    if(xc::sky::request.load(std::memory_order_relaxed)) xc::sky::tone_shader=fs;''')
-        # 只在玩家主动诊断时比较原生泛光，保留原始场景、自动曝光及其余合成。
-        s = once(s, '    const float vbloom_scale = extras::pbr_vanilla_bloom_scale();', '''
-    if(is_vbloom_extract) {
-        if(xc::sky::request.load(std::memory_order_relaxed)) {
-            const auto xc_time=xc::sky::now_ms();
-            xc::sky::probe.extract(xc_time,[&](unsigned sec,bool cut,unsigned matches,unsigned count) {
-                NXLOG_I(kTag, "xc2.sky: sec=%u cut=%d applied=%u extracts=%u shader=%s ubo=%d exp=%.5g threshold=%.5g rt1=%.5g",
-                        sec,int(cut),matches,count,fs->hash.c_str(),int(xc_sample_ok),
-                        double(xc_sample[3]),double(xc_sample[0]),double(xc_sample[2]));
-            });
-            const auto& xc_probe=xc::sky::probe;
-            if(xc_probe.extracts<=16 || (xc_time-xc_probe.start)%4000<150)
-                NXLOG_I(kTag,"xc2.sky.exp: extract=%u ms=%u valid=%d exp=%.6g threshold=%.5g slope=%.5g rt1=%.5g",
-                        xc_probe.extracts,unsigned(xc_time-xc_probe.start),int(xc_sample_ok),
-                        double(xc_sample[3]),double(xc_sample[0]),double(xc_sample[1]),double(xc_sample[2]));
-        } else xc::sky::probe.cut=false;
-    }
-    const float vbloom_scale = xc::sky::probe.cut ? 0.f : extras::pbr_vanilla_bloom_scale();''')
-        s = once(s, '    if (is_vbloom_extract) {\n        // Capture', '''    float xc_sample[4]{};
-    bool xc_sample_ok=false;
-    if (is_vbloom_extract) {
-        // Capture''')
-        copy = '                std::memcpy(c3_18, static_cast<const uint8_t*>(hp) + 18u * 16u, sizeof c3_18);'
-        s = once(s, copy, copy + '\n                std::memcpy(xc_sample,c3_18,sizeof xc_sample); xc_sample_ok=true;')
-        s = once(s, 'void replay_vanilla_bloom_finish_draw() {\n    if (g_vanilla_bloom_draw_scale >= 0.0f) {',
-                 '''void replay_vanilla_bloom_finish_draw() {
-    if (g_vanilla_bloom_draw_scale >= 0.0f) {
-        xc::sky::probe.applied();''')
+        s = '#include "tone_cache.hpp"\n' + s
         s = once(s, """    const bool is_generic_tm = fs && ncolor > 0 && target && extras::hdr_is_tonemap(fs->spirv, fs->hash);
     const bool is_xc2_tm = fs && ncolor > 0 && target && extras::hdr_is_xc2_tonemap(fs->spirv, fs->hash);""", """    if (!fs || !ncolor || !target) return;
     static xc::ps5::ToneCache tone_cache;
@@ -820,6 +781,7 @@ int xc3n2_vamm_contains(uint64_t addr) {""")
                 "    present_batch_done(pre, merged);",
                 "    present_batch_done(pre, merged);\n    xc_finish_resize();")
     s = live_settings.apply(path,s,once)
+    s = profiling.apply(path,s,once)
     if developer:
         return pacing.turns(name, s, once)
     return devtools.release(path,s,once,section)
@@ -841,7 +803,7 @@ def prepare(source, output):
     for p in source.rglob("*"):
         if not p.is_file() or p.suffix not in (".h", ".cpp"): continue
         if p.is_relative_to(source / "ps5base/third_party"): continue
-        if p.name != "tex_patch.h" and p.parts[-3:]!=("include","nxrt","gfx.h") and not any(k in p.parts for k in ("src", "ps5", "dav1d")): continue
+        if p.name != "tex_patch.h" and p.parts[-3:] not in (("include","nxrt","gfx.h"),("include","nxrt","gauge.h")) and not any(k in p.parts for k in ("src", "ps5", "dav1d")): continue
         original = p.read_text(encoding="utf-8", errors="surrogateescape")
         updated = adapt(p, original, mode=='1')
         dst = output / p.relative_to(source)

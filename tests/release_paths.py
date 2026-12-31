@@ -17,9 +17,10 @@ def check(work, dev):
     runtime = (rt/"core/runtime.cpp").read_text(encoding="utf-8")
     assert runtime.index("config_load_file(xc::storage::config(") < runtime.index("xc::storage::save_path(") < runtime.index("xc::saves::library.boot(")
     bloom = (rt/"gfx/nvn/nvn_replay_pbr_hdr.cpp").read_text(encoding="utf-8")
-    assert "xc::sky::probe.cut ? 0.f : extras::pbr_vanilla_bloom_scale()" in bloom
-    assert bloom.index("xc::sky::probe.extract(") < bloom.index("xc::sky::probe.applied()")
+    assert "const float vbloom_scale = extras::pbr_vanilla_bloom_scale();" in bloom
+    assert "xc::sky::probe" not in bloom
     replay = (rt/"gfx/nvn/nvn_replay.cpp").read_text(encoding="utf-8")
+    assert "g_xc_sky" not in replay and "sky_readback.inc" not in replay
     # 只有切换成功后才重置。上一段没有变化的值也要在新命令缓冲的首绘写入。
     split = replay.split("if (!split_flush(*F)) return;", 1)[1].split("\n}", 1)[0]
     for required in ("g_topo = VK_PRIMITIVE_TOPOLOGY_MAX_ENUM;", "g_restart_valid = false;",

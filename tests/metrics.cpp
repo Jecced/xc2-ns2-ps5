@@ -9,6 +9,31 @@
 #include <unistd.h>
 int main() {
     {
+        xc::ps5::FrameGpu timer;
+        const auto first=timer.start();
+        assert(first && !timer.start() && timer.close(true)==first);
+        timer.stamp(first,true,12,32,1000.);
+        timer.stamp(first,false,0xfffffff8u,32,1000.);
+        timer.stamp(first,false,1,32,1000.);
+        const auto a=timer.take();
+        assert(a.samples==1 && a.mean()>0.01999 && a.mean()<0.02001);
+        const auto next=timer.start();
+        timer.stamp(next,false,1,64,1.);
+        timer.reset();
+        timer.stamp(next,true,100,64,1.);
+        assert(!timer.close(true) && timer.take().mean()==-1.);
+        const auto abandoned=timer.start();
+        assert(!timer.close(false));
+        for(unsigned i=0;i<64;i++) { timer.start(); timer.close(false); }
+        timer.stamp(abandoned,false,1,64,1.);
+        timer.stamp(abandoned,true,101,64,1.);
+        assert(!timer.take().samples);
+        const auto ok=timer.start();
+        timer.stamp(ok,false,1,64,1.);
+        timer.stamp(timer.close(true),true,20000001,64,1.);
+        assert(timer.take().mean()==20.);
+    }
+    {
         using namespace xc::ps5;
         static_assert(scene_target(2560,1440,false) && scene_target(2560,720,false));
         static_assert(scene_target(1920,1080,true) && scene_target(1536,864,true));
@@ -271,7 +296,8 @@ int main() {
     assert(m.pairs.split_us==200000 && m.pairs.plain_us==800000);
     assert(!m.turning.valid && !m.last_turn);
     m.phases({100,12});
-    m.phases({190,57});
+    m.phases({190,57,0,0,0,0,0,0,0,0,45,90,135,180,225,675,540});
+    m.whole_gpu={2,37.,20.};
     assert(m.ms[0]==2 && m.ms[1]==1);
     auto t=m.timing();
     auto off=m;
@@ -298,10 +324,12 @@ int main() {
     assert(!temporal_cut && !reset_requested);
     m.width=3840; m.height=2160;
     for (int i=0;i<6;i++) assert(m.report(file.c_str(),1,"hit",256));
-    assert(fs::exists(file.string()+".prev") && fs::file_size(file)<768);
+    assert(fs::exists(file.string()+".prev") && fs::file_size(file)<1024);
     std::ifstream in(file);
     std::string row;
     std::getline(in,row);
+    assert(row.find("sleep_ms=1.000 wait_sync_ms=2.000 arbitrate_ms=3.000 process_key_ms=4.000 address_ms=5.000")!=std::string::npos);
+    assert(row.find("guest_wait_ms=15.000 idle_ms=12.000 gpu_frame_ms=18.500 gpu_max_ms=20.000 gpu_n=2")!=std::string::npos);
     assert(row.find("cam_valid=8 cam_turn=4 cam_hold=1 cam_max_us=40000 cam_cut=1")!=std::string::npos);
     assert(row.find("guard=1 protected=5 outside=9 unknown=1")!=std::string::npos);
     assert(row.find(" cam_tilt_deg=0.0")!=std::string::npos);

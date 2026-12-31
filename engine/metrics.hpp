@@ -2,6 +2,7 @@
 #pragma once
 #include <xc/runtime.hpp>
 #include "scene.hpp"
+#include "frame_gpu.hpp"
 #include "builtin.hpp"
 #include "home_pause.hpp"
 #include <atomic>
@@ -74,7 +75,8 @@ struct Monitor {
         }
         return summary;
     }
-    using Phases=std::array<double,10>;
+    GpuWindow whole_gpu{};
+    using Phases=std::array<double,17>;
     Phases previous{},ms{};
     bool primed{};
     unsigned count{},no_image{},busy{},cuts{},missed{},limited{},resets{};
@@ -92,7 +94,7 @@ struct Monitor {
     bool paused{},logging{};
     const char* reason="关闭";
     uint64_t gpu_stamp{};
-    void clear_history() { last=0; times={}; summarized=false; gpu_stamp=0; fg_ms=0; last_turn=0; pending_holds=0; last_split=false; interval={}; }
+    void clear_history() { frame_gpu.reset(); last=0; times={}; summarized=false; gpu_stamp=0; fg_ms=0; last_turn=0; pending_holds=0; last_split=false; interval={}; }
     void gpu_sample(uint64_t now,bool valid,uint64_t elapsed) {
         if (valid) { fg_ms=elapsed/1e6; gpu_stamp=now; }
         else if (!gpu_stamp || now<gpu_stamp || now-gpu_stamp>=500000000) { fg_ms=0; gpu_stamp=0; }
@@ -173,12 +175,16 @@ struct Monitor {
             "p50_us=%u p95_us=%u over=%u samples=%u low1=%.1f no_image=%u busy=%u reset=%u "
             "avg_ms replay=%.2f fence=%.2f submit=%.2f upload=%.2f pipeline=%.2f lock=%.2f "
             "limit=%.2f acquire=%.2f pressure=%.2f sync=%.2f "
+            "sleep_ms=%.3f wait_sync_ms=%.3f arbitrate_ms=%.3f process_key_ms=%.3f address_ms=%.3f "
+            "guest_wait_ms=%.3f idle_ms=%.3f gpu_frame_ms=%.3f gpu_max_ms=%.3f gpu_n=%u "
             "cam_valid=%u cam_turn=%u cam_hold=%u cam_max_us=%u cam_cut=%u "
             "split_us=%u plain_us=%u consecutive=%u guard=%u protected=%u outside=%u unknown=%u cam_tilt_deg=%.1f\n",
             span/1e9,method,hz,unsigned(dims>>32),unsigned(dims),source_w,source_h,width,height,
             real,gen,rep,out,summary.p99_us,present_ms,fg_ms,queued,deferred,cache,reason,
             summary.median_us,summary.p95_us,summary.over_budget,summary.samples,summary.low_fps,
             missed,limited,resets,ms[0],ms[1],ms[2],ms[3],ms[4],ms[5],ms[6],ms[7],ms[8],ms[9],
+            ms[10],ms[11],ms[12],ms[13],ms[14],ms[15],ms[16],
+            whole_gpu.mean(),whole_gpu.samples?whole_gpu.peak:-1.,whole_gpu.samples,
             camera.valid,camera.turns,camera.holds,camera.gap_us,camera.cuts,
             pairs.split ? unsigned(pairs.split_us/pairs.split) : 0,
             pairs.plain ? unsigned(pairs.plain_us/pairs.plain) : 0,pairs.consecutive,
