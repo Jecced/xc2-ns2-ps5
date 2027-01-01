@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FONT = "engine/menu.ttf"
 FONT_HASH = "6c92d3f5526d364f532220872760556fd2e0d76b589ced449431a8124b8171dc"
 TEMPLATE = "examples/1440p-4k.ini.example"
+QUERY_TESTS = ("tests/query_test.vert", "tests/query_test.frag")
 TEXT = frozenset(".h .hpp .c .cpp .S .py .sh .cmake .inc .ld .comp .md".split())
 NOTICE_HASHES = {
     "NOTICE": "94bdbef094040675bb44abd24afe0454aa2fcca75a8b256661e0877c776f99ff",
@@ -40,7 +41,7 @@ def valid_name(name):
     p = PurePosixPath(name)
     return (not PRIVATE.search(name) and not p.is_absolute() and ".." not in p.parts
             and "\\" not in name and str(p) == name and not any(ord(c) < 32 for c in name)
-            and (name in (FONT, TEMPLATE, ".gitignore", ".gitattributes", *NOTICES)
+            and (name in (FONT, TEMPLATE, ".gitignore", ".gitattributes", *NOTICES, *QUERY_TESTS)
                  or p.suffix in TEXT or p.name == "CMakeLists.txt"))
 
 
