@@ -26,6 +26,47 @@ def apply(name,s,once):
     s=once(s,"    bool timed = false;", """    xc::flow::Sample xc_frame;
     bool timed = false;""")
     s=once(s,"    bool aborted = false;", """    s.xc_frame={serial,xc::flow::now(),xc::ps5::render_extent.load(std::memory_order_relaxed)};
+    static const auto interval=nxrt::config_get_int("nvn","split_draws",xc::flow::defaultInterval);
+    // 只在没有手动指定间隔、首段或上限时启用固定的双切点。
+    // 用户明确指定 split_draws 时从首段开始等距提交，负数和零沿用原语义。
+    static const bool preset=!nxrt::config_has("nvn","split_draws") &&
+        !nxrt::config_has("nvn","xc_first_draws") && !nxrt::config_has("nvn","xc_parts") &&
+        nxrt::config_get_bool("nvn","xc_query_parts",true) && nxrt::config_get_bool("nvn","xc_exact_parts",true);
+    static const bool narrow=nxrt::config_get_bool("nvn","xc_track_parts",preset);
+    static const bool timing=nxrt::config_get_bool("nvn","xc_time_parts",false);
+    static const auto first=nxrt::config_get_int("nvn","xc_first_draws",preset ? 3200 : 0);
+    static const auto maxParts=unsigned(std::clamp<int64_t>(nxrt::config_get_int("nvn","xc_parts",
+        preset ? 2 : xc::flow::fixedLimit),0,xc::flow::fixedLimit));
+    auto& policy=s.xc_frame.policy;
+    policy={interval,narrow,false,0,maxParts,first};
+#ifdef XC_DEVTOOLS
+    // 专用静帧测试。只在整次回放开始时切换策略，正式构建不包含轮换逻辑。
+    static const int sweep=int(nxrt::config_get_int("nvn","xc_part_sweep",0));
+    if (sweep>=1 && sweep<=3 && interval>0) {
+        static const uint64_t start=s.xc_frame.begin;
+        const auto sec=(s.xc_frame.begin-start)/1000000;
+        constexpr xc::flow::Policy cases[]={{400,false,true},{400,false},{400,true},{800,true},
+            {1200,true},{1600,true},{2000,true},{2400,true},{3200,true}};
+        constexpr xc::flow::Policy tails[]={{400,false,true},{400,false},{400,false,false,0,9},
+            {800,true,false,0,4},{400,true,false,0,2,3000},{400,true,false,0,2,3200},
+            {400,true,false,0,2,3400},{3600,true},{400,false,false,0,0}};
+        const auto* table=sweep==3 ? tails : cases;
+        const unsigned count=sweep==3 ? sizeof(tails)/sizeof(tails[0]) : sizeof(cases)/sizeof(cases[0]);
+        const unsigned phase=sec<42 ? 0u : 1u+unsigned((sec-42)/(sweep==1?18:sweep==3?14:66));
+        if (phase && sweep!=2 && phase<=2*count)
+            policy=table[phase<=count ? phase-1 : 2*count-phase];
+        else if (phase && sweep==2 && (phase==1 || phase==4)) policy=cases[0];
+        policy.phase=phase;
+        static unsigned last=~0u;
+        if (last!=phase) {
+            NXLOG_I("xc2.sweep","phase=%u interval=%lld tracked=%u guarded=%u cap=%u first=%lld",phase,
+                (long long)policy.interval,unsigned(policy.tracked),unsigned(policy.guarded),policy.cap,(long long)policy.first);
+            last=phase;
+        }
+    }
+#endif
+    static unsigned probe_serial=0;
+    s.xc_frame.probe=timing && s.timed && policy.interval>0 && (++probe_serial%8==1);
     static const bool xc_auto=nxrt::config_get_bool("nvn","xc_adaptive_parts",true) &&
         nxrt::config_get_int("nvn","split_draws",xc::flow::defaultInterval)<0;
     s.xc_frame.adaptive=xc_auto && s.timed &&
@@ -38,20 +79,31 @@ def apply(name,s,once):
     if (g->gpool && !aborted)""")
     key="            g->ctr.gpu_busy_ns.fetch_add(static_cast<uint64_t>(ns), std::memory_order_relaxed);"
     s=once(s,key,key+"""
-            const auto& sample=s.xc_frame;
-            if (sample.adaptive && sample.cuts) {
-                uint64_t stamps[2*xc::flow::maxCuts+2]{ts[0]};
-                const uint32_t first=3*kSlots+idx*xc::flow::maxCuts;
+            auto& sample=s.xc_frame;
+            if ((sample.adaptive || sample.probe) && sample.cuts) {
+                uint64_t stamps[2*xc::flow::fixedLimit+2]{ts[0]};
+                const uint32_t first=3*kSlots+idx*xc::flow::fixedLimit;
                 stamps[1+2*sample.cuts]=ts[1];
                 if(vkGetQueryPoolResults(g->dev->device(),g->qpool,first,2*sample.cuts,
-                    sizeof(stamps)-16,stamps+1,sizeof(uint64_t),VK_QUERY_RESULT_64_BIT)==VK_SUCCESS)
-                    xc::flow::planner.learn(sample,stamps,g->dev->properties().limits.timestampPeriod);
+                    sizeof(stamps)-16,stamps+1,sizeof(uint64_t),VK_QUERY_RESULT_64_BIT)==VK_SUCCESS) {
+                    const auto nsPerTick=g->dev->properties().limits.timestampPeriod;
+                    if(sample.adaptive) xc::flow::planner.learn(sample,stamps,nsPerTick);
+                    else sample.cost.boundaries(stamps+1,sample.cuts,nsPerTick);
+                }
             }
             if (xc::flow::collect(s.xc_frame,uint64_t(ns/1000.))) {
                 const auto& w=xc::flow::latest;
-                static const auto interval=nxrt::config_get_int("nvn","split_draws",xc::flow::defaultInterval);
+                const auto interval=sample.policy.interval;
                 if (interval<0) xc::flow::planner.observe(w,xc::flow::published);
                 if (interval>0) {
+                    const auto& c=w.cost;
+                    XC_DETAIL_I("xc2.tail","phase=%u batches=%u records=%u slow=%u lock_ns=%llu call_ns=%llu",
+                        w.phase,c.batches,c.records,c.slow,(unsigned long long)c.tailWait,(unsigned long long)c.tailSubmit);
+                    XC_DETAIL_I("xc2.submit","phase=%u interval=%lld first=%lld cap=%u tracked=%u guarded=%u cuts=%u kept=%u lock_ns=%llu call_ns=%llu measured=%u edges=%u gap_ns=%llu overlap_ns=%llu",
+                        w.phase,(long long)interval,(long long)sample.policy.first,sample.policy.cap,
+                        unsigned(sample.policy.tracked),unsigned(sample.policy.guarded),w.cuts,c.tracked,
+                        (unsigned long long)c.wait,(unsigned long long)c.submit,c.measured,c.edges,
+                        (unsigned long long)c.gap,(unsigned long long)c.overlap);
                     const auto& e=sample.edges;
                     XC_DETAIL_I("xc2.fixed","draws=%u cuts=%u ends=%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u largest=%u query=%u other=%u resume=%u,%u,%u reports=%u,%u,%u discard=%u,%u,%u",
                         sample.draws,sample.cuts,e[0],e[1],e[2],e[3],e[4],e[5],e[6],e[7],e[8],e[9],e[10],e[11],e[12],e[13],e[14],e[15],
@@ -80,9 +132,9 @@ def split_storage(s,once):
     a=s.index("    VkCommandBufferAllocateInfo ai",s.index("bool split_flush(Frame&"))
     b=s.index("    VkMemoryBarrier2 mb",a)
     s=s[:a]+"""    s->xc_parts.commit(old);
-    if(s->xc_frame.adaptive) {
+    if(s->xc_frame.adaptive || s->xc_frame.probe) {
         vkCmdWriteTimestamp(cb,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,g->qpool,partQuery+1);
-        xc::flow::planner.submitted(s->xc_frame,xc::flow::latest,xc::flow::now());
+        if(s->xc_frame.adaptive) xc::flow::planner.submitted(s->xc_frame,xc::flow::latest,xc::flow::now());
     }
     ++s->xc_frame.cuts;
 """+s[b:]
@@ -102,8 +154,8 @@ def split_storage(s,once):
         return vkBeginCommandBuffer(next,&bi)==VK_SUCCESS;
     });
     if(!cb) return false;
-    const uint32_t partQuery=3*kSlots+2*(uint32_t(s-g->slots)*xc::flow::maxCuts+s->xc_frame.cuts);
-    if(s->xc_frame.adaptive) {
+    const uint32_t partQuery=3*kSlots+2*(uint32_t(s-g->slots)*xc::flow::fixedLimit+s->xc_frame.cuts);
+    if(s->xc_frame.adaptive || s->xc_frame.probe) {
         vkCmdResetQueryPool(old,g->qpool,partQuery,2);
         vkCmdWriteTimestamp(old,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,g->qpool,partQuery);
     }
@@ -139,10 +191,9 @@ def plan(s,once):
     key='    static const int64_t n = nxrt::config_get_int("nvn", "split_draws", 0);'
     return once(s,key,"""
     if (!F || !xc::flow::current || g_split_since<1) return;
-    static const int64_t explicit_n=nxrt::config_get_int("nvn","split_draws",xc::flow::defaultInterval);
-    static const int limit=explicit_n<0 ? xc::flow::maxCuts : xc::flow::fixedLimit;
-    static const int cap=int(std::clamp<int64_t>(nxrt::config_get_int("nvn","xc_parts",limit),0,limit));
     auto& sample=*xc::flow::current;
+    const int64_t explicit_n=sample.policy.step(sample.cuts);
+    const int cap=int(explicit_n<0 ? std::min(xc::flow::maxCuts,sample.policy.cap) : sample.policy.cap);
     if(explicit_n<0 && (g_split_since<64 || int(sample.cuts)>=cap ||
         xc::ps5::in_event.load(std::memory_order_relaxed) || xc::ps5::ui_paused.load(std::memory_order_relaxed))) return;
     if(explicit_n>=0 && !xc::flow::fixedReady(explicit_n,g_split_since,sample.cuts,cap)) return;
@@ -159,7 +210,7 @@ def query_edges(s,once):
     s=once(s,"void split_maybe() {","void split_maybe(bool after_query) {")
     s=once(s,"    if (!xc_fast_state()) invalidate_bound_state();",
            "    if (after_query || !xc_fast_state()) invalidate_bound_state();")
-    key="    auto& sample=*xc::flow::current;"
+    key="    const int64_t explicit_n=sample.policy.step(sample.cuts);"
     s=once(s,key,key+"""
     if (after_query) {
         static const bool check=nxrt::config_get_bool("nvn","xc_query_edges",true);

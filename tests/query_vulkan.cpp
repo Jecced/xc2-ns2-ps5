@@ -82,13 +82,47 @@ VkRenderPass pass{};
 VkFramebuffer fb{};
 VkPipeline graphicsPipe{};
 VkCommandPool pool{};
+VkImage target{};
+VkDeviceMemory targetMemory{};
+VkImageView view{};
+constexpr VkImageSubresourceRange color{VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
 void make_pass() {
+    // 每次绘制加一。跨段仍然使用同一布局，缺失 LOAD 或 STORE 会破坏累计值。
+    constexpr auto format=VK_FORMAT_R32_SFLOAT;
+    VkFormatProperties properties{};
+    vkGetPhysicalDeviceFormatProperties(phys,format,&properties);
+    assert(properties.optimalTilingFeatures & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT);
+    VkImageCreateInfo image{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    image.imageType=VK_IMAGE_TYPE_2D; image.format=format; image.extent={8,8,1};
+    image.mipLevels=image.arrayLayers=1; image.samples=VK_SAMPLE_COUNT_1_BIT;
+    image.usage=VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    OK(vkCreateImage(d,&image,nullptr,&target));
+    VkMemoryRequirements req{};
+    vkGetImageMemoryRequirements(d,target,&req);
+    assert(req.memoryTypeBits);
+    VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    alloc.allocationSize=req.size;
+    while (!(req.memoryTypeBits & (1u<<alloc.memoryTypeIndex))) ++alloc.memoryTypeIndex;
+    OK(vkAllocateMemory(d,&alloc,nullptr,&targetMemory));
+    OK(vkBindImageMemory(d,target,targetMemory,0));
+    VkImageViewCreateInfo viTarget{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+    viTarget.image=target; viTarget.viewType=VK_IMAGE_VIEW_TYPE_2D; viTarget.format=format;
+    viTarget.subresourceRange=color;
+    OK(vkCreateImageView(d,&viTarget,nullptr,&view));
+    VkAttachmentDescription attachment{};
+    attachment.format=format; attachment.samples=VK_SAMPLE_COUNT_1_BIT;
+    attachment.loadOp=VK_ATTACHMENT_LOAD_OP_LOAD; attachment.storeOp=VK_ATTACHMENT_STORE_OP_STORE;
+    attachment.initialLayout=attachment.finalLayout=VK_IMAGE_LAYOUT_GENERAL;
+    VkAttachmentReference ref{0,VK_IMAGE_LAYOUT_GENERAL};
     VkSubpassDescription sub{};
+    sub.colorAttachmentCount=1; sub.pColorAttachments=&ref;
     sub.pipelineBindPoint=VK_PIPELINE_BIND_POINT_GRAPHICS;
     VkRenderPassCreateInfo rc{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
+    rc.attachmentCount=1; rc.pAttachments=&attachment;
     rc.subpassCount=1; rc.pSubpasses=&sub;
     OK(vkCreateRenderPass(d,&rc,nullptr,&pass));
     VkFramebufferCreateInfo fc{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+    fc.attachmentCount=1; fc.pAttachments=&view;
     fc.renderPass=pass; fc.width=fc.height=8; fc.layers=1;
     OK(vkCreateFramebuffer(d,&fc,nullptr,&fb));
     VkPipelineLayoutCreateInfo lc{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -116,6 +150,10 @@ void make_pass() {
     VkPipelineMultisampleStateCreateInfo ms{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
     ms.rasterizationSamples=VK_SAMPLE_COUNT_1_BIT;
     VkPipelineColorBlendStateCreateInfo blend{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+    VkPipelineColorBlendAttachmentState add{};
+    add.colorWriteMask=VK_COLOR_COMPONENT_R_BIT; add.blendEnable=VK_TRUE;
+    add.srcColorBlendFactor=add.dstColorBlendFactor=VK_BLEND_FACTOR_ONE;
+    blend.attachmentCount=1; blend.pAttachments=&add;
     VkGraphicsPipelineCreateInfo gc{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
     gc.layout=layout; gc.renderPass=pass; gc.stageCount=2; gc.pStages=stages;
     gc.pVertexInputState=&vi; gc.pInputAssemblyState=&ia; gc.pViewportState=&vs;
@@ -136,9 +174,18 @@ void send() {
     s.commandBufferCount=1; s.pCommandBuffers=&F->cb;
     OK(vkQueueSubmit(queue,1,&s,VK_NULL_HANDLE));
 }
-uint64_t measure(unsigned parts,unsigned draws) {
+uint64_t measure(unsigned parts,unsigned draws,bool tracked=false) {
     xc_queries.clear();
     begin();
+    VkImageMemoryBarrier init{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    init.image=target; init.subresourceRange=color;
+    init.srcQueueFamilyIndex=init.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+    init.newLayout=VK_IMAGE_LAYOUT_GENERAL; init.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
+    vkCmdPipelineBarrier(F->cb,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
+        0,0,nullptr,0,nullptr,1,&init);
+    VkClearColorValue zero{};
+    vkCmdClearColorImage(F->cb,target,VK_IMAGE_LAYOUT_GENERAL,&zero,1,&color);
+    memory_barrier(F->cb);
     vkCmdResetQueryPool(F->cb,g_occ_pool,0,1);
     vkCmdBeginQuery(F->cb,g_occ_pool,0,VK_QUERY_CONTROL_PRECISE_BIT);
     g_occ_active=0;
@@ -154,7 +201,13 @@ uint64_t measure(unsigned parts,unsigned draws) {
         xc_queries.pause(F->cb);
         send();
         begin();
-        memory_barrier(F->cb);
+        if (xc::flow::keepWrites(tracked,true,true,true,false,false)) {
+            VkMemoryBarrier m{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+            m.srcAccessMask=VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+            m.dstAccessMask=VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT|VK_ACCESS_COLOR_ATTACHMENT_READ_BIT;
+            vkCmdPipelineBarrier(F->cb,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,0,1,&m,0,nullptr,0,nullptr);
+        } else memory_barrier(F->cb);
         xc_queries.resume(F->cb);
     }
     xc_queries.end(F->cb,0);
@@ -165,8 +218,21 @@ uint64_t measure(unsigned parts,unsigned draws) {
         xc_queries.sum(0,0,stamp-1,false);
         xc_queries.sum(0,0,stamp,false);
     }
+    gfx::Buffer pixels{};
+    constexpr unsigned bytes=64*sizeof(float);
+    OK(host.create_buffer(bytes,VK_BUFFER_USAGE_TRANSFER_DST_BIT,gfx::MemoryUse::GpuOnly,&pixels,"pixels"));
+    VkBufferImageCopy copy{};
+    copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};
+    copy.imageExtent={8,8,1};
+    memory_barrier(F->cb);
+    vkCmdCopyImageToBuffer(F->cb,target,VK_IMAGE_LAYOUT_GENERAL,pixels.buffer,1,&copy);
     send();
     OK(vkQueueWaitIdle(queue));
+    void* values=nullptr;
+    OK(vkMapMemory(d,pixels.memory,0,bytes,0,&values));
+    for (unsigned i=0;i<64;++i) assert(static_cast<float*>(values)[i]==float(parts*draws));
+    vkUnmapMemory(d,pixels.memory);
+    host.destroy_buffer(pixels);
     uint64_t answer=0;
     if(parts==1) {
         OK(vkGetQueryPoolResults(d,g_occ_pool,0,1,8,&answer,8,VK_QUERY_RESULT_64_BIT|VK_QUERY_RESULT_WAIT_BIT));
@@ -243,6 +309,7 @@ int main() {
     const auto base=measure(1,4000);
     const auto split=measure(10,400);
     assert(base==256000 && split==base);
+    assert(measure(10,400,true)==base && measure(5,800,true)==base);
     assert(measure(17,1)==1088 && measure(2,0)==0);
     carry();
     std::puts("4000 draws: 256000 samples, 10 x 400: 256000. Max/empty/64-bit carry passed.");
@@ -252,6 +319,9 @@ int main() {
     vkDestroyPipeline(d,graphicsPipe,nullptr);
     vkDestroyPipelineLayout(d,layout,nullptr);
     vkDestroyFramebuffer(d,fb,nullptr);
+    vkDestroyImageView(d,view,nullptr);
+    vkDestroyImage(d,target,nullptr);
+    vkFreeMemory(d,targetMemory,nullptr);
     vkDestroyRenderPass(d,pass,nullptr);
     vkDestroyDevice(d,nullptr);
     vkDestroyInstance(instance,nullptr);

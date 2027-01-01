@@ -3,10 +3,29 @@
 
 
 def gpu(s,once):
+    # 与普通批提交分开计时。锁等待和驱动调用均统计在分段回放之内。
+    key="""        std::lock_guard<std::mutex> lk(g->dev->queue_mutex());
+        r = vkQueueSubmit2(g->dev->queue(), 1, &si, VK_NULL_HANDLE);"""
+    s=once(s,key,"""        using Clock=std::chrono::steady_clock;
+        const auto enter=Clock::now();
+        std::unique_lock<std::mutex> lk(g->dev->queue_mutex());
+        const auto locked=Clock::now();
+        r = vkQueueSubmit2(g->dev->queue(), 1, &si, VK_NULL_HANDLE);
+        const auto submitted=Clock::now();
+        lk.unlock();
+        s->xc_frame.cost.wait+=std::chrono::duration_cast<std::chrono::nanoseconds>(locked-enter).count();
+        s->xc_frame.cost.submit+=std::chrono::duration_cast<std::chrono::nanoseconds>(submitted-locked).count();""")
+    a=s.index("    VkMemoryBarrier2 mb",s.index("bool split_flush(Frame& f) {"))
+    b=s.index("    s->cb = cb;",a)
+    assert "vkCmdPipelineBarrier2(cb, &di);" in s[a:b]
+    s=s[:a]+"""    if (s->xc_frame.keep) ++s->xc_frame.cost.tracked;
+    else memory_barrier(cb);
+"""+s[b:]
     # 新缓冲已成功申请并开始录制，才能结束旧缓冲的查询。
     key="bool split_flush(Frame& f) {"
     s=once(s,key,"void xc_query_pause(VkCommandBuffer);\nvoid xc_query_resume(VkCommandBuffer);\n"+key)
-    key="    if(vkEndCommandBuffer(old)!=VK_SUCCESS)"
+    # 将旧缓冲的末尾时间戳放在查询暂停之后。
+    key="    if(s->xc_frame.adaptive || s->xc_frame.probe) {\n        vkCmdResetQueryPool(old"
     s=once(s,key,"    xc_query_pause(old);\n"+key)
     key="    s->cb = cb;\n    f.cb = cb;"
     return once(s,key,"    xc_query_resume(cb);\n"+key)
@@ -17,13 +36,13 @@ def replay(s,once):
     # 避免从准备绘制的中间切走，例如提前深度通道、间接绘制或四边形展开。
     key="void run_list(const CmdList& list, int depth) {"
     s=once(s,key,"""inline void xc_after_draw() {
-    static const auto interval=nxrt::config_get_int("nvn","split_draws",xc::flow::defaultInterval);
-    if (interval<=0 || g_split_since<uint64_t(interval) || !xc::flow::current) return;
+    if (!xc::flow::current || xc::flow::current->policy.guarded) return;
+    const auto& sample=*xc::flow::current;
+    const auto interval=sample.policy.step(sample.cuts);
+    if (interval<=0 || g_split_since<uint64_t(interval)) return;
     static const bool force=nxrt::config_get_bool("nvn","xc_query_parts",true) &&
         nxrt::config_get_bool("nvn","xc_exact_parts",true);
-    static const auto cap=unsigned(std::clamp<int64_t>(nxrt::config_get_int("nvn","xc_parts",
-        xc::flow::fixedLimit),0,xc::flow::fixedLimit));
-    if (!force || xc::flow::current->cuts>=cap || g_trace || g_xfb_active || g_dbg_depth ||
+    if (!force || sample.cuts>=sample.policy.cap || g_trace || g_xfb_active || g_dbg_depth ||
         mirror_capture_on() || g_xc_scene_copy.pending) return;
     if (P.open) end_pass(true);
     else split_maybe(true);
@@ -38,8 +57,13 @@ def replay(s,once):
     key="    flush_pending_reports();\n    RsScope rs_split(kRsSplit);"
     s=once(s,key,"""    if (P.open) return;
     if ((g_occ_active>=0 || g_cw[0].active>=0 || g_cw[1].active>=0) &&
-        (explicit_n<=0 || !xc_queries.ready())) { ++sample.queryWaits; return; }
+        (explicit_n<=0 || sample.policy.guarded || !xc_queries.ready())) { ++sample.queryWaits; return; }
+    sample.keep=xc::flow::keepWrites(sample.policy.tracked && explicit_n>0,!after_query,
+        g_tracked,!g_pending.empty(),g_pending_write_mem,mirror_capture_on());
 """+key)
+    # 同一队列上的依赖跟踪跨命令缓冲保留。切换布局、下次附件冲突或非绘制操作时沿用原屏障。
+    key="    g_pending.clear();        // the barrier that starts the new part covers these writes"
+    s=once(s,key,"    if (!sample.keep) g_pending.clear();")
     key="void replay_begin_submit(Frame& f) {"
     s=once(s,key,"""void xc_query_pause(VkCommandBuffer cb) { xc_queries.pause(cb); }
 void xc_query_resume(VkCommandBuffer cb) { xc_queries.resume(cb); }

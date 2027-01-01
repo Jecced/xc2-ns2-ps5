@@ -12,7 +12,7 @@ inline uint64_t now() {
 }
 // 记录归属提交的时间和尺寸。GPU 查询在同一槽下一次使用时才返回。
 inline constexpr unsigned maxCuts=6;
-// 固定间隔不消耗分段计时查询，单独限制命令缓冲池的增长。
+// 固定间隔按需抽样计时，单独限制命令缓冲池的增长。
 inline constexpr unsigned fixedLimit=16;
 inline constexpr int defaultInterval=400;
 // 动态偏移是 32 位，超大偏移和整段绑定保留静态基址。
@@ -29,6 +29,49 @@ template<class List> unsigned offsetSlot(const List& bindings,unsigned binding,u
 inline constexpr bool fixedReady(int64_t interval,uint64_t since,unsigned cuts,unsigned cap) {
     return interval>0 && since>=uint64_t(interval) && cuts<std::min(cap,fixedLimit);
 }
+struct SplitCost {
+    uint64_t wait{},submit{},gap{},overlap{};
+    unsigned measured{},tracked{},edges{};
+    uint64_t tailWait{},tailSubmit{};
+    unsigned batches{},records{},slow{};
+    void tail(unsigned count,uint64_t lockNs,uint64_t driverNs) {
+        ++batches; records+=count;
+        tailWait+=lockNs; tailSubmit+=driverNs;
+        slow+=driverNs>=1000000;
+    }
+    void boundaries(const uint64_t* pairs,unsigned n,double ns) {
+        if (!n || n>fixedLimit || !(ns>0)) return;
+        double pos=0,neg=0;
+        for (unsigned i=0;i<n;++i) {
+            const auto a=pairs[2*i],b=pairs[2*i+1];
+            if (b>=a) pos+=double(b-a)*ns;
+            else neg+=double(a-b)*ns;
+        }
+        // 回绕或超长停顿不作为有效的间隙读数。
+        if (!(pos+neg<1000000000.)) return;
+        gap=uint64_t(pos+.5); overlap=uint64_t(neg+.5);
+        measured=1; edges=n;
+    }
+    void add(const SplitCost& c) {
+        wait+=c.wait; submit+=c.submit; gap+=c.gap; overlap+=c.overlap;
+        measured+=c.measured; tracked+=c.tracked; edges+=c.edges;
+        tailWait+=c.tailWait; tailSubmit+=c.tailSubmit;
+        batches+=c.batches; records+=c.records; slow+=c.slow;
+    }
+};
+struct Policy {
+    int64_t interval{};
+    bool tracked{},guarded{};
+    unsigned phase{};
+    unsigned cap=fixedLimit;
+    int64_t first{};
+    int64_t step(unsigned cuts) const {
+        return !cuts && first>0 && interval>0 ? first : interval;
+    }
+};
+inline bool keepWrites(bool enabled,bool pass,bool tracked,bool pending,bool transfer,bool mirror) {
+    return enabled && pass && tracked && pending && !transfer && !mirror;
+}
 struct Sample {
     uint64_t serial{},begin{},extent{};
     uint32_t replay{},draws{},cuts{},early{},saved{},barriers{};
@@ -37,14 +80,20 @@ struct Sample {
     bool adaptive{};
     uint32_t queryWaits{},otherWaits{},largest{};
     uint32_t continued[3]{},reported[3]{},discarded[3]{};
+    Policy policy{};
+    SplitCost cost{};
+    bool probe{},keep{};
 };
 struct Window {
     unsigned n{},cuts{},early{},saved{},barriers{};
     uint64_t gpu{},replay{},draws{},extent{},first{},last{};
+    SplitCost cost{};
+    unsigned phase{};
     bool take(const Sample& s,uint64_t us) {
         if (!s.serial || !s.extent || !us || !s.replay || s.draws<150 ||
             us>80000 || s.replay>80000) { *this={}; return false; }
-        if (n==30 || extent!=s.extent || last>=s.serial) *this={};
+        if (n==30 || extent!=s.extent || last>=s.serial || phase!=s.policy.phase) *this={};
+        phase=s.policy.phase; cost.add(s.cost);
         if (!n) first=s.serial;
         last=s.serial; extent=s.extent;
         gpu+=us; replay+=s.replay; draws+=s.draws;

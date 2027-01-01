@@ -30,8 +30,9 @@ def apply(path, s, once):
         s = once(s, "    bool timed = false;", """    uint64_t xc_start_id{};
     bool xc_prologue{};
     bool timed = false;""")
-        s = once(s, "qi.queryCount = kSlots * 2;", "qi.queryCount = kSlots * (3+2*xc::flow::maxCuts);")
-        s = once(s, "    s.pro_cur = c;", """    if (s.xc_start_id && !s.xc_prologue) {
+        s = once(s, "qi.queryCount = kSlots * 2;", "qi.queryCount = kSlots * (3+2*xc::flow::fixedLimit);")
+        # 后续分段才首次上传时，整帧起点仍是第一段主缓冲，不能用较晚的上传覆盖。
+        s = once(s, "    s.pro_cur = c;", """    if (s.xc_start_id && !s.xc_prologue && !s.xc_parts.used) {
         const auto q=uint32_t(2*kSlots+(&s-g->slots));
         vkCmdResetQueryPool(c,g->qpool,q,1);
         vkCmdWriteTimestamp(c,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,g->qpool,q);

@@ -30,8 +30,12 @@ def submit(s, once):
         nxrt::hitch_phase_add(nxrt::kHpRenderLockWait,locked-tl);
         const auto begun=std::chrono::steady_clock::now();
         r = vkQueueSubmit2(g->dev->queue(), 1, &si, VK_NULL_HANDLE);
+        const auto spent=std::chrono::steady_clock::now()-begun;
+        // 带时间线信号的尾提交只记到批次最后一项，不能与中间分段重复统计。
+        g->batch.back()->xc_frame.cost.tail(unsigned(g->batch.size()),
+            std::chrono::duration_cast<std::chrono::nanoseconds>(begun-xc_lock_begin).count(),
+            std::chrono::duration_cast<std::chrono::nanoseconds>(spent).count());
         if(g->xc_submit.automatic) {
-            const auto spent=std::chrono::steady_clock::now()-begun;
             g->xc_submit.submitted(unsigned(g->batch.size()),
                 unsigned(std::chrono::duration_cast<std::chrono::microseconds>(begun-xc_lock_begin).count()),
                 unsigned(std::chrono::duration_cast<std::chrono::microseconds>(spent).count()));

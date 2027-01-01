@@ -3,6 +3,17 @@
 #include <cassert>
 using namespace xc::flow;
 static void samples() {
+    SplitCost cost;
+    uint64_t stamps[]{100,200,350,340,500,500};
+    cost.boundaries(stamps,3,2.5);
+    assert(cost.gap==250 && cost.overlap==25 && cost.edges==3 && cost.measured==1);
+    SplitCost invalid;
+    uint64_t wrap[]{UINT64_MAX,4};
+    invalid.boundaries(wrap,1,1);
+    invalid.boundaries(stamps,17,1);
+    assert(!invalid.measured);
+    for (unsigned i=0;i<64;++i)
+        assert(keepWrites(i&1,i&2,i&4,i&8,i&16,i&32)==(i==15));
     Sample s{1,100,720,14000,5100};
     for (unsigned i=0;i<29;++i) {assert(!collect(s,8000));++s.serial;}
     s.extent=1440;
@@ -12,6 +23,14 @@ static void samples() {
     assert(!collect(s,12000) && !collect(s,12000) && history.n==1);
     s.draws=12;
     assert(!collect(s,7000) && !history.n);
+    cost.tail(2,1024,999999);
+    cost.tail(1,512,1000000);
+    s.draws=4000; s.cost=cost;
+    assert(!collect(s,7000));
+    ++s.serial; ++s.policy.phase;
+    assert(!collect(s,7000) && history.n==1 && history.cost.gap==250);
+    assert(history.cost.slow==1 && history.cost.records==3 && history.cost.batches==2);
+    assert(history.cost.tailWait==1536 && history.cost.tailSubmit==1999999);
 }
 static void adaptive() {
     Window w{30,0,0,0,0,450000,420000,120000,1440,1,30};
@@ -51,6 +70,12 @@ static void jobs();
 int main() { samples(); parts(); plan(); adaptive(); check_lead(); costs(); jobs(); }
 
 static void parts() {
+    Policy fixed{400,true,false,0,2,3200};
+    assert(fixed.step(0)==3200 && fixed.step(1)==400 && !fixedReady(fixed.step(2),401,2,fixed.cap));
+    fixed.interval=0;
+    assert(fixed.step(0)==0);
+    fixed.interval=-1;
+    assert(fixed.step(0)==-1);
     static_assert(dynamicOffset(256,128)==256 && dynamicOffset(256,UINT64_MAX)==0);
     static_assert(dynamicOffset(uint64_t(UINT32_MAX)+1,64)==0);
     struct Binding { unsigned binding,descriptorType; };
