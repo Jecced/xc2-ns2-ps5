@@ -23,13 +23,20 @@ mkdir -p "$w/port/stb"
 cp "$stb" "$w/port/stb/stb_image.h"
 python3 -B engine/temporal_shader.py "$w/port/xc2/third_party/fefw-recomp/runtime"
 python3 -B engine/prepare_fsr.py "$SW_SOURCE" "$w/port/ffx"
+[[ ${XC_PS5_HOT_LTO:-0} =~ ^[01]$ ]] || { echo 'XC_PS5_HOT_LTO 仅接受 0 或 1' >&2; exit 2; }
 cmake -S . -B "$w/bin" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/ps5.cmake" \
     -DVK_INCLUDE="$vk" -DMIHAWK_ROOT="$mh" -DXC_MEDIA_ROOT="$w/media" \
-    -DXC_ENGINE_SOURCE="$w/port" -DCMAKE_BUILD_TYPE=Release
+    -DXC_ENGINE_SOURCE="$w/port" -DXC_PS5_HOT_LTO="${XC_PS5_HOT_LTO:-0}" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$w/bin" --parallel "${JOBS:-8}"
 cd "$w/bin"
 archives=(engine/libxc_engine.a engine/libxc_dav1d.a engine/libxc_vorbis.a libxc_runtime.a libxc_framegen.a)
-"$bin/ld.lld" -r --wrap=fopen --wrap=lstat --whole-archive "${archives[@]}" --no-whole-archive -o joined.o
+# PS5 使用模拟 TLS，ThinLTO 的代码生成阶段也必须沿用该模式。
+backend=()
+if [[ ${XC_PS5_HOT_LTO:-0} == 1 ]]; then backend+=(--mllvm=-emulated-tls); fi
+"$bin/ld.lld" -r "${backend[@]}" --wrap=fopen --wrap=lstat --whole-archive "${archives[@]}" --no-whole-archive -o joined.o
+if [[ ${XC_PS5_HOT_LTO:-0} == 1 ]]; then
+    llvm-readelf-18 -sW joined.o | awk '$4=="TLS"{bad=1} END{exit bad}'
+fi
 "$bin/llvm-nm" -Cu joined.o > external.txt
 "$bin/llvm-nm" -C --defined-only joined.o > defined.txt
 if grep -E ' (nxrt::|xc::|xc2::|xc2_|nxmod_|swls::|vk[A-Z]|SDL_|__real_|dav1d_|vorbis_|ogg_)' external.txt; then

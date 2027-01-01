@@ -30,6 +30,13 @@ endforeach()
 set_property(SOURCE ${nvn_hot} APPEND PROPERTY COMPILE_OPTIONS -O3 -mtune=znver2)
 set_property(SOURCE "${E}/src/gfx/nvn/nvn_pipeline.cpp" APPEND PROPERTY COMPILE_OPTIONS -msse4.2)
 set_property(SOURCE "${E}/src/core/dispatch.cpp" APPEND PROPERTY COMPILE_OPTIONS -O3 -mtune=znver2)
+option(XC_PS5_HOT_LTO "仅对 NVN、调度和内核热路径使用 Zen 2 和 ThinLTO" OFF)
+if(XC_PS5_HOT_LTO)
+  foreach(unit IN ITEMS kernel_sync svc svc_thread thread handles time)
+    set_property(SOURCE "${E}/src/kernel/${unit}.cpp" APPEND PROPERTY COMPILE_OPTIONS -O3 -march=znver2 -flto=thin)
+  endforeach()
+  set_property(SOURCE ${nvn_hot} "${E}/src/core/dispatch.cpp" APPEND PROPERTY COMPILE_OPTIONS -march=znver2 -flto=thin)
+endif()
 # 使用上游模块表接口，私有模块由最终宿主注册。
 set_source_files_properties("${U}/xc2/src/xc2_boot.cpp" PROPERTIES COMPILE_DEFINITIONS XC2_RT_DLL=1)
 # audren 的断言带有 __FILE__，避免本机构建根目录进入目标文件。

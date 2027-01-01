@@ -14,6 +14,17 @@ inline constexpr unsigned maxNativeWorkers=7;
 // 主机有八个常驻堆，给另外两个并行的着色器任务留出余量。
 inline constexpr unsigned titleWorkers=6;
 
+// 3.0.1 的前 45 片只含主模块。第 45 号分片开始混入 SDK，
+// 对它启用 O2 会生成运行时链接器不接收的 COMDAT 分组。
+constexpr Codegen unit_codegen(size_t index) {
+#if XC_MAIN_O2
+    return index<45 ? Codegen::optimized : Codegen::standard;
+#else
+    (void)index;
+    return Codegen::standard;
+#endif
+}
+
 // 只在创建空队列时降并发。已经交给编译器的工作不能静默重试。
 template<class Open>
 unsigned open_native_workers(unsigned count,Open start) {
@@ -66,8 +77,8 @@ public:
             std::vector<char> object;
             bool hit=false;
             const auto path=root+"/part-"+std::to_string(id)+(products?".nxobj":".trial");
-            if(!(products && products->fresh ? fresh_cpp20(path,prefix+code,object,error) :
-                 cached_cpp20(path,prefix+code,object,error,hit)))
+            if(!(products && products->fresh ? fresh_cpp20(path,prefix+code,object,error,unit_codegen(id)) :
+                 cached_cpp20(path,prefix+code,object,error,hit,unit_codegen(id))))
                 throw std::runtime_error("compilation failed: "+error.substr(0,800));
             return Result{std::move(object),hit};
         };

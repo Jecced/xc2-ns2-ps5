@@ -47,7 +47,7 @@ echo '#include <nxrecomp/cxx.h>' > prefix.cpp
     -fno-exceptions -fno-rtti -E -P -I"$nx" prefix.cpp -o headers-raw.cpp
 python3 -B "$here/prepare_headers.py" headers-raw.cpp headers.cpp
 llvm-objcopy-18 -I binary -O elf64-x86-64 --rename-section .data=.rodata,alloc,load,readonly,data,contents headers.cpp headers.o
-flags=(-std=c++20 -O2 -ffunction-sections -fdata-sections -fvisibility=hidden -I. -Ilinker -I"$here" -I"$root/engine"
+flags=(-std=c++20 -O2 "-DXC_MAIN_O2=${XC_MAIN_O2:-0}" -ffunction-sections -fdata-sections -fvisibility=hidden -I. -Ilinker -I"$here" -I"$root/engine"
        -I"$xc/xc2/src" -I"$rt/src/gfx/nvn" -I"$rt/include" -I"$nx" -Ireference/tools/gen_cpp
        -I"$sw/build/s9-cpp/deps/capstone-5.0.9/src/include" -I"$xc/third_party/miniz"
        -I"$engine/port/ps5base/third_party/zstd/lib" -Iadapted -I"$deps/ampere" -I"$m" -I"$sw/.deps/ps5/shaderc/include"

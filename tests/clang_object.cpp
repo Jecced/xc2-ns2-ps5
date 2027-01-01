@@ -61,7 +61,18 @@ int main() {
     bool hit=false;
     assert(cached(file,source,b,error,hit) && !hit && a==b);
     assert(cached_cpp20(file,source,b,error,hit) && !hit && a!=b);
+#if XC_MAIN_O2
+    static_assert(unit_codegen(0)==Codegen::optimized && unit_codegen(44)==Codegen::optimized);
+#else
+    static_assert(unit_codegen(0)==Codegen::standard && unit_codegen(44)==Codegen::standard);
+#endif
+    static_assert(unit_codegen(45)==Codegen::standard && unit_codegen(96)==Codegen::standard);
     auto prior=b;
+    assert(cached_cpp20(file,source,b,error,hit,Codegen::optimized) && !hit);
+    auto optimized=b;
+    assert(cached_cpp20(file,source,b,error,hit,Codegen::optimized) && hit && b==optimized);
+    assert(fresh_cpp20(file,source,b,error,Codegen::optimized) && b==optimized);
+    assert(cached_cpp20(file,source,b,error,hit) && !hit && b==prior);
     assert(cached_cpp20(file,source,b,error,hit) && hit && b==prior);
     assert(cached(file,source,b,error,hit) && !hit && a==b);
     assert(!unlink(file.c_str()));

@@ -32,6 +32,7 @@ fi
 # 与主机程序使用相同版本的编译器库和 PS5 目标，先在本地验证。
 libs=(-Wl,--start-group "$host"/lib/libclang*.a "$host"/lib/libLLVM*.a -Wl,--end-group)
 read -ra system <<<"$("$host/bin/llvm-config" --link-static --system-libs support)"
-clang++-18 -std=c++20 -I"$here" -fuse-ld=lld "$root/tests/clang_object.cpp" clang-host.o \
+[[ ${XC_MAIN_O2:-0} =~ ^[01]$ ]] || { echo 'XC_MAIN_O2 仅接受 0 或 1' >&2; exit 2; }
+clang++-18 -std=c++20 "-DXC_MAIN_O2=${XC_MAIN_O2:-0}" -I"$here" -fuse-ld=lld "$root/tests/clang_object.cpp" clang-host.o \
     "${libs[@]}" "${system[@]}" -pthread -o test-compiler
 ./test-compiler

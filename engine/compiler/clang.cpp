@@ -10,7 +10,7 @@
 #include <mutex>
 
 namespace xc::compiler {
-static bool compile_unit(const std::string& code,std::vector<char>& out,std::string& why,bool cpp) {
+static bool compile_unit(const std::string& code,std::vector<char>& out,std::string& why,bool cpp,Codegen mode=Codegen::standard) {
     out.clear();
     why.clear();
     if (code.empty() || code.size()>32*1024*1024 || code.find('\0')!=code.npos) {
@@ -33,7 +33,7 @@ static bool compile_unit(const std::string& code,std::vector<char>& out,std::str
         "-mrelocation-model","pic","-pic-level","2","-ffunction-sections","-fdata-sections",
         "-fno-plt","-funwind-tables=2","-femulated-tls","-fvisibility=hidden",
         "-fdenormal-fp-math=ieee","-fgnuc-version=4.2.1","-fdeclspec",cpp?"-std=c++20":"-std=gnu11",
-        "-O1","-Wno-unused-label","-ferror-limit","5","-x",cpp?"c++":"c",cpp?"/xc/unit.cpp":"/xc/unit.c"};
+        mode==Codegen::optimized?"-O2":"-O1","-Wno-unused-label","-ferror-limit","5","-x",cpp?"c++":"c",cpp?"/xc/unit.cpp":"/xc/unit.c"};
     // 来宾整数加减乘按位宽回绕，避免优化器将跨越有符号边界的路径当作不可达。
     if(cpp) args.push_back("-fwrapv");
     if (!clang::CompilerInvocation::CreateFromArgs(*opts,args,cc.getDiagnostics())) return false;
@@ -99,17 +99,19 @@ bool load(const std::string& path,const Hash& key,std::vector<char>& out) {
         out[16]==1 && !out[17] && out[18]==62 && !out[19] && header.content==digest(out);
 }
 }
-static bool cached_unit(const std::string& path,const std::string& code,std::vector<char>& out,std::string& why,bool& hit,bool cpp,bool fresh=false) {
+static bool cached_unit(const std::string& path,const std::string& code,std::vector<char>& out,std::string& why,bool& hit,bool cpp,bool fresh=false,Codegen mode=Codegen::standard) {
     hit=false;
     why.clear();
     out.clear();
     llvm::SHA256 h;
     h.update(llvm::StringRef(cpp?"xc2-trial-x64-ps5-cpp20-v2-wrap-" LLVM_VERSION_STRING:
                                   "xc2-trial-x64-ps5-v1-" LLVM_VERSION_STRING));
+    // 标准档沿用原键，只让真正切换了优化等级的对象失效。
+    if(mode==Codegen::optimized) h.update(llvm::StringRef("opt2-v1:"));
     h.update(llvm::StringRef(code));
     const auto key=h.final();
     if(!fresh && load(path,key,out)) {hit=true; return true;}
-    if(!compile_unit(code,out,why,cpp)) return false;
+    if(!compile_unit(code,out,why,cpp,mode)) return false;
     const Header head{key,digest(out)};
     std::string tmp=path+".part.XXXXXX";
     int fd=mkstemp(tmp.data());
@@ -127,11 +129,11 @@ static bool cached_unit(const std::string& path,const std::string& code,std::vec
 bool cached(const std::string& path,const std::string& code,std::vector<char>& out,std::string& why,bool& hit) {
     return cached_unit(path,code,out,why,hit,false);
 }
-bool cached_cpp20(const std::string& path,const std::string& code,std::vector<char>& out,std::string& why,bool& hit) {
-    return cached_unit(path,code,out,why,hit,true);
+bool cached_cpp20(const std::string& path,const std::string& code,std::vector<char>& out,std::string& why,bool& hit,Codegen mode) {
+    return cached_unit(path,code,out,why,hit,true,false,mode);
 }
-bool fresh_cpp20(const std::string& path,const std::string& code,std::vector<char>& out,std::string& why) {
+bool fresh_cpp20(const std::string& path,const std::string& code,std::vector<char>& out,std::string& why,Codegen mode) {
     bool hit=false;
-    return cached_unit(path,code,out,why,hit,true,true);
+    return cached_unit(path,code,out,why,hit,true,true,mode);
 }
 }

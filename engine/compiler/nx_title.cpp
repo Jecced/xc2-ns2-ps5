@@ -107,7 +107,13 @@ struct Title {
         }
         const size_t n=uintptr_t(_binary_headers_cpp_end)-uintptr_t(_binary_headers_cpp_start);
         if(!n || n>(8u<<20)) return false;
-        const auto report=self.program.prepare(self.directory,std::string(_binary_headers_cpp_start,n),XC2_BUILD_STAMP,
+        // CPU 对象按编译选项隔离，图形缓存仍走原路径。切回标准版时可直接复用旧对象。
+        auto cpu_dir=self.directory;
+#if XC_MAIN_O2
+        NativeCache::ensure_directory(cpu_dir);
+        cpu_dir+="/main-o2";
+#endif
+        const auto report=self.program.prepare(cpu_dir,std::string(_binary_headers_cpp_start,n),XC2_BUILD_STAMP,
             nx::engine_exports(),{owner,allocate,release},progress,stop,titleWorkers,seal,&self.inputsReady);
         NXLOG_I("program","functions=%zu resume=%zu image=%zu hits=%u/%u direct=%d repaired=%d "
                 "read_ms=%.0f prepare_ms=%.0f link_ms=%.0f bind_ms=%.0f",

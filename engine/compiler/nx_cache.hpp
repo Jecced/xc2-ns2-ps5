@@ -40,6 +40,12 @@ class NativeCache {
         return products.digest()==releaseObjects;
     }
 public:
+    static void ensure_directory(const std::string& directory) {
+        struct stat st{};
+        if(directory.empty() || (mkdir(directory.c_str(),0700) && errno!=EEXIST) ||
+            lstat(directory.c_str(),&st) || !S_ISDIR(st.st_mode) || !cache::Directory(directory))
+            throw std::runtime_error("cannot open native cache directory");
+    }
     static constexpr unsigned count=releaseUnits+std::size(boot::profiles);
     unsigned hits=0;
     bool direct=false;
@@ -49,10 +55,7 @@ public:
                  std::atomic<unsigned>& progress,const std::atomic<unsigned>& stop,unsigned workers,
                  std::atomic<bool>* inputsReady=nullptr) {
         if(!objects.empty() || !same_modules(raw)) throw std::runtime_error("invalid program input");
-        struct stat st{};
-        if(directory.empty() || (mkdir(directory.c_str(),0700) && errno!=EEXIST) ||
-            lstat(directory.c_str(),&st) || !S_ISDIR(st.st_mode) || !cache::Directory(directory))
-            throw std::runtime_error("cannot open native cache directory");
+        ensure_directory(directory);
         // 后续 CPU 工作只访问已验证的内存映像和独立对象文件。
         if(inputsReady && !stop) inputsReady->store(true);
         {
