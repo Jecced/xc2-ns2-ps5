@@ -30,7 +30,7 @@ def apply(path, s, once):
         s = once(s, "    bool timed = false;", """    uint64_t xc_start_id{};
     bool xc_prologue{};
     bool timed = false;""")
-        s = once(s, "qi.queryCount = kSlots * 2;", "qi.queryCount = kSlots * 3;")
+        s = once(s, "qi.queryCount = kSlots * 2;", "qi.queryCount = kSlots * (3+2*xc::flow::maxCuts);")
         s = once(s, "    s.pro_cur = c;", """    if (s.xc_start_id && !s.xc_prologue) {
         const auto q=uint32_t(2*kSlots+(&s-g->slots));
         vkCmdResetQueryPool(c,g->qpool,q,1);

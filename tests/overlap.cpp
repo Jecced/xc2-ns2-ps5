@@ -13,12 +13,42 @@ static void samples() {
     s.draws=12;
     assert(!collect(s,7000) && !history.n);
 }
+static void adaptive() {
+    Window w{30,0,0,0,0,450000,420000,120000,1440,1,30};
+    Planner p;
+    Sample s{31,2000,1440,14000,128};
+    p.observe(w,1000);
+    assert(p.ready(s,2000) && !p.ready(s,1501000));
+    assert(!p.decide(w,s,2000));
+    s.draws=800;
+    assert(p.decide(w,s,2000));
+    p.submitted(s,w,2000); ++s.cuts;
+    assert(s.queuedUntil==5000 && s.edges[0]==800);
+    s.draws=1100;
+    assert(!p.decide(w,s,3499) && p.decide(w,s,3500));
+    s.adaptive=true;
+    uint64_t stamps[]={0,1600000,2000000,3500000};
+    p.learn(s,stamps,1.);
+    assert(p.estimate(0,640,w)==1280 && p.estimate(896,1024,w)==640);
+    s.draws=3600;
+    assert(!p.decide(w,s,6000));
+    s.draws=2500; s.cuts=maxCuts;
+    assert(!p.decide(w,s,6000));
+    w.last+=30; w.gpu=390000;
+    p.observe(w,40000); assert(p.enabled);
+    w.last+=30; w.extent=1080;
+    p.observe(w,80000);
+    assert(!p.enabled && !p.ready(s,80001) && !p.cost[0]);
+    p.learn(s,stamps,1.); assert(!p.cost[0]);
+    w.last+=30; w.gpu=480000; w.replay=520000;
+    p.observe(w,120000); assert(!p.enabled);
+}
 static void parts();
 static void plan();
 static void check_lead();
 static void costs();
 static void jobs();
-int main() { samples(); parts(); plan(); check_lead(); costs(); jobs(); }
+int main() { samples(); parts(); plan(); adaptive(); check_lead(); costs(); jobs(); }
 
 static void parts() {
     Parts<int> slots[72];
@@ -27,11 +57,10 @@ static void parts() {
         auto& p=slots[i%72]; p.reset();
         auto alloc=[&]{return ++allocated;};
         auto ok=[](int){return true;};
-        assert(p.prepare(alloc,ok)); p.commit(-1);
-        assert(p.prepare(alloc,ok)); p.commit(-2);
+        for (unsigned j=0;j<maxCuts;++j) { assert(p.prepare(alloc,ok)); p.commit(-1); }
         assert(!p.prepare(alloc,ok));
     }
-    assert(allocated==144);
+    assert(allocated==72*maxCuts);
     Parts<int> p;
     assert(!p.prepare([]{return 0;},[](int){return true;}));
     assert(!p.prepare([]{return 9;},[](int){return false;}));

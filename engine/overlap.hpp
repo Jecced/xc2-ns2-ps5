@@ -3,6 +3,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <algorithm>
 
 namespace xc::flow {
 inline uint64_t now() {
@@ -10,9 +11,13 @@ inline uint64_t now() {
         std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 // 记录归属提交的时间和尺寸。GPU 查询在同一槽下一次使用时才返回。
+inline constexpr unsigned maxCuts=6;
 struct Sample {
     uint64_t serial{},begin{},extent{};
     uint32_t replay{},draws{},cuts{},early{},saved{},barriers{};
+    unsigned edges[maxCuts]{};
+    uint64_t queuedUntil{};
+    bool adaptive{};
 };
 struct Window {
     unsigned n{},cuts{},early{},saved{},barriers{};
@@ -61,9 +66,9 @@ inline bool collect(const Sample& s,uint64_t us) {
 }
 
 namespace xc::flow {
-// 每个槽位只有一个活动缓冲，最多两次切换。池复位后原地轮转，不丢失句柄。
+// 每个槽位只有一个活动缓冲。池复位后原地轮转，不丢失句柄。
 template<class Handle> struct Parts {
-    static constexpr unsigned limit=2;
+    static constexpr unsigned limit=maxCuts;
     Handle spare[limit]{};
     unsigned used{};
     template<class Allocate,class Begin>
@@ -92,6 +97,66 @@ inline unsigned cutAfter(const Window& w,const Sample& s,uint64_t age,int cap) {
     if (s.cuts && !twice) return 0;
     return twice ? (s.cuts ? draws/3 : draws/4) : draws*2/5;
 }
+
+// 仅渲染线程使用。槽回收时按绘制位置更新耗时估计，不读取正在执行的查询。
+struct Planner {
+    static constexpr unsigned width=64, count=256;
+    float cost[count]{};
+    uint64_t extent{},last{},updated{};
+    bool enabled{};
+    void observe(const Window& w,uint64_t t) {
+        if (w.n!=30 || !w.extent) { *this={}; return; }
+        if (extent!=w.extent || t-updated>=1500000 || w.last<=last) *this={};
+        extent=w.extent; last=w.last; updated=t;
+        const auto gpu=w.gpu/w.n, cpu=w.replay/w.n;
+        enabled=w.draws/w.n>=1600 && gpu>=(enabled?12500u:13500u) &&
+            cpu>=4000 && cpu<=(enabled?16500u:15500u);
+    }
+    bool ready(const Sample& s,uint64_t t) const {
+        return enabled && s.extent==extent && t-updated<1500000;
+    }
+    unsigned estimate(unsigned from,unsigned end,const Window& w) const {
+        if (!w.draws || end>count*width) return 0;
+        float total=0;
+        for (unsigned i=from;i<end;) {
+            const auto bin=i/width, next=std::min(end,(bin+1)*width);
+            total+=(next-i)*(cost[bin]>0 ? cost[bin] : float(w.gpu)/w.draws);
+            i=next;
+        }
+        return unsigned(total);
+    }
+    // 返回建议的最少绘制数，零代表这次边界继续录制。首段也必须值得提交。
+    unsigned decide(const Window& w,const Sample& s,uint64_t t) const {
+        if (!ready(s,t) || s.cuts>=maxCuts || !w.n ||
+            s.draws>=w.draws/w.n*9/10 || s.queuedUntil>t+1500) return 0;
+        const unsigned from=s.cuts?s.edges[s.cuts-1]:0;
+        if (s.draws<from+64 || estimate(from,s.draws,w)<650) return 0;
+        return 64;
+    }
+    void submitted(Sample& s,const Window& w,uint64_t t) const {
+        const unsigned from=s.cuts?s.edges[s.cuts-1]:0;
+        s.queuedUntil=std::max(t,s.queuedUntil)+estimate(from,s.draws,w);
+        s.edges[s.cuts]=s.draws;
+    }
+    void learn(const Sample& s,const uint64_t* stamps,double ns) {
+        if (!s.adaptive || !s.cuts || s.cuts>maxCuts || s.extent!=extent ||
+            !s.draws || s.draws>width*count || s.replay>80000 || !(ns>0)) return;
+        for (unsigned j=0;j<=s.cuts;++j) {
+            const unsigned a=j?s.edges[j-1]:0, b=j<s.cuts?s.edges[j]:s.draws;
+            if (b<=a || b>s.draws || stamps[2*j+1]<=stamps[2*j]) continue;
+            const double us=(stamps[2*j+1]-stamps[2*j])*ns/1000.;
+            if (!(us<=80000)) continue;
+            const float each=std::min(64.f,float(us/(b-a)));
+            for (unsigned i=a;i<b;) {
+                const auto bin=i/width, next=std::min(b,(bin+1)*width);
+                float& c=cost[bin];
+                c=c>0 ? c+(each-c)*(.35f*(next-i)/width) : each;
+                i=next;
+            }
+        }
+    }
+};
+inline Planner planner;
 }
 
 namespace xc::flow {

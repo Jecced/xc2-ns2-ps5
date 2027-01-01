@@ -23,6 +23,10 @@ def apply(name,s,once):
     s=once(s,"    bool timed = false;", """    xc::flow::Sample xc_frame;
     bool timed = false;""")
     s=once(s,"    bool aborted = false;", """    s.xc_frame={serial,xc::flow::now(),xc::ps5::render_extent.load(std::memory_order_relaxed)};
+    static const bool xc_auto=nxrt::config_get_bool("nvn","xc_adaptive_parts",true) &&
+        nxrt::config_get_int("nvn","split_draws",-1)<0;
+    s.xc_frame.adaptive=xc_auto && s.timed &&
+        xc::flow::planner.ready(s.xc_frame,s.xc_frame.begin);
     xc::flow::current=&s.xc_frame;
     const auto xc_end=on_exit([] { xc::flow::current=nullptr; });
     bool aborted = false;""")
@@ -31,8 +35,23 @@ def apply(name,s,once):
     if (g->gpool && !aborted)""")
     key="            g->ctr.gpu_busy_ns.fetch_add(static_cast<uint64_t>(ns), std::memory_order_relaxed);"
     s=once(s,key,key+"""
+            const auto& sample=s.xc_frame;
+            if (sample.adaptive && sample.cuts) {
+                uint64_t stamps[2*xc::flow::maxCuts+2]{ts[0]};
+                const uint32_t first=3*kSlots+idx*xc::flow::maxCuts;
+                stamps[1+2*sample.cuts]=ts[1];
+                if(vkGetQueryPoolResults(g->dev->device(),g->qpool,first,2*sample.cuts,
+                    sizeof(stamps)-16,stamps+1,sizeof(uint64_t),VK_QUERY_RESULT_64_BIT)==VK_SUCCESS)
+                    xc::flow::planner.learn(sample,stamps,g->dev->properties().limits.timestampPeriod);
+            }
             if (xc::flow::collect(s.xc_frame,uint64_t(ns/1000.))) {
                 const auto& w=xc::flow::latest;
+                xc::flow::planner.observe(w,xc::flow::published);
+                if (sample.adaptive) {
+                    XC_DETAIL_I("xc2.parts","serial=%llu cuts=%u draws=%u ends=%u,%u,%u,%u,%u,%u",
+                        (unsigned long long)sample.serial,sample.cuts,sample.draws,
+                        sample.edges[0],sample.edges[1],sample.edges[2],sample.edges[3],sample.edges[4],sample.edges[5]);
+                }
                 XC_DETAIL_I("xc2.flow","serial=%llu..%llu height=%u replay_us=%u gpu_us=%u draws=%u cuts=%u early=%u saved=%u barriers=%u",
                     (unsigned long long)w.first,(unsigned long long)w.last,unsigned(w.extent),
                     unsigned(w.replay/w.n),unsigned(w.gpu/w.n),unsigned(w.draws/w.n),w.cuts,w.early,w.saved,w.barriers);
@@ -50,6 +69,10 @@ def split_storage(s,once):
     a=s.index("    VkCommandBufferAllocateInfo ai",s.index("bool split_flush(Frame&"))
     b=s.index("    VkMemoryBarrier2 mb",a)
     s=s[:a]+"""    s->xc_parts.commit(old);
+    if(s->xc_frame.adaptive) {
+        vkCmdWriteTimestamp(cb,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,g->qpool,partQuery+1);
+        xc::flow::planner.submitted(s->xc_frame,xc::flow::latest,xc::flow::now());
+    }
     ++s->xc_frame.cuts;
 """+s[b:]
     s=once(s,"    if (vkEndCommandBuffer(old) != VK_SUCCESS) return false;", """
@@ -68,6 +91,11 @@ def split_storage(s,once):
         return vkBeginCommandBuffer(next,&bi)==VK_SUCCESS;
     });
     if(!cb) return false;
+    const uint32_t partQuery=3*kSlots+2*(uint32_t(s-g->slots)*xc::flow::maxCuts+s->xc_frame.cuts);
+    if(s->xc_frame.adaptive) {
+        vkCmdResetQueryPool(old,g->qpool,partQuery,2);
+        vkCmdWriteTimestamp(old,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,g->qpool,partQuery);
+    }
     if(vkEndCommandBuffer(old)!=VK_SUCCESS) throw std::runtime_error("cannot close draw part");""")
     a=s.index('        NXLOG_E(kTag, "split submit failed')
     b=s.index("    }",a)
@@ -97,12 +125,17 @@ def plan(s,once):
     key='    static const int64_t n = nxrt::config_get_int("nvn", "split_draws", 0);'
     return once(s,key,"""
     if (!F || !xc::flow::current || g_trace || g_xfb_active || g_occ_active>=0 ||
-        g_cw[0].active>=0 || g_cw[1].active>=0 || g_dbg_depth || xc::flow::current->cuts>=2) return;
-    static const int cap=int(std::clamp<int64_t>(nxrt::config_get_int("nvn","xc_parts",2),0,2));
+        g_cw[0].active>=0 || g_cw[1].active>=0 || g_dbg_depth || g_split_since<1) return;
+    static const int cap=int(std::clamp<int64_t>(nxrt::config_get_int("nvn","xc_parts",xc::flow::maxCuts),0,xc::flow::maxCuts));
     static const int64_t explicit_n=nxrt::config_get_int("nvn","split_draws",-1);
-    if(explicit_n<0 && (g_split_since<400 || !cap || xc::ps5::in_event.load(std::memory_order_relaxed))) return;
-    const int64_t n=explicit_n>=0 ? explicit_n :
-        xc::flow::cutAfter(xc::flow::latest,*xc::flow::current,xc::flow::now()-xc::flow::published,cap);""")
+    auto& sample=*xc::flow::current;
+    if(explicit_n<0 && (g_split_since<64 || int(sample.cuts)>=cap ||
+        xc::ps5::in_event.load(std::memory_order_relaxed) || xc::ps5::ui_paused.load(std::memory_order_relaxed))) return;
+    if(explicit_n>=0 && sample.cuts>=2) return;
+    const auto t=xc::flow::now();
+    const int64_t n=explicit_n>=0 ? explicit_n : sample.adaptive ?
+        xc::flow::planner.decide(xc::flow::latest,sample,t) :
+        (g_split_since<400 ? 0 : xc::flow::cutAfter(xc::flow::latest,sample,t-xc::flow::published,cap));""")
 
 def overlap_present(s,once):
     s=once(s,'void present(Window* window, int index) {',"""
