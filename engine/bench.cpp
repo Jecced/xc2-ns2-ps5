@@ -23,7 +23,17 @@ extern "C" int __wrap_main(int argc, char** argv) {
     const size_t len = std::fread(buf, 1, sizeof(buf), f);
     const bool complete = std::feof(f) && !std::ferror(f);
     std::fclose(f);
-    const std::string ini(buf, len);
+    // Windows 测试配置可能使用 CRLF。只接受成对的回车换行，拒绝内嵌零和孤立回车。
+    std::string ini;
+    ini.reserve(len);
+    for (size_t i=0;i<len;++i) {
+        if (buf[i]=='\0') return 7;
+        if (buf[i]=='\r') {
+            if (i+1==len || buf[i+1]!='\n') return 7;
+            continue;
+        }
+        ini+=buf[i];
+    }
     const std::string dir = root + "/" + XC_BENCH_DIR;
     const std::string save = "\nsave_dir = " + dir + "/bench-save\n";
     if (!complete || ini.find(save) == std::string::npos ||

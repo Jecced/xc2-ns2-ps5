@@ -51,16 +51,25 @@ static void jobs();
 int main() { samples(); parts(); plan(); adaptive(); check_lead(); costs(); jobs(); }
 
 static void parts() {
+    static_assert(dynamicOffset(256,128)==256 && dynamicOffset(256,UINT64_MAX)==0);
+    static_assert(dynamicOffset(uint64_t(UINT32_MAX)+1,64)==0);
+    struct Binding { unsigned binding,descriptorType; };
+    const Binding shuffled[]={{6,1},{4,0},{3,1},{5,1}};
+    assert(offsetSlot(shuffled,6,1)==2 && offsetSlot(shuffled,3,1)==0 && offsetSlot(shuffled,5,1)==1);
+    static_assert(!fixedReady(400,399,0,16) && fixedReady(400,400,0,16));
+    static_assert(fixedReady(400,428,9,16) && !fixedReady(400,410,16,32));
+    static_assert(!fixedReady(0,900,0,16) && !fixedReady(-1,900,0,16));
+    static_assert(!fixedReady(400,410,2,2));
     Parts<int> slots[72];
     int allocated=0;
     for (int i=0;i<7200;++i) {
         auto& p=slots[i%72]; p.reset();
         auto alloc=[&]{return ++allocated;};
         auto ok=[](int){return true;};
-        for (unsigned j=0;j<maxCuts;++j) { assert(p.prepare(alloc,ok)); p.commit(-1); }
+        for (unsigned j=0;j<fixedLimit;++j) { assert(p.prepare(alloc,ok)); p.commit(-1); }
         assert(!p.prepare(alloc,ok));
     }
-    assert(allocated==72*maxCuts);
+    assert(allocated==72*fixedLimit);
     Parts<int> p;
     assert(!p.prepare([]{return 0;},[](int){return true;}));
     assert(!p.prepare([]{return 9;},[](int){return false;}));

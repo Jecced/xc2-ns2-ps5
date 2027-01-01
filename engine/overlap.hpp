@@ -12,12 +12,30 @@ inline uint64_t now() {
 }
 // 记录归属提交的时间和尺寸。GPU 查询在同一槽下一次使用时才返回。
 inline constexpr unsigned maxCuts=6;
+// 固定间隔不消耗分段计时查询，单独限制命令缓冲池的增长。
+inline constexpr unsigned fixedLimit=16;
+inline constexpr int defaultInterval=400;
+// 动态偏移是 32 位，超大偏移和整段绑定保留静态基址。
+inline constexpr unsigned dynamicLimit=16;
+inline constexpr uint32_t dynamicOffset(uint64_t offset,uint64_t range) {
+    return offset<=UINT32_MAX && range!=UINT64_MAX ? uint32_t(offset) : 0u;
+}
+// Vulkan 要求按 binding 编号递增，反射列表本身可能按阶段排列。
+template<class List> unsigned offsetSlot(const List& bindings,unsigned binding,unsigned type) {
+    unsigned rank=0;
+    for (const auto& b:bindings) rank+=b.binding<binding && unsigned(b.descriptorType)==type;
+    return rank;
+}
+inline constexpr bool fixedReady(int64_t interval,uint64_t since,unsigned cuts,unsigned cap) {
+    return interval>0 && since>=uint64_t(interval) && cuts<std::min(cap,fixedLimit);
+}
 struct Sample {
     uint64_t serial{},begin{},extent{};
     uint32_t replay{},draws{},cuts{},early{},saved{},barriers{};
     unsigned edges[maxCuts]{};
     uint64_t queuedUntil{};
     bool adaptive{};
+    uint32_t queryWaits{},otherWaits{},largest{};
 };
 struct Window {
     unsigned n{},cuts{},early{},saved{},barriers{};
@@ -68,7 +86,7 @@ inline bool collect(const Sample& s,uint64_t us) {
 namespace xc::flow {
 // 每个槽位只有一个活动缓冲。池复位后原地轮转，不丢失句柄。
 template<class Handle> struct Parts {
-    static constexpr unsigned limit=maxCuts;
+    static constexpr unsigned limit=fixedLimit;
     Handle spare[limit]{};
     unsigned used{};
     template<class Allocate,class Begin>
