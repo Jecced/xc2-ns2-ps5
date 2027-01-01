@@ -2,6 +2,40 @@
 """保持原有 GPU 资源生命周期。按提交携带采样，不跨帧猜测等待归属。"""
 
 
+def thread_groups(path,s,once):
+    """让角色线程自行选核。不改变宿主进程或其他程序的调度策略。"""
+    key=(path.parent.name,path.name)
+    roles={
+        ("kernel","thread.cpp"):("    t_self = t;","workers"),
+        ("nvn","api_device.cpp"):("    t_gprof.acquire_ns +=","submit"),
+        ("nvn","nvn_gpu.cpp"):("    s.xc_frame={serial,","replay"),
+    }
+    if key not in roles: return s
+    anchor,role=roles[key]
+    s='''#include "frame_threads.hpp"
+#include "nxrt/config.h"
+#include <pthread.h>
+extern "C" int32_t scePthreadGetaffinity(pthread_t,uint64_t*);
+extern "C" int32_t scePthreadSetaffinity(pthread_t,uint64_t);
+inline int xc_set_cpu_mask(uint64_t mask) {
+    return scePthreadSetaffinity(pthread_self(),mask);
+}
+''' + s
+    if role=="workers":
+        s=once(s,"    occ_tag_main(*t);",'''    if (nxrt::config_get_bool("sched","xc_thread_groups",false)) {
+        auto get=[](uint64_t* mask){return scePthreadGetaffinity(pthread_self(),mask);};
+        if(xc::threads::start(true,get,xc_set_cpu_mask))
+            NXLOG_I("xc2.groups","worker=ff submit=100 replay=400");
+        else NXLOG_W("xc2.groups","unavailable, keeping original affinity");
+    }
+    occ_tag_main(*t);''')
+    return once(s,anchor,'''    if (!xc::threads::place(xc::threads::ROLE,xc_set_cpu_mask)) {
+        static std::atomic<bool> reported{};
+        if (!reported.exchange(true)) NXLOG_W("xc2.groups","could not place ROLE thread");
+    }
+'''.replace("ROLE",role)+anchor)
+
+
 def submit(s, once):
     """PS5 的自动模式保留首包，合并演出及慢提交期间已排队的后续命令。"""
     s = '#include "submit_policy.hpp"\n#include "scene.hpp"\n' + s
@@ -79,6 +113,13 @@ def sync(name, s, once, developer=False):
         xc::ps5::pending_slot={w,slot,slot_serial && wait_on ? uint64_t(us) : 0};
     }""")
     s = submit(s, once)
+    s = '#include <thread>\n' + s
+    s = once(s, '    const VkResult r = vkWaitSemaphores(g->dev->device(), &wi, timeout_ns);',
+             '''    static const bool short_poll=nxrt::config_get_bool("nvn","xc_short_poll",false);
+    const VkResult r=xc::ps5::wait_timeline(short_poll,timeout_ns,age,
+        short_poll && serial<=g->flushed_pub.load(), VK_TIMEOUT,
+        [&](uint64_t ns){return vkWaitSemaphores(g->dev->device(),&wi,ns);},
+        []{std::this_thread::sleep_for(std::chrono::microseconds(80));});''')
     s = once(s, """    if (v > g->completed.load()) g->completed.store(v);
     return g->completed.load();""", "    return xc::ps5::publish_completed(g->completed,v);")
     # serial_done 返回 false 前已经请求刷新。保留等待后的异常计数器检查。

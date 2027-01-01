@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../engine/overlap.hpp"
+#include "../engine/frame_threads.hpp"
+#include "../engine/gpu_wait.hpp"
 #include <cassert>
 using namespace xc::flow;
 static void samples() {
@@ -67,7 +69,44 @@ static void plan();
 static void check_lead();
 static void costs();
 static void jobs();
-int main() { samples(); parts(); plan(); adaptive(); check_lead(); costs(); jobs(); }
+static void groups() {
+    using namespace xc::threads;
+    int calls=0;
+    uint64_t available=tested,selected=0;
+    auto read=[&](uint64_t* m){*m=available; return 0;};
+    auto set=[&](uint64_t m){++calls; selected=m; return 0;};
+    auto fail=[](uint64_t){return -1;};
+    assert(!start(false,read,set) && !start(true,read,fail));
+    available=0xfff;
+    assert(!start(true,read,set) && place(replay,set) && calls==0);
+    available=tested;
+    assert(start(true,read,set) && selected==workers);
+    assert(place(submit,set) && selected==submit && calls==2);
+    assert(place(submit,set) && !place(0x2000,set) && calls==2);
+    assert(!place(replay,fail) && place(replay,set) && selected==replay && calls==3);
+}
+static void waits() {
+    constexpr int expired=2;
+    for(unsigned flags=0;flags<16;++flags) {
+        int polls=0, pauses=0, blocking=0;
+        const uint64_t timeout=(flags&2)?UINT64_MAX:123;
+        auto wait=[&](uint64_t ns) {
+            if(!ns) {++polls; return expired;}
+            assert(ns==timeout);
+            ++blocking;
+            return 0;
+        };
+        assert(xc::ps5::wait_timeline(flags&1,timeout,(flags&4)?2:1,flags&8,
+            expired,wait,[&]{++pauses;})==0);
+        assert(polls==(flags==15?64:0) && pauses==polls && blocking==1);
+    }
+    for(int result:{0,-4}) {
+        int calls=0;
+        auto wait=[&](uint64_t ns){assert(!ns);return ++calls==3?result:expired;};
+        assert(xc::ps5::wait_timeline(true,UINT64_MAX,2,true,expired,wait,[]{})==result && calls==3);
+    }
+}
+int main() { samples(); parts(); plan(); adaptive(); check_lead(); costs(); jobs(); groups(); waits(); }
 
 static void parts() {
     Policy fixed{400,true,false,0,2,3200};
