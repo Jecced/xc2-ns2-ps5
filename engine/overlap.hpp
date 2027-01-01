@@ -32,10 +32,11 @@ inline constexpr bool fixedReady(int64_t interval,uint64_t since,unsigned cuts,u
 struct Sample {
     uint64_t serial{},begin{},extent{};
     uint32_t replay{},draws{},cuts{},early{},saved{},barriers{};
-    unsigned edges[maxCuts]{};
+    unsigned edges[fixedLimit]{};
     uint64_t queuedUntil{};
     bool adaptive{};
     uint32_t queryWaits{},otherWaits{},largest{};
+    uint32_t continued[3]{},reported[3]{},discarded[3]{};
 };
 struct Window {
     unsigned n{},cuts{},early{},saved{},barriers{};

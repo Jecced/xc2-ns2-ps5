@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """只改固定版本的 NVN 适配层，生成时检查每个锚点。"""
+import query_parts
 
 
 def apply(name,s,once):
@@ -18,7 +19,7 @@ def apply(name,s,once):
     xc::flow::wait_us.store(uint32_t(std::chrono::duration_cast<std::chrono::microseconds>(
         GuestNvnProf::clk::now()-t0).count()),std::memory_order_relaxed);\n    be::gpu::xc_join_present();""")
     if name=="nvn_replay.cpp":
-        s='#include "scene.hpp"\n'+query_edges(fast_state(stats(plan(s,once),once),once),once)
+        s='#include "scene.hpp"\n'+query_parts.replay(query_edges(fast_state(stats(plan(s,once),once),once),once),once)
         return once(s,"    ++g_split_since;", """    if (xc::flow::current) ++xc::flow::current->draws;
     ++g_split_since;""")
     s='#include "metrics.hpp"\n'+s
@@ -51,9 +52,11 @@ def apply(name,s,once):
                 static const auto interval=nxrt::config_get_int("nvn","split_draws",xc::flow::defaultInterval);
                 if (interval<0) xc::flow::planner.observe(w,xc::flow::published);
                 if (interval>0) {
-                    XC_DETAIL_I("xc2.fixed","draws=%u cuts=%u ends=%u,%u,%u,%u,%u,%u largest=%u query=%u other=%u",
-                        sample.draws,sample.cuts,sample.edges[0],sample.edges[1],sample.edges[2],
-                        sample.edges[3],sample.edges[4],sample.edges[5],sample.largest,sample.queryWaits,sample.otherWaits);
+                    const auto& e=sample.edges;
+                    XC_DETAIL_I("xc2.fixed","draws=%u cuts=%u ends=%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u largest=%u query=%u other=%u resume=%u,%u,%u reports=%u,%u,%u discard=%u,%u,%u",
+                        sample.draws,sample.cuts,e[0],e[1],e[2],e[3],e[4],e[5],e[6],e[7],e[8],e[9],e[10],e[11],e[12],e[13],e[14],e[15],
+                        sample.largest,sample.queryWaits,sample.otherWaits,sample.continued[0],sample.continued[1],sample.continued[2],
+                        sample.reported[0],sample.reported[1],sample.reported[2],sample.discarded[0],sample.discarded[1],sample.discarded[2]);
                 }
                 if (sample.adaptive) {
                     XC_DETAIL_I("xc2.parts","serial=%llu cuts=%u draws=%u ends=%u,%u,%u,%u,%u,%u",
@@ -64,7 +67,7 @@ def apply(name,s,once):
                     (unsigned long long)w.first,(unsigned long long)w.last,unsigned(w.extent),
                     unsigned(w.replay/w.n),unsigned(w.gpu/w.n),unsigned(w.draws/w.n),w.cuts,w.early,w.saved,w.barriers);
             }""")
-    return overlap_present(split_storage(s,once),once)
+    return query_parts.gpu(overlap_present(split_storage(s,once),once),once)
 
 def split_storage(s,once):
     s='#include <stdexcept>\n'+s
@@ -126,7 +129,7 @@ def plan(s,once):
     g_bound_pipeline = VK_NULL_HANDLE;
     g_pushed0.cb = VK_NULL_HANDLE;
     g_sets_cb = VK_NULL_HANDLE;
-    if (sample.cuts && sample.cuts<=xc::flow::maxCuts && explicit_n>0)
+    if (sample.cuts && sample.cuts<=xc::flow::fixedLimit && explicit_n>0)
         sample.edges[sample.cuts-1]=sample.draws;
     sample.largest=std::max(sample.largest,uint32_t(g_split_since));
     static unsigned xc_splits = 0;
@@ -143,7 +146,6 @@ def plan(s,once):
     if(explicit_n<0 && (g_split_since<64 || int(sample.cuts)>=cap ||
         xc::ps5::in_event.load(std::memory_order_relaxed) || xc::ps5::ui_paused.load(std::memory_order_relaxed))) return;
     if(explicit_n>=0 && !xc::flow::fixedReady(explicit_n,g_split_since,sample.cuts,cap)) return;
-    if (g_occ_active>=0 || g_cw[0].active>=0 || g_cw[1].active>=0) { ++sample.queryWaits; return; }
     if (g_trace || g_xfb_active || g_dbg_depth) { ++sample.otherWaits; return; }
     const auto t=explicit_n<0 ? xc::flow::now() : 0;
     const int64_t n=explicit_n>=0 ? explicit_n : sample.adaptive ?
