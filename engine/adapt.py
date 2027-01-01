@@ -30,6 +30,7 @@ import overlap
 import vertex_input
 import profiling
 import kernel_wait
+import ring_reuse
 
 
 def once(text, old, new):
@@ -792,6 +793,7 @@ int xc3n2_vamm_contains(uint64_t addr) {""")
     s = live_settings.apply(path,s,once)
     s = profiling.apply(path,s,once)
     s = pacing.thread_groups(path,s,once)
+    s = ring_reuse.apply(name, s, once)
     if developer:
         return pacing.turns(name, s, once)
     return devtools.release(path,s,once,section)

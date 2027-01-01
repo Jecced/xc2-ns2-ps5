@@ -2,6 +2,7 @@
 #include "../engine/overlap.hpp"
 #include "../engine/frame_threads.hpp"
 #include "../engine/gpu_wait.hpp"
+#include "../engine/ring_ranges.hpp"
 #include <cassert>
 using namespace xc::flow;
 static void samples() {
@@ -106,7 +107,20 @@ static void waits() {
         assert(xc::ps5::wait_timeline(true,UINT64_MAX,2,true,expired,wait,[]{})==result && calls==3);
     }
 }
-int main() { samples(); parts(); plan(); adaptive(); check_lead(); costs(); jobs(); groups(); waits(); }
+static void ring_ranges() {
+    xc::ps5::RingRanges<2> ranges;
+    assert(ranges.disjoint(64,1));
+    assert(!ranges.disjoint(0,0) && !ranges.disjoint(UINT64_MAX,1));
+    assert(ranges.add(64,16) && ranges.add(48,16) && ranges.add(70,26));
+    assert(ranges.count==1 && ranges.disjoint(0,48) && ranges.disjoint(96,16));
+    assert(!ranges.disjoint(47,2) && !ranges.disjoint(95,2) && !ranges.disjoint(0,256));
+    assert(ranges.add(512,16) && !ranges.add(1024,16) && !ranges.disjoint(2048,8));
+    ranges.clear();
+    assert(!ranges.add(UINT64_MAX-1,2) && !ranges.disjoint(64,16));
+    ranges.clear();
+    assert(!ranges.count && ranges.disjoint(64,16));
+}
+int main() { ring_ranges(); samples(); parts(); plan(); adaptive(); check_lead(); costs(); jobs(); groups(); waits(); }
 
 static void parts() {
     Policy fixed{400,true,false,0,2,3200};
